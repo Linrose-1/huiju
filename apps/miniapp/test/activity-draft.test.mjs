@@ -179,6 +179,7 @@ test('editor applies explicit AI fields but requires a fee choice when unknown',
     '@/services/api': { api: {}, errorMessage: e => e.message, ApiError: class extends Error {} },
     '@/services/activity-images': activityImages,
     '@/services/ai-draft': { takeActivityDraft: () => null },
+    '@/services/circle': { newRequestId: () => 'unused' },
     '@/services/navigation': { routes: { editor: '/pages/activity/editor' }, requireProfile: async () => true },
     '@/services/api/environment': { mediaUrl: value => value }, '@/services/presentation': { feeDisclaimer: '' },
     '@/stores/session': { useSessionStore: () => session }, '@/services/wechat': {}, '@/components/base/RequestState.vue': {}

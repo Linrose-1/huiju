@@ -14679,6 +14679,11 @@
               "$ref": "#/components/schemas/QuestionWriteInput"
             }
           },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "本次创建请求编号，重试时沿用并返回同一活动"
+          },
           "repeatOfActivityId": {
             "type": "string",
             "format": "uuid",

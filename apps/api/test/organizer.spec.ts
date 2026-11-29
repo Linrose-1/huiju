@@ -1,12 +1,15 @@
 import 'reflect-metadata'
+import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
+import { MySqlDialect } from 'drizzle-orm/mysql-core'
+import type { SQL } from 'drizzle-orm'
 import { plainToInstance } from 'class-transformer'
 import { validate } from 'class-validator'
 import { activityValues, OrganizerService, requireOrganizer, validateActivityEdit } from '../src/flow/organizer.js'
 import { ActivityWriteInput } from '../src/flow/organizer-dto.js'
 import { FlowDatabase } from '../src/flow/common.js'
 import { IdentityService } from '../src/flow/identity.js'
-import { activities, type registrationQuestions } from '../src/database/schema/activities.js'
+import { activities, registrationQuestions } from '../src/database/schema/activities.js'
 import { communityMembers } from '../src/database/schema/communities.js'
 import { members } from '../src/database/schema/members.js'
 
@@ -20,6 +23,56 @@ const base = { ...activityValues(input), organizerMemberId: 'owner', lifecycle: 
 const now = new Date('2030-01-01T00:00:00Z')
 
 describe('organizer write boundaries', () => {
+  it.each([false, true])('returns the committed draft and original questions when a create response is lost (repeat=%s)', async repeat => {
+    const member = { id: 'owner', boundPhone: 'test', displayName: '甲', avatarUrl: '/avatar', avatarSetByUser: true, nameSetByUser: true }
+    const original = { ...base, id: randomUUID(), communityId: randomUUID() }
+    const drafts = new Map<string, Activity>()
+    const savedQuestions: Question[] = []
+    const dialect = new MySqlDialect()
+    const store = {
+      select: () => ({ from: (table: unknown) => ({ where: (filter: SQL) => {
+        if (table === members) return [member]
+        if (table === communityMembers) return { for: () => [{ isRegistered: true }] }
+        const [id] = dialect.sqlToQuery(filter).params
+        if (table === registrationQuestions) return { orderBy: () => savedQuestions.filter(q => q.activityId === id) }
+        if (table === activities) return [id === original.id ? original : drafts.get(String(id))].filter(Boolean)
+        throw new Error('Unexpected select')
+      } }) }),
+      insert: (table: unknown) => ({ values: (row: Activity | Question[]) => {
+        if (table === activities && !Array.isArray(row)) {
+          if (drafts.has(row.id)) throw Object.assign(new Error('Duplicate activity ID'), { code: 'ER_DUP_ENTRY' })
+          drafts.set(row.id, { ...row, lifecycle: 'draft', moderation: 'normal' })
+        } else if (table === registrationQuestions && Array.isArray(row)) savedQuestions.push(...row)
+        else throw new Error('Unexpected insert')
+      } }),
+      delete: () => ({ where: (filter: SQL) => {
+        const [id] = dialect.sqlToQuery(filter).params
+        expect(savedQuestions.some(question => question.activityId === id)).toBe(false)
+      } }),
+      transaction: async (work: (value: unknown) => unknown) => work(store),
+    }
+    const identity = { require: async () => member } as unknown as IdentityService
+    const service = new OrganizerService({ db: store } as unknown as FlowDatabase, identity)
+    const body = { ...input, requestId: randomUUID(), ...(repeat ? { repeatOfActivityId: original.id } : {}),
+      questions: [{ type: 'short_text' as const, prompt: '想聊什么？', required: true }] }
+    await service.create(body)
+    const [committed] = drafts.values()
+    expect(committed).toBeDefined()
+    const result = await service.create(body)
+    expect(result).toMatchObject({ id: committed!.id, lifecycle: 'draft', questions: [{ id: savedQuestions[0]?.id, prompt: '想聊什么？' }] })
+    expect(drafts.size).toBe(1)
+    expect(savedQuestions).toHaveLength(1)
+    expect(result.id).not.toBe(original.id)
+    if (repeat) expect(committed!.communityId).toBe(original.communityId)
+
+    const concurrent = { ...body, requestId: randomUUID() }
+    const [first, second] = await Promise.all([service.create(concurrent), service.create(concurrent)])
+    expect(second.id).toBe(first.id)
+    expect(first.id).not.toBe(result.id)
+    expect(drafts.size).toBe(2)
+    expect(savedQuestions).toHaveLength(2)
+  })
+
   it('defaults new activities to both groups and preserves a restricted scope on legacy edits', async () => {
     expect(activityValues(input).registrationScope).toBe('all')
     const existing = { ...base, registrationScope: 'registered' as const }

@@ -2405,6 +2405,11 @@ export interface components {
             questions: components["schemas"]["QuestionWriteInput"][];
             /**
              * Format: uuid
+             * @description 本次创建请求编号，重试时沿用并返回同一活动
+             */
+            requestId?: string;
+            /**
+             * Format: uuid
              * @description 再聚一次的来源活动，仅原发起人可使用
              */
             repeatOfActivityId?: string;

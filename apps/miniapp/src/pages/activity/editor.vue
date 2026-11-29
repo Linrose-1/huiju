@@ -15,6 +15,7 @@ import ActivityRichEditor from '@/components/business/ActivityRichEditor.vue'
 import { activityRichTextNodes } from '@/services/activity-rich-text'
 import type { ActivityRichValue } from '@/services/activity-rich-text'
 import { takeActivityDraft } from '@/services/ai-draft'
+import { newRequestId } from '@/services/circle'
 import type { AiActivityDraft } from '@/services/api/types'
 import RequestState from '@/components/base/RequestState.vue'
 import PageReturn from '@/components/base/PageReturn.vue'
@@ -146,6 +147,7 @@ function draftSnapshot() {
     locationCoordinates: locationCoordinates.value, customDeadline: customDeadline.value, capacityLimited: capacityLimited.value }
 }
 let initialDraft = '', savedDraft = ''
+let pendingCreate: { requestId: string; originalInput: string; edited: boolean } | undefined
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 const restoredDraft = ref(false)
 function flushManualDraft() {
@@ -212,6 +214,7 @@ function dateParts(value: string) {
   return { date: `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`, time: `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}` }
 }
 function reset() {
+  pendingCreate = undefined
   restorePrompt = undefined
   clearTimeout(saveTimer)
   restoredDraft.value = false
@@ -651,9 +654,19 @@ async function submit(publish = false) {
     if (!await requireProfile(target.value) || !current()) return
     if (formOwner !== (useSessionStore().member?.id || '')) { reset(); error.value = '登录身份已变更，请重新填写活动'; return }
     const key = manualDraftKey()
-    const activity = id.value ? await api.updateActivity(id.value, input) : await api.createActivity(repeatOf.value ? { ...input, repeatOfActivityId: repeatOf.value } : input)
+    let activity: ManagedActivity
+    if (id.value) activity = await api.updateActivity(id.value, input)
+    else {
+      const serialized = JSON.stringify(input)
+      const attempt = pendingCreate ??= { requestId: newRequestId(), originalInput: serialized, edited: false }
+      attempt.edited ||= serialized !== attempt.originalInput
+      activity = await api.createActivity({ ...input, requestId: attempt.requestId, ...(repeatOf.value ? { repeatOfActivityId: repeatOf.value } : {}) })
+      if (!current()) return
+      if (attempt.edited && activity.lifecycle === 'draft') activity = await api.updateActivity(activity.id, input)
+    }
     if (!current()) return
     id.value = activity.id
+    pendingCreate = undefined
     onAiDraftSaved?.(activity.id)
     onAiDraftSaved = undefined
     if (key) {

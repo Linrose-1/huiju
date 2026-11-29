@@ -1,5 +1,6 @@
 import activityImages from './activity-images-fixture.mjs'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -47,6 +48,7 @@ function harness({ loadOptions = {}, stagedDraft = null, storage = new Map(), sh
     '@/services/api': { api, ApiError, errorMessage: e => e.message },
     '@/services/activity-images': activityImages,
     '@/services/ai-draft': { takeActivityDraft: () => stagedDraft },
+    '@/services/circle': { newRequestId: randomUUID },
     '@/services/presentation': { ...presentation, feeDisclaimer: '', activityTimeRangeWeekday: (start,end) => start + ' — ' + end },
     '@/services/wechat': { chooseActivityImagePath: chooseCover, chooseActivityImagePaths: chooseImages, readActivityImage: async image => image, chooseActivityLocation },
     '@/services/api/environment': { mediaUrl: value => value },
@@ -159,6 +161,59 @@ test('editor date conversion uses Beijing time independently of local date gette
   for (const [date, time] of [['2031-02-29', '12:00'], ['2032-02-30', '12:00'], ['2032-13-01', '12:00'], ['2032-01-01', '24:00'], ['2032-01-01', '12:60']]) assert.equal(page.timestamp(date, time), null)
   assert.equal(page.timestamp('2032-02-29', '00:00'), '2032-02-28T16:00:00.000Z')
   unload()
+})
+
+for (const repeatOf of ['', 'old-activity']) {
+  for (const publish of [false, true]) {
+    test(`${repeatOf ? 'repeat' : 'manual'}: lost create response before retrying ${publish ? 'publish' : 'save'}`, async () => {
+      const drafts = new Map()
+      const h = harness({ loadOptions: repeatOf ? { repeatOf } : {} })
+      h.api.createActivity = async input => {
+        h.creates.push(input)
+        if (drafts.has(input.requestId)) return drafts.get(input.requestId)
+        drafts.set(input.requestId, activity({ id: 'stored-draft' }))
+        throw new ApiError('NETWORK_ERROR', '创建响应丢失')
+      }
+      await h.page.load()
+      h.fill()
+      await h.page.submit(publish)
+      assert.equal(drafts.size, 1)
+      assert.equal(h.page.id.value, '')
+      assert.equal(h.page.submitError.value, '创建响应丢失')
+      assert.deepEqual(h.publishes, [])
+      await h.page.submit(publish)
+      assert.equal(h.creates.length, 2)
+      assert.equal(h.creates[0].repeatOfActivityId, repeatOf || undefined)
+      assert.match(h.creates[0].requestId, /^[0-9a-f-]{36}$/)
+      assert.equal(h.creates[0].requestId, h.creates[1].requestId)
+      assert.equal(drafts.size, 1)
+      assert.equal(h.page.id.value, 'stored-draft')
+      assert.deepEqual(h.publishes, publish ? ['stored-draft'] : [])
+      assert.deepEqual(h.navigations, [['/pages/activity/manage?id=stored-draft', true]])
+      h.unload()
+    })
+  }
+}
+
+test('edits made after a lost create response are saved to the recovered draft before publishing', async () => {
+  const h = harness()
+  let committed
+  h.api.createActivity = async input => {
+    h.creates.push(input)
+    if (committed) return committed
+    committed = activity({ id: 'stored-draft', title: input.title })
+    throw new ApiError('NETWORK_ERROR', '创建响应丢失')
+  }
+  await h.page.load()
+  h.fill()
+  await h.page.submit(false)
+  h.page.form.title = '修改后的标题'
+  await h.page.submit(true)
+  assert.equal(h.creates[0].requestId, h.creates[1].requestId)
+  assert.equal(h.updates[0][0], 'stored-draft')
+  assert.equal(h.updates[0][1].title, '修改后的标题')
+  assert.deepEqual(h.publishes, ['stored-draft'])
+  h.unload()
 })
 
 test('publish failure keeps created draft and question IDs, retry updates the same draft', async () => {

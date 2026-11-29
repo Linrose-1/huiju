@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import sharp from 'sharp'
@@ -278,18 +278,40 @@ export class OrganizerService {
 
   async create(input: ActivityCreateInput, header?: string) {
     const member = (await this.identity.require(header))!
+    const requestId = input.requestId?.toLowerCase()
+    // An organizer-scoped UUID lets the existing primary key enforce one draft per request.
+    const digest = requestId ? createHash('sha256').update(`activity-create:${member.id}:${requestId}`).digest('hex') : ''
+    const id = digest
+      ? `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8${digest.slice(13, 16)}-a${digest.slice(17, 20)}-${digest.slice(20, 32)}`
+      : randomUUID()
+    const findCreated = async () => {
+      const [activity] = await this.database.db.select().from(activities).where(eq(activities.id, id))
+      return activity?.organizerMemberId === member.id ? activity : undefined
+    }
+    if (requestId) {
+      const existing = await findCreated()
+      if (existing) return this.present(existing)
+    }
     const values = activityValues(input)
     const original = input.repeatOfActivityId ? await this.readOwnedActivity(input.repeatOfActivityId, member.id) : undefined
     await this.checkImages(values, member.id, original)
     if (values.startsAt <= new Date()) fail('INVALID_ACTIVITY_TIME', '开始时间须晚于当前时间')
     if (input.questions.some(q => q.id)) fail('INVALID_QUESTIONS', '新活动不能使用已有问题编号')
-    const id = randomUUID()
-    await this.database.db.transaction(async tx => {
-      await this.profile(tx, member.id)
-      await requireGatheringMembership(tx, member.id, original?.communityId)
-      await tx.insert(activities).values({ id, organizerMemberId: member.id, communityId: original?.communityId, ...values })
-      await this.questions(tx, id, input)
-    })
+    try {
+      await this.database.db.transaction(async tx => {
+        await this.profile(tx, member.id)
+        await requireGatheringMembership(tx, member.id, original?.communityId)
+        await tx.insert(activities).values({ id, organizerMemberId: member.id, communityId: original?.communityId, ...values })
+        await this.questions(tx, id, input)
+      })
+    } catch (error) {
+      const cause = error instanceof Error ? error.cause ?? error : error
+      if (requestId && cause && typeof cause === 'object' && 'code' in cause && cause.code === 'ER_DUP_ENTRY') {
+        const existing = await findCreated()
+        if (existing) return this.present(existing)
+      }
+      throw error
+    }
     return this.detail(id, header)
   }
 
