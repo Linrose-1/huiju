@@ -1,8 +1,8 @@
 import type { Activity, Registration } from './api/types'
 export const registrationScopeOptions = [
-  { key: 'all', label: '在册和非在册均可' },
-  { key: 'registered', label: '仅在册会员' },
-  { key: 'unregistered', label: '仅非在册用户' },
+  { key: 'all', label: '在册会员和非在册用户均可报名' },
+  { key: 'registered', label: '仅在册会员可报名' },
+  { key: 'unregistered', label: '仅非在册用户可报名' },
 ] as const
 export type RegistrationScope = typeof registrationScopeOptions[number]['key']
 export function registrationScopeText(scope: RegistrationScope = 'all') {
@@ -10,8 +10,8 @@ export function registrationScopeText(scope: RegistrationScope = 'all') {
 }
 
 export const audienceOptions = [
-  { key: 'member', label: '会员用户' },
-  { key: 'friend', label: '非会用户' },
+  { key: 'member', label: '在册会员' },
+  { key: 'friend', label: '非在册用户' },
   { key: 'all', label: '所有人员' },
   { key: 'other', label: '其他' },
 ] as const

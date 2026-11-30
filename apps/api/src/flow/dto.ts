@@ -129,7 +129,7 @@ export class RegistrationInput {
 
   @ApiProperty()
   @IsString()
-  @Matches(/^\+?[0-9]{6,20}$/)
+  @MaxLength(20)
   contactPhone!: string
 
   @ApiProperty({ type: [AnswerInput] })

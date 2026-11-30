@@ -455,10 +455,13 @@ export class ActivityService {
       validateAnswers(questions, input!.answers)
       const registrationId = existing?.id ?? randomUUID()
       if (action === 'register') {
-        const specialInviteCode = (input as RegistrationInput).specialInviteCode
+        const { contactPhone: rawPhone, specialInviteCode } = input as RegistrationInput
+        const contactPhone = rawPhone.trim()
+        if (!/^(?:(?:\+?86)?1[3-9]\d{9}|\+(?!86)[1-9]\d{6,14})$/.test(contactPhone)) {
+          fail('INVALID_CONTACT_PHONE', '请输入有效的手机号，国际号码请带上 + 和区号', 400)
+        }
         const inviteId = specialInviteCode ? await this.specialInvites.prepare(tx, activity, specialInviteCode, owner.boundPhone!) : null
         const feeQualification = inviteId ? 'invited_free' as const : 'ordinary' as const
-        const contactPhone = (input as RegistrationInput).contactPhone
         if (existing) {
           await tx
             .update(registrations)

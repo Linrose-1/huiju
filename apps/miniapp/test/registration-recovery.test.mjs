@@ -18,14 +18,17 @@ function evaluate(source, dependencies, globals = {}) {
   )
   return exports
 }
-function formHarness({ existing = null, lookupError = null, recoverSession = false, eligible } = {}) {
+function formHarness({ existing = null, lookupError = null, recoverSession = false, eligible, registerError } = {}) {
   let registration = existing
   let submitted = 0
+  const answerEdits = []
+  const scrolls = []
   const navigations = []
   const session = reactive({ token: 'old', epoch: 0, member: { id: 'member-a', boundPhone: '13800000000' } })
   const activity = { registrationState: 'open', registrationScopeEligible: eligible, questions: [] }
   const api = {
     activity: async () => activity,
+    editRegistration: async (_activityId, answers) => { answerEdits.push(answers) },
     myRegistration: async () => {
       if (lookupError) throw lookupError
       if (!registration) throw new ApiError('REGISTRATION_NOT_FOUND', '没有报名记录', 404)
@@ -33,6 +36,7 @@ function formHarness({ existing = null, lookupError = null, recoverSession = fal
     },
     register: async () => {
       submitted++
+      if (registerError) throw registerError
       registration = { status: 'active' }
       activity.registrationState = 'full'
       throw new ApiError('NETWORK_ERROR', '响应超时')
@@ -40,7 +44,7 @@ function formHarness({ existing = null, lookupError = null, recoverSession = fal
   }
   const source = readFileSync(new URL('../src/pages/registration/form.vue', import.meta.url), 'utf8')
     .match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
-  const page = evaluate(source + '\nexport { load, submit, id, allowed, loading, error, phone, editing };', {
+  const page = evaluate(source + '\nexport { load, submit, id, allowed, loading, error, phone, phoneError, editing };', {
     '@dcloudio/uni-app': { onLoad() {}, onShow() {}, onHide() {}, onUnload() {} },
     '@/services/api': { api, ApiError, errorMessage: e => e.message },
     '@/services/presentation': { canEdit: () => true },
@@ -50,10 +54,44 @@ function formHarness({ existing = null, lookupError = null, recoverSession = fal
       navigate: (...args) => navigations.push(args),
     },
     '@/stores/session': { useSessionStore: () => session },
-  })
+  }, { uni: { pageScrollTo: options => scrolls.push(options) } })
   page.id.value = 'activity-a'
-  return { page, navigations, submitted: () => submitted }
+  return { page, navigations, answerEdits, scrolls, submitted: () => submitted }
 }
+
+test('invalid contact stops registration, shows the error at the field and clears after correction', async () => {
+  const h = formHarness()
+  await h.page.load()
+  h.page.phone.value = '0000000'
+  await h.page.submit()
+  assert.equal(h.submitted(), 0)
+  assert.match(h.page.phoneError.value, /有效的手机号/)
+  assert.equal(h.scrolls[0].selector, '#registration-contact')
+  h.page.phone.value = '+12025550123'
+  await Promise.resolve()
+  assert.equal(h.page.phoneError.value, '')
+  await h.page.submit()
+  assert.equal(h.submitted(), 1)
+})
+
+test('server contact rejection is shown at the contact field', async () => {
+  const h = formHarness({ registerError: new ApiError('INVALID_CONTACT_PHONE', '请输入有效的手机号', 400) })
+  await h.page.load()
+  await h.page.submit()
+  assert.equal(h.submitted(), 1)
+  assert.equal(h.page.phoneError.value, '请输入有效的手机号')
+  assert.equal(h.scrolls[0].selector, '#registration-contact')
+  assert.deepEqual(h.navigations, [])
+})
+
+test('editing answers for an existing registration does not revalidate its locked contact number', async () => {
+  const h = formHarness({ existing: { status: 'active', contactPhone: '0000000', answers: [] } })
+  h.page.editing.value = true
+  await h.page.load()
+  await h.page.submit()
+  assert.deepEqual(h.answerEdits, [[]])
+  assert.equal(h.submitted(), 0)
+})
 
 test('session recovery during the profile gate loads the form instead of leaving a blank page', async () => {
   const h = formHarness({ recoverSession: true })

@@ -3,7 +3,7 @@ import TabHeader from '@/components/base/TabHeader.vue'
 import { usePlatformBrand } from '@/services/platform-brand'
 import HomeAdvertising from '@/components/business/HomeAdvertising.vue'
 import { usePageShare } from '@/services/wechat/page-share'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onShareAppMessage, onShareTimeline, onShow, onHide, onPullDownRefresh, onReachBottom, onLoad, onUnload } from '@dcloudio/uni-app'
 import { api, errorMessage } from '@/services/api'
 import type { ActivityList } from '@/services/api/types'
@@ -21,6 +21,8 @@ onPullDownRefresh(() => { adRefresh.value++ })
 
 const items = ref<ActivityList['items']>([]), loading = ref(false), loadingMore = ref(false), hasMore = ref(false)
 const error = ref(''), moreError = ref(''), search = ref(''), tab = ref('最新')
+const searchFocused = ref(false)
+const noSearchResults = computed(() => !!search.value.trim() && !loading.value && !loadingMore.value && !error.value && !items.value.length)
 let generation = 0, offset = 0, searchTimer: ReturnType<typeof globalThis.setTimeout> | undefined
 const scanning = ref(false)
 const activityText = ref('连接资产运营人才，共建共享“学加”学友生态'), contentError = ref('')
@@ -55,7 +57,7 @@ async function scanActivity() {
         if (current()) uni.showModal({ title: '扫码失败', content: errorMessage(e), showCancel: false })
     } finally { scanning.value = false }
 }
-onHide(() => { generation++; loading.value = false; loadingMore.value = false; globalThis.clearTimeout(searchTimer) })
+onHide(() => { generation++; loading.value = false; loadingMore.value = false; searchFocused.value = false; globalThis.clearTimeout(searchTimer) })
 onUnload(() => { disposed = true; generation++; globalThis.clearTimeout(searchTimer) })
 async function load(background = false) {
     const retain = background === true && loaded, targetCount = retain ? offset : 0
@@ -108,6 +110,13 @@ function openReaders(id: string) {
     navigate(routes.activityPeople + '?id=' + encodeURIComponent(id) + '&kind=readers')
 }
 function retryMore() { moreError.value = ''; void more() }
+function resetSearch(browseAll: boolean) {
+    if (browseAll) tab.value = '最新'
+    search.value = ''
+    searchFocused.value = !browseAll
+    globalThis.clearTimeout(searchTimer)
+    return load()
+}
 function chooseTab(value: string) { if (value === '推荐') {
     navigate(routes.activitySearch)
     return
@@ -121,7 +130,7 @@ watch(search, () => {
     loadingMore.value = false
     loading.value = true
     searchTimer = globalThis.setTimeout(() => { if (!disposed) void load() }, 300)
-})
+}, { flush: 'sync' })
 onLoad(options => { useSessionStore().captureInvite(options?.inviteCode) })
 onShow(() => { void load(true) })
 onPullDownRefresh(load)
@@ -179,10 +188,12 @@ onShareTimeline(shareTimeline)
           color="#9aa39e"
         /><input
           v-model="search"
+          :focus="searchFocused"
           class="grow"
           placeholder="搜索活动"
           confirm-type="search"
           maxlength="100"
+          @blur="searchFocused = false"
         >
         <button
           class="scan-button"
@@ -220,14 +231,22 @@ onShareTimeline(shareTimeline)
           </view>
         </button>
       </view>
+      <view v-if="noSearchResults" class="search-empty">
+        <view>没有找到匹配的活动</view>
+        <view class="search-empty-actions">
+          <button class="secondary" @click="resetSearch(false)">清空搜索</button>
+          <button class="primary" @click="resetSearch(true)">查看全部活动</button>
+        </view>
+      </view>
       <RequestState
+        v-else
         :loading="loading"
         :error="error"
-        :empty="!items.length"
-        :empty-text="search?'没有找到匹配的活动':'暂无公开活动，稍后再来看看'"
+        :empty="!items.length && !loadingMore"
+        empty-text="暂无公开活动，稍后再来看看"
         @retry="load"
       />
-      <view v-if="items.length || (!loading && !error)">
+      <view v-if="items.length || (!loading && !error && !noSearchResults)">
         <view
           v-for="activity in items"
           :key="activity.id"
@@ -326,6 +345,9 @@ onShareTimeline(shareTimeline)
 
 <style scoped>
 .sheet{margin-top:0}
+.search-empty{padding:46rpx 0 40rpx;text-align:center;color:#617267;font-size:28rpx}
+.search-empty-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:16rpx;margin-top:24rpx}
+.search-empty-actions button{min-height:76rpx;padding:16rpx 24rpx;font-size:26rpx}
 .hero{height:375rpx}
 .search{background:#f2f4f2;border-radius:12rpx;padding:0 22rpx;height:64rpx}.search input{font-size:28rpx}.tabs{margin:26rpx 6rpx 22rpx;gap:12rpx}.tab-group{gap:32rpx}.tab{position:relative;font-size:25rpx;padding:16rpx 0;color:#535654;white-space:nowrap}.tab.selected{font-weight:600;color:#10533c}.tab.selected::after{content:'';position:absolute;height:4rpx;width:34rpx;background:#166145;bottom:0;left:50%;transform:translateX(-50%);border-radius:5rpx}.create{font-size:23rpx!important;padding:13rpx 19rpx!important;white-space:nowrap}.create-content{display:flex;align-items:center;justify-content:center;gap:8rpx;height:34rpx}.create-symbol{position:relative;flex:none;width:34rpx;height:34rpx;border-radius:50%;background:#fff}.create-symbol-horizontal,.create-symbol-vertical{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#0b6847;border-radius:2rpx}.create-symbol-horizontal{width:17rpx;height:3rpx}.create-symbol-vertical{width:3rpx;height:17rpx}.create-text{display:block;height:34rpx;line-height:34rpx}.search .scan-button{display:flex;align-items:center;justify-content:center;gap:8rpx;flex-shrink:0;height:64rpx;min-width:112rpx;padding:0 0 0 14rpx;margin-left:6rpx;border-radius:0;border-left:1rpx solid #dce6df;background:transparent;color:#24684f;font-size:26rpx;line-height:64rpx}
 .activity-card{padding:16rpx;border:1rpx solid #e8e9e5;background:#fff;border-radius:20rpx;display:flex;gap:20rpx;margin-bottom:18rpx;position:relative;overflow:hidden;box-shadow:0 8rpx 28rpx #153f2910}

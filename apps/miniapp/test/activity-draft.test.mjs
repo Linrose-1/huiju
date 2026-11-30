@@ -67,6 +67,27 @@ function makePage(t, storage = new Map()) {
   return {page,session,api,requests,navigation,lifecycle,decisions,storage,modals,wechat,staged}
 }
 
+test('non-roster members see the shared activity eligibility note and can return to the activity list', async t=>{
+  const {page,api,lifecycle}=makePage(t)
+  const draftSource=readFileSync(new URL('../src/pages/assistant/activity-draft.vue', import.meta.url),'utf8')
+  const noteSource=readFileSync(new URL('../src/components/business/GatherMembershipNote.vue', import.meta.url),'utf8')
+  api.communityAccess=async()=>({isRegistered:false})
+  await lifecycle.show()
+  assert.equal(page.canInitiate.value,false)
+  assert.equal(page.invitedFriend.value,true)
+  assert.match(draftSource,/<GatherMembershipNote v-else-if="invitedFriend" \/>/)
+  assert.match(noteSource,/只有本社群的在册会员可以发起活动/)
+  assert.match(noteSource,/@click="browseGatherings">返回浏览活动/)
+
+  const note={}, tabs=[]
+  new Function('require','exports','uni',script('../src/components/business/GatherMembershipNote.vue','browseGatherings'))(
+    name=>name==='@/services/navigation'?{routes:{activity:'/pages/activity/index'}}:require(name),
+    note,{switchTab:input=>tabs.push(input)},
+  )
+  note.browseGatherings()
+  assert.deepEqual(tabs,[{url:'/pages/activity/index'}])
+})
+
 test('gather dialog preserves failed input, suppresses duplicate generation and late responses for another session', async t=>{
   const {page,session,requests,lifecycle}=makePage(t)
   await lifecycle.show()

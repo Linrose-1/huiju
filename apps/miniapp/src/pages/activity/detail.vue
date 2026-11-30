@@ -231,7 +231,7 @@ onShareTimeline(shareTimeline)
           <uni-icons
             type="person"
             size="36rpx"
-          /><text>聚会人员：{{ audience }}</text>
+          /><text>聚会人员（仅作说明）：{{ audience }}</text>
         </view><view
           v-if="activity.organizer"
           class="meta organizer-row"

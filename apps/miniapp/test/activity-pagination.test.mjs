@@ -23,7 +23,7 @@ function harness(t) {
     '@/stores/session': {}, '@/services/wechat': {}, '@/services/activity-code': {}, '@/components/base/RequestState.vue': {}
   }
   const source = readFileSync(new URL('../src/pages/activity/index.vue', import.meta.url), 'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
-  const code = ts.transpileModule(source + '\nexport { load, more, retryMore, items, hasMore, loadingMore, moreError, chooseTab, openReaders };', {
+  const code = ts.transpileModule(source + '\nexport { load, more, retryMore, items, hasMore, loadingMore, moreError, chooseTab, openReaders, search, searchFocused, noSearchResults, resetSearch };', {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText
   const page = {}, scope = effectScope()
@@ -103,4 +103,35 @@ test('refresh and tab changes discard stale pages', async t => {
   h.requests[3].resolve({ items: [{ id: 'hidden' }], hasMore: false })
   await hidden
   assert.deepEqual(h.page.items.value.map(item => item.id), [])
+})
+
+test('empty search offers retry on the same tab or a return to the full latest list', async t => {
+  const h = harness(t)
+  h.page.search.value = '周末木工'
+  h.page.chooseTab('即将开始')
+  assert.equal(h.page.noSearchResults.value, false)
+  assert.deepEqual(h.requests[0].query, { sort: 'upcoming', q: '周末木工' })
+  h.requests[0].resolve({ items: [], hasMore: false })
+  await Promise.resolve()
+  assert.equal(h.page.noSearchResults.value, true)
+
+  const clear = h.page.resetSearch(false)
+  assert.equal(h.page.search.value, '')
+  assert.equal(h.page.searchFocused.value, true)
+  assert.deepEqual(h.requests[1].query, { sort: 'upcoming', q: '' })
+  h.requests[1].resolve({ items: [{ id: 'future' }], hasMore: false })
+  await clear
+  assert.equal(h.page.noSearchResults.value, false)
+
+  h.page.search.value = '手工装裱'
+  const stale = h.page.load()
+  const browse = h.page.resetSearch(true)
+  assert.equal(h.page.searchFocused.value, false)
+  assert.deepEqual(h.requests[3].query, { sort: 'latest', q: '' })
+  h.requests[3].resolve({ items: [{ id: 'past' }, { id: 'future' }], hasMore: false })
+  await browse
+  h.requests[2].resolve({ items: [], hasMore: false })
+  await stale
+  assert.deepEqual(h.page.items.value.map(item => item.id), ['past', 'future'])
+  assert.equal(h.page.noSearchResults.value, false)
 })

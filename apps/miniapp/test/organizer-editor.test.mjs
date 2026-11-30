@@ -30,7 +30,7 @@ const activity = overrides => ({
 const script = readFileSync(new URL('../src/pages/activity/editor.vue', import.meta.url), 'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
 function harness({ loadOptions = {}, stagedDraft = null, storage = new Map(), showModal = options => options.success({ confirm: true }), record = activity(), apiOverrides = {}, chooseCover = async () => null, chooseImages = async () => [], chooseActivityLocation = async () => null, DateClass = Date, windowInfo = { windowWidth: 375 } } = {}) {
   const session = reactive({ token: 'token-a', epoch: 1, member: { id: 'member-a' } })
-  const navigations = [], creates = [], updates = [], publishes = []
+  const navigations = [], creates = [], updates = [], publishes = [], scrolls = []
   let onUnload
   const api = {
     communityAccess: async () => ({ isRegistered: true }),
@@ -58,20 +58,66 @@ function harness({ loadOptions = {}, stagedDraft = null, storage = new Map(), sh
     },
     '@/stores/session': { useSessionStore: () => session },
   }
-  const code = ts.transpileModule(script + '\nexport { optionalOnly, locationCoordinates, applyAiDraft, toggleAudience, previewAudience, optionRows, writeOption, addOption, addImages, promoteImage, questionLocked, visibilityDisabled, changeVisibility, commonQuestions, closeQuestion, selectQuestionTemplate, loadQuestionHistory, retryQuestionHistory, clearQuestionHistory, historyItems, historyHasMore, historyError, historyLoading, historyOpen, selectLocation, locationError, selectingLocation, descriptionDelta, registrationNotice, updateDescription, richValid, changeImage, removeImage, extraImages, cropper, coverUrl, coverSourceUrl, coverError, load, submit, timestamp, dateParts, id, form, source, questions, locked, editable, started, payload, loading, busy, error, submitError, beginQuestion, saveQuestion, editingQuestion, questionError, removeQuestion, moveQuestion, setCapacityLimited, capacityLimited, startQuestionDrag, moveQuestionDrag, endQuestionDrag, step, changeStep, openDate, confirmDate, clearDeadline, pickerDate, pickerTime, dateField, customDeadline, reviewed, confirmPublish, previewTime, previewQuestionTypes };', {
+  const code = ts.transpileModule(script + '\nexport { optionalOnly, locationCoordinates, applyAiDraft, toggleAudience, previewAudience, optionRows, writeOption, addOption, addImages, promoteImage, questionLocked, visibilityDisabled, changeVisibility, commonQuestions, closeQuestion, selectQuestionTemplate, loadQuestionHistory, retryQuestionHistory, clearQuestionHistory, historyItems, historyHasMore, historyError, historyLoading, historyOpen, selectLocation, locationError, selectingLocation, descriptionDelta, registrationNotice, updateDescription, richValid, changeImage, removeImage, extraImages, cropper, coverUrl, coverSourceUrl, coverError, load, submit, timestamp, dateParts, id, form, source, questions, locked, editable, started, payload, loading, busy, error, membershipRequired, showForm, submitError, beginQuestion, saveQuestion, editingQuestion, questionError, removeQuestion, moveQuestion, setCapacityLimited, capacityLimited, startQuestionDrag, moveQuestionDrag, endQuestionDrag, step, changeStep, openDate, confirmDate, clearDeadline, pickerDate, pickerTime, dateField, customDeadline, reviewed, confirmPublish, previewTime, previewQuestionTypes };', {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText
   const page = {}
   new Function('require', 'exports', 'uni', 'Date', code)(
     name => name in dependencies ? dependencies[name] : require(name), page,
-    { getStorageSync: key => storage.get(key), setStorageSync: (key,value) => storage.set(key,value), removeStorageSync: key => storage.delete(key), getWindowInfo: () => windowInfo, getSystemInfoSync: () => windowInfo, pageScrollTo() {}, navigateBack: () => navigations.push('back'), showModal }, DateClass,
+    { getStorageSync: key => storage.get(key), setStorageSync: (key,value) => storage.set(key,value), removeStorageSync: key => storage.delete(key), getWindowInfo: () => windowInfo, getSystemInfoSync: () => windowInfo, pageScrollTo: options => scrolls.push(options), navigateBack: () => navigations.push('back'), showModal }, DateClass,
   )
   page.cropper.value = { open: async path => path, cancel() {} }
   function fill() {
     Object.assign(page.form, { title: '交流活动', description: '一起交流', location: '会议室', consultationContact: '组织者微信', startDate: '2099-10-01', startTime: '09:00', endDate: '2099-10-01', endTime: '11:00' })
   }
-  return { page, session, api, creates, updates, publishes, navigations, fill, unload: () => onUnload() }
+  return { page, session, api, creates, updates, publishes, navigations, scrolls, fill, unload: () => onUnload() }
 }
+
+test('saving shows the first missing field and scrolls to it before writing', async () => {
+  const h = harness()
+  await h.page.load()
+  await h.page.submit()
+  assert.equal(h.page.submitError.value, '请填写活动标题')
+  assert.equal(h.scrolls.at(-1)?.selector, '#activity-title')
+  h.page.form.title = '园区夜谈'
+  await h.page.submit()
+  assert.equal(h.page.submitError.value, '请填写活动介绍')
+  assert.equal(h.scrolls.at(-1)?.selector, '#activity-description')
+  assert.equal(h.creates.length, 0)
+  h.unload()
+})
+
+test('publish validation returns to the question in signup settings', async () => {
+  const h = harness()
+  await h.page.load()
+  h.fill()
+  h.page.questions.value = [{ key: 15, type: 'single', prompt: '准备分享什么？', options: '', required: true }]
+  h.page.changeStep(2)
+  h.page.reviewed.value = true
+  await h.page.confirmPublish()
+  assert.equal(h.page.step.value, 1)
+  assert.match(h.page.submitError.value, /不同选项/)
+  assert.equal(h.scrolls.at(-1)?.selector, '#activity-question-15')
+  assert.equal(h.creates.length, 0)
+  h.unload()
+})
+
+test('known server field failures scroll while connection failures keep the current step', async () => {
+  const h = harness({apiOverrides: {createActivity: async () => { throw new ApiError('INVALID_ACTIVITY_LOCATION', '请重新选择有效的地图位置', 400) }}})
+  await h.page.load()
+  h.fill()
+  h.page.changeStep(2)
+  h.page.reviewed.value = true
+  await h.page.confirmPublish()
+  assert.equal(h.page.step.value, 0)
+  assert.equal(h.scrolls.at(-1)?.selector, '#activity-location')
+  h.api.createActivity = async () => { throw new Error('网络连接失败') }
+  const scrollCount = h.scrolls.length
+  await h.page.submit()
+  assert.equal(h.page.submitError.value, '网络连接失败')
+  assert.equal(h.scrolls.length, scrollCount)
+  h.unload()
+})
 
 test('registration scope defaults to both groups and editing preserves the saved choice independently of audience', async () => {
   for (const scope of [undefined, 'registered', 'unregistered']) {
@@ -365,7 +411,7 @@ test('audience selections persist in drafts, preview custom text, and can be cle
   assert.throws(() => draft.page.payload(), /请填写其他聚会人员/)
   draft.page.form.audienceOther = '  园区创业者  '
   draft.page.toggleAudience('member')
-  assert.equal(draft.page.previewAudience.value, '会员用户、园区创业者')
+  assert.equal(draft.page.previewAudience.value, '在册会员、园区创业者')
   await draft.page.submit(false)
   const saved = draft.creates[0]
   assert.deepEqual(saved.audienceTypes, ['other', 'member'])
@@ -375,7 +421,7 @@ test('audience selections persist in drafts, preview custom text, and can be cle
   const editor = harness({ record: activity({ ...saved, registrationDeadline: saved.startsAt }) })
   editor.page.id.value = 'activity-a'
   await editor.page.load()
-  assert.equal(editor.page.previewAudience.value, '会员用户、园区创业者')
+  assert.equal(editor.page.previewAudience.value, '在册会员、园区创业者')
   editor.page.toggleAudience('member')
   editor.page.toggleAudience('other')
   await editor.page.submit(false)
@@ -948,7 +994,9 @@ test('non-registered users cannot enter a new or existing draft, but can edit th
     const h = harness({apiOverrides:access})
     h.page.id.value = id
     await h.page.load()
-    assert.match(h.page.error.value, /在册会员/)
+    assert.equal(h.page.membershipRequired.value, true)
+    assert.equal(h.page.showForm.value, false)
+    assert.equal(h.page.error.value, '')
     assert.equal(h.page.source.value, null)
     await h.page.submit(true)
     assert.deepEqual(h.creates, []); assert.deepEqual(h.updates, [])
@@ -957,7 +1005,21 @@ test('non-registered users cannot enter a new or existing draft, but can edit th
   const h = harness({apiOverrides:access, record:activity({lifecycle:'published'})})
   h.page.id.value = 'activity-a'; await h.page.load()
   assert.equal(h.page.error.value, '')
+  assert.equal(h.page.membershipRequired.value, false)
+  assert.equal(h.page.showForm.value, true)
   assert.equal(h.page.source.value.lifecycle, 'published')
+  h.unload()
+})
+
+test('failure to check membership shows the retry error and can recover', async () => {
+  const h = harness({ apiOverrides: { communityAccess: async () => { throw new Error('网络连接失败') } } })
+  await h.page.load()
+  assert.equal(h.page.membershipRequired.value, false)
+  assert.equal(h.page.showForm.value, false)
+  assert.equal(h.page.error.value, '网络连接失败')
+  h.api.communityAccess = async () => ({ isRegistered: true })
+  await h.page.load()
+  assert.equal(h.page.showForm.value, true)
   h.unload()
 })
 

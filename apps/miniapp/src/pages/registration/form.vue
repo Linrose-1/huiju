@@ -12,12 +12,14 @@ import RequestState from '@/components/base/RequestState.vue'
 const id = ref(''), editing = ref(false), activity = ref<Activity | null>(null), phone = ref(''), answers = ref<Record<string, string | string[]>>({}), loading = ref(true), busy = ref(false), error = ref(''), submitError = ref(''), allowed = ref(false)
 const recommendationToken = ref('')
 const inviteCode = ref(''), verifiedCode = ref(''), inviteError = ref(''), verifying = ref(false)
+const phoneError = ref('')
 let generation = 0, loadGeneration = 0, verification = 0, alive = true
 const session = useSessionStore()
 function currentRequest() { const g = generation, token = session.token, epoch = session.epoch; return () => alive && g === generation && token === session.token && epoch === session.epoch }
 function removeInvite() { verification++; inviteCode.value = ''; verifiedCode.value = ''; inviteError.value = ''; verifying.value = false }
 watch(inviteCode, () => { verification++; verifiedCode.value = ''; inviteError.value = ''; verifying.value = false }, { flush: 'sync' })
-watch(() => [session.token, session.epoch], () => { generation++; recommendationToken.value = ''; removeInvite(); initialized = false; answers.value = {}; phone.value = ''; activity.value = null; allowed.value = false; busy.value = false; loading.value = false; submitError.value = ''; error.value = '' }, { flush: 'sync' })
+watch(phone, () => { phoneError.value = '' }, { flush: 'sync' })
+watch(() => [session.token, session.epoch], () => { generation++; recommendationToken.value = ''; removeInvite(); initialized = false; answers.value = {}; phone.value = ''; activity.value = null; allowed.value = false; busy.value = false; loading.value = false; submitError.value = ''; phoneError.value = ''; error.value = '' }, { flush: 'sync' })
 async function verifyInvite() {
     if (busy.value || verifying.value || !allowed.value) return
     inviteCode.value = inviteCode.value.trim().toUpperCase()
@@ -110,13 +112,18 @@ function choose(id: string, option: string, multiple: boolean) { if (busy.value)
     answers.value[id] = option
     return
 } const value = answers.value[id]; const list = Array.isArray(value) ? value : []; answers.value[id] = list.includes(option) ? list.filter(item => item !== option) : [...list, option]; }
+function showPhoneError(message: string) {
+    phoneError.value = message
+    uni.pageScrollTo({ selector: '#registration-contact', duration: 180 })
+}
 async function submit() {
     if (busy.value || verifying.value || !activity.value || !allowed.value)
         return
     submitError.value = ''
     if (!editing.value && inviteCode.value.trim() && verifiedCode.value !== inviteCode.value.trim().toUpperCase()) { submitError.value = '请先校验特邀码，或移除后按普通方式报名'; return }
-    if (!/^\+?[0-9]{6,20}$/.test(phone.value.trim())) {
-        submitError.value = '请填写有效的本次联系手机号'
+    const contactPhone = phone.value.trim()
+    if (!editing.value && !/^(?:(?:\+?86)?1[3-9]\d{9}|\+(?!86)[1-9]\d{6,14})$/.test(contactPhone)) {
+        showPhoneError('请输入有效的手机号，国际号码请带上 + 和区号')
         return
     }
     for (const question of questions.value) {
@@ -126,7 +133,7 @@ async function submit() {
             return
         }
     }
-    const payload: RegistrationInput = { contactPhone: phone.value.trim(), answers: questions.value.map(question => ({ questionId: question.id, value: answers.value[question.id] || (question.type === 'multiple' ? [] : '') })) }
+    const payload: RegistrationInput = { contactPhone, answers: questions.value.map(question => ({ questionId: question.id, value: answers.value[question.id] || (question.type === 'multiple' ? [] : '') })) }
     if (!editing.value && recommendationToken.value) payload.recommendationToken = recommendationToken.value
     if (!editing.value && verifiedCode.value) payload.specialInviteCode = verifiedCode.value
     const current = currentRequest()
@@ -140,6 +147,10 @@ async function submit() {
     }
     catch (e) {
         if (!current()) return
+        if (e instanceof ApiError && e.code === 'INVALID_CONTACT_PHONE') {
+            showPhoneError(e.message)
+            return
+        }
         if (e instanceof ApiError && e.code.startsWith('SPECIAL_INVITE')) verifiedCode.value = ''
         submitError.value = errorMessage(e)
         if (e instanceof ApiError && (e.status === 401 || e.code === 'PROFILE_INCOMPLETE'))
@@ -169,7 +180,7 @@ onUnload(() => { alive = false; generation++; loadGeneration++; verification++ }
     /><template v-if="activity && !loading && !error">
       <ActivitySummary :activity="activity" />
       <view v-if="!editing && activity.registrationScopeEligible === false" class="notice">
-        本活动报名范围为「{{ registrationScopeText(activity.registrationScope) }}」，你的在册身份不符合当前报名范围。
+        本活动报名范围为「{{ registrationScopeText(activity.registrationScope) }}」，你在该社群的身份不符合报名条件。
       </view>
     </template>
     <template v-if="activity && !loading && !error && (editing || activity.registrationScopeEligible !== false)">
@@ -218,12 +229,12 @@ onUnload(() => { alive = false; generation++; loadGeneration++; verification++ }
           {{ inviteError }}
         </view>
       </view>
-      <view class="card">
+      <view id="registration-contact" class="card">
         <view class="row between"><view class="section-title">联系信息</view><text class="muted small">用于活动联系</text></view><label class="field-label"><text class="required">*</text>本次联系手机号</label><view class="input-wrap">
           <input
             v-model="phone"
             class="input"
-            type="number"
+            type="tel"
             maxlength="20"
             :disabled="editing || busy"
             :cursor-spacing="130"
@@ -241,6 +252,7 @@ onUnload(() => { alive = false; generation++; loadGeneration++; verification++ }
             />
           </button>
         </view><view class="hint">{{ editing?'已提交的联系手机号保留，本次仅修改报名答案。':'仅用于本次活动联系，不会修改您的绑定手机号。' }}</view>
+        <view v-if="phoneError" class="error">{{ phoneError }}</view>
       </view>
       <view class="card">
         <view class="row between"><view class="section-title">报名问题</view><text class="muted small">带 <text class="required">*</text> 为必填项</text></view><view

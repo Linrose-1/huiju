@@ -81,6 +81,20 @@ function fixture() {
 const input = { answers: [], contactPhone: '13900000001', specialInviteCode: 'ABCDEFGH2345' }
 
 describe('special invite registration transaction composition', () => {
+  it.each(['0000000', '12800000000', '+0000000000', '+861390000000', '139000000000'])('rejects invalid contact %s before creating a registration or using an invite', async contactPhone => {
+    const f = fixture()
+    await expect(f.service.write(f.activity.id, 'session', 'register', { ...input, contactPhone }))
+      .rejects.toMatchObject({ status: 400, response: { code: 'INVALID_CONTACT_PHONE' } })
+    expect(f.registration).toBeUndefined()
+    expect(f.operations).toEqual([])
+    expect(f.prepare).not.toHaveBeenCalled()
+  })
+  it.each(['13900000001', '+8613900000001', '8613900000001', '+12025550123'])('accepts the contact format %s independently from the bound phone', async contactPhone => {
+    const f = fixture()
+    await expect(f.service.write(f.activity.id, 'session', 'register', { ...input, contactPhone }))
+      .resolves.toMatchObject({ status: 'active', contactPhone })
+    expect(f.member.boundPhone).toBe('13800000000')
+  })
   it.each([
     ['all', false, true], ['all', true, true],
     ['registered', false, false], ['registered', true, true],

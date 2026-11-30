@@ -42,7 +42,6 @@ const writingDescription = ref(false)
 const checking = ref(true)
 const canInitiate = ref(false)
 const invitedFriend = ref(false)
-function returnToAssistant() { uni.switchTab({ url: routes.assistant }) }
 const accessError = ref('')
 const createdId = ref('')
 const uncertainCreate = ref(false)
@@ -612,7 +611,7 @@ onUnload(() => { cropper.value?.cancel(); persist(); disposed = true; globalThis
     <PageReturn />
     <view v-if="!canInitiate" class="conversation">
       <view v-if="checking" class="helper">正在确认社群身份…</view>
-      <GatherMembershipNote v-else-if="invitedFriend" @back="returnToAssistant" />
+      <GatherMembershipNote v-else-if="invitedFriend" />
       <view v-else class="error">{{ accessError }} <button class="text-link" @click="checkProfile">重新加载</button></view>
     </view>
     <view v-else-if="showHistory" class="conversation">

@@ -19,12 +19,15 @@ import { newRequestId } from '@/services/circle'
 import type { AiActivityDraft } from '@/services/api/types'
 import RequestState from '@/components/base/RequestState.vue'
 import PageReturn from '@/components/base/PageReturn.vue'
+import GatherMembershipNote from '@/components/business/GatherMembershipNote.vue'
 
 type QuestionType = 'short_text' | 'long_text' | 'single' | 'multiple'
 type DraftQuestion = { key: number; id?: string; prompt: string; type: QuestionType; required: boolean; requirementConfirmed?: boolean; options: string; publicToParticipants?: boolean }
 const questionTypes: QuestionType[] = ['short_text', 'long_text', 'single', 'multiple']
 const questionLabels = ['简答', '长文本', '单选', '多选']
 const id = ref(''), loading = ref(true), busy = ref(false), error = ref(''), submitError = ref('')
+const membershipRequired = ref(false)
+const showForm = computed(() => !loading.value && !error.value && !membershipRequired.value)
 const repeatOf = ref('')
 const aiDraftApplied = ref(false)
 const aiDraftMissing = ref(false)
@@ -216,6 +219,8 @@ function dateParts(value: string) {
 function reset() {
   pendingCreate = undefined
   restorePrompt = undefined
+  membershipRequired.value = false
+  submitError.value = ''
   clearTimeout(saveTimer)
   restoredDraft.value = false
   onAiDraftSaved = undefined
@@ -275,6 +280,7 @@ async function load() {
   const request = ++generation
   loading.value = true
   error.value = ''
+  membershipRequired.value = false
   try {
     const ready = await requireProfile(target.value)
     if (request !== generation || disposed) return
@@ -290,7 +296,7 @@ async function load() {
     if (copying || !activity || activity.lifecycle === 'draft') {
       const access = await api.communityAccess()
       if (request !== generation || disposed || token !== session.token || epoch !== session.epoch) return
-      if (!access.isRegistered) { error.value = '只有本社群在册会员可以发起聚会。可联系社群管理员确认会员身份。'; return }
+      if (!access.isRegistered) { membershipRequired.value = true; return }
     }
     if (activity) {
       if (request !== generation || disposed || token !== session.token || epoch !== session.epoch) return
@@ -360,48 +366,59 @@ function timestamp(date: string, time: string, original?: string): string | null
   const parsed = dateParts(result.toISOString())
   return parsed.date === date && parsed.time === time ? result.toISOString() : null
 }
+class ActivityFieldError extends Error {
+  constructor(message: string, readonly anchor: string, readonly step = 0) { super(message) }
+}
+
 function payload(): ActivityWriteInput {
   if (source.value?.lifecycle === 'published' && Date.parse(source.value.startsAt) <= Date.now()) {
-    if (!form.consultationContact.trim()) throw new Error('请填写咨询联系方式')
+    if (!form.consultationContact.trim()) throw new ActivityFieldError('请填写咨询联系方式', 'activity-contact')
     const activity = source.value
     return { registrationScope: activity.registrationScope ?? 'all', title: activity.title, description: activity.description, descriptionDelta: activity.descriptionDelta, registrationNotice: activity.registrationNotice, coverUrl: activity.coverUrl, coverSourceUrl: activity.coverSourceUrl || null, imageUrls: activityImages(activity), location: activity.location, locationLatitude: activity.locationLatitude ?? null, locationLongitude: activity.locationLongitude ?? null, consultationContact: form.consultationContact.trim(), startsAt: activity.startsAt, endsAt: activity.endsAt, registrationDeadline: activity.registrationDeadline, capacity: activity.capacity, feeType: activity.feeType as 'free' | 'paid', feeAmountCents: activity.feeAmountCents, questions: activity.questions.map(question => ({ ...question, type: question.type as QuestionType, publicToParticipants: !!questions.value.find(item => item.id === question.id)?.publicToParticipants })) }
   }
-  if (!form.title.trim() || !form.description.trim() || !form.location.trim() || !form.consultationContact.trim()) throw new Error('请填写活动标题、介绍、地点和咨询联系方式')
-  const audienceOther = form.audienceTypes.includes('other') ? form.audienceOther.trim() : null
-  if (audienceOther === '') throw new Error('请填写其他聚会人员，或取消选择「其他」')
-  if (audienceOther && [...audienceOther].length > 60) throw new Error('其他聚会人员最多 60 字')
-  if (!richValid.value || form.description.length > 10000) throw new Error('活动介绍格式无效或超过 10000 字，请调整后保存')
-  if (registrationNotice.value.length > 500) throw new Error('报名须知最多 500 字')
-  for (const { key, label } of organizationFields) {
-    if ([...form[key].trim()].length > 60) throw new Error(label + '最多 60 字')
-  }
-  if (!form.feeType) throw new Error('请选择免费活动或收费活动')
-  const startsAt = timestamp(form.startDate, form.startTime, source.value?.startsAt), endsAt = timestamp(form.endDate, form.endTime, source.value?.endsAt)
-  if (!startsAt || !endsAt) throw new Error('请选择完整的开始与结束日期、时间')
-  if (!id.value && Date.parse(startsAt) <= Date.now()) throw new Error('活动开始时间应晚于当前时间')
-  if (Date.parse(endsAt) <= Date.parse(startsAt)) throw new Error('结束时间应晚于开始时间')
-  const registrationDeadline = customDeadline.value ? timestamp(form.deadlineDate, form.deadlineTime, source.value?.registrationDeadline) : null
-  if (customDeadline.value && !registrationDeadline) throw new Error('请选择完整的报名截止日期、时间')
-  if (registrationDeadline && Date.parse(registrationDeadline) > Date.parse(startsAt)) throw new Error('报名截止时间不能晚于活动开始时间')
-  if (registrationDeadline && !id.value && Date.parse(registrationDeadline) <= Date.now()) throw new Error('报名截止时间应晚于当前时间')
-  if (capacityLimited.value && !form.capacity.trim()) throw new Error('请填写人数上限，或选择不限制人数')
-  const capacity = form.capacity.trim() ? Number(form.capacity) : null
-  if (capacity !== null && (!/^\d+$/.test(form.capacity.trim()) || !Number.isInteger(capacity) || capacity < 1 || capacity > 4294967295)) throw new Error('人数上限请填写有效的正整数，或留空表示不限')
   const amount = form.amount.trim(), feeAmountCents = form.feeType === 'paid' ? Math.round(Number(amount) * 100) : null
-  if (form.feeType === 'paid' && (!/^\d+(\.\d{1,2})?$/.test(amount) || !feeAmountCents || feeAmountCents > 4294967295)) throw new Error('收费金额须大于 0，最多保留两位小数')
+  if (!form.feeType) throw new ActivityFieldError('请选择免费活动或收费活动', 'activity-fee')
+  if (form.feeType === 'paid' && (!/^\d+(\.\d{1,2})?$/.test(amount) || !feeAmountCents || feeAmountCents > 4294967295)) throw new ActivityFieldError('收费金额须大于 0，最多保留两位小数', 'activity-fee')
+  if (!form.title.trim()) throw new ActivityFieldError('请填写活动标题', 'activity-title')
+  let imageUrls: string[]
+  try { imageUrls = imageSlotsPayload(imageSlots.value) }
+  catch (cause) { throw new ActivityFieldError(errorMessage(cause), 'activity-images') }
+  if (!form.description.trim()) throw new ActivityFieldError('请填写活动介绍', 'activity-description')
+  if (!richValid.value || form.description.length > 10000) throw new ActivityFieldError('活动介绍格式无效或超过 10000 字，请调整后保存', 'activity-description')
+  const startsAt = timestamp(form.startDate, form.startTime, source.value?.startsAt), endsAt = timestamp(form.endDate, form.endTime, source.value?.endsAt)
+  if (!startsAt) throw new ActivityFieldError('请选择活动开始日期和时间', 'activity-time')
+  if (!id.value && Date.parse(startsAt) <= Date.now()) throw new ActivityFieldError('活动开始时间应晚于当前时间', 'activity-time')
+  if (!endsAt) throw new ActivityFieldError('请选择活动结束日期和时间', 'activity-time')
+  if (Date.parse(endsAt) <= Date.parse(startsAt)) throw new ActivityFieldError('结束时间应晚于开始时间', 'activity-time')
+  if (!form.location.trim()) throw new ActivityFieldError('请填写活动地点', 'activity-location')
+  const audienceOther = form.audienceTypes.includes('other') ? form.audienceOther.trim() : null
+  if (audienceOther === '') throw new ActivityFieldError('请填写其他聚会人员，或取消选择「其他」', 'activity-audience')
+  if (audienceOther && [...audienceOther].length > 60) throw new ActivityFieldError('其他聚会人员最多 60 字', 'activity-audience')
+  const capacity = form.capacity.trim() ? Number(form.capacity) : null
+  if (capacityLimited.value && capacity === null) throw new ActivityFieldError('请填写人数上限，或选择不限制人数', 'activity-capacity', 1)
+  if (capacity !== null && (!/^\d+$/.test(form.capacity.trim()) || !Number.isInteger(capacity) || capacity < 1 || capacity > 4294967295)) throw new ActivityFieldError('人数上限请填写有效的正整数，或留空表示不限', 'activity-capacity', 1)
+  const registrationDeadline = customDeadline.value ? timestamp(form.deadlineDate, form.deadlineTime, source.value?.registrationDeadline) : null
+  if (customDeadline.value && !registrationDeadline) throw new ActivityFieldError('请选择完整的报名截止日期、时间', 'activity-deadline', 1)
+  if (registrationDeadline && Date.parse(registrationDeadline) > Date.parse(startsAt)) throw new ActivityFieldError('报名截止时间不能晚于活动开始时间', 'activity-deadline', 1)
+  if (registrationDeadline && !id.value && Date.parse(registrationDeadline) <= Date.now()) throw new ActivityFieldError('报名截止时间应晚于当前时间', 'activity-deadline', 1)
+  if (!form.consultationContact.trim()) throw new ActivityFieldError('请填写咨询联系方式', 'activity-contact')
+  for (const { key, label } of organizationFields) {
+    if ([...form[key].trim()].length > 60) throw new ActivityFieldError(label + '最多 60 字', 'poster-credits')
+  }
   const items = questions.value.map((question, index) => {
     const prompt = question.prompt.trim()
-    if (!prompt) throw new Error(`请填写第 ${index + 1} 项的填写项名称`)
+    if (!prompt) throw new ActivityFieldError(`请填写第 ${index + 1} 项的填写项名称`, 'activity-question-' + question.key, 1)
     const options = question.type === 'single' || question.type === 'multiple' ? question.options.split('\n').map(item => item.trim()).filter(Boolean) : null
-    if (options && (options.length < 1 || options.length > 100 || options.some(option => option.length > 200) || new Set(options).size !== options.length)) throw new Error(`第 ${index + 1} 题需填写 1–100 个不同选项，每项不超过 200 字`)
+    if (options && (options.length < 1 || options.length > 100 || options.some(option => option.length > 200) || new Set(options).size !== options.length)) throw new ActivityFieldError(`第 ${index + 1} 题需填写 1–100 个不同选项，每项不超过 200 字`, 'activity-question-' + question.key, 1)
     return { ...(question.id ? { id: question.id } : {}), type: question.type, prompt, required: question.required, options, publicToParticipants: !!question.publicToParticipants && !privateContactQuestion(prompt) }
   })
+  if (registrationNotice.value.length > 500) throw new ActivityFieldError('报名须知最多 500 字', 'activity-registration-notice', 1)
   return { title: form.title.trim(), description: form.description.trim(), descriptionDelta: descriptionDelta.value, registrationNotice: registrationNotice.value.trim() || null, location: form.location.trim(), locationLatitude: locationCoordinates.value?.latitude ?? null, locationLongitude: locationCoordinates.value?.longitude ?? null, consultationContact: form.consultationContact.trim(),
     registrationScope: form.registrationScope, audienceTypes: [...form.audienceTypes], audienceOther,
     hostOrganization: form.hostOrganization.trim() || null,
     organizingOrganization: form.organizingOrganization.trim() || null,
     sponsorOrganization: form.sponsorOrganization.trim() || null,
-    startsAt, endsAt, registrationDeadline, capacity, feeType: form.feeType as 'free' | 'paid', feeAmountCents, questions: items, coverUrl: coverUrl.value || null, coverSourceUrl: coverUrl.value ? coverSourceUrl.value || null : null, imageUrls: imageSlotsPayload(imageSlots.value) }
+    startsAt, endsAt, registrationDeadline, capacity, feeType: form.feeType as 'free' | 'paid', feeAmountCents, questions: items, coverUrl: coverUrl.value || null, coverSourceUrl: coverUrl.value ? coverSourceUrl.value || null : null, imageUrls }
 }
 function updateDescription(value: ActivityRichValue) {
   if (busy.value || !editable.value || started.value) return
@@ -638,32 +655,68 @@ function showPublishInformation() {
 function switchValue(event: unknown): boolean {
   return (event as { detail: { value: boolean } }).detail.value
 }
+const activityErrorFields: Record<string, [anchor: string, step: number]> = {
+  INVALID_ACTIVITY_FEE: ['activity-fee', 0],
+  INVALID_COVER: ['activity-images', 0],
+  INVALID_ACTIVITY_DESCRIPTION: ['activity-description', 0],
+  INVALID_ACTIVITY_TIME: ['activity-time', 0],
+  INVALID_ACTIVITY_LOCATION: ['activity-location', 0],
+  INVALID_ACTIVITY_AUDIENCE: ['activity-audience', 0],
+  CAPACITY_BELOW_REGISTRATIONS: ['activity-capacity', 1],
+  INVALID_QUESTIONS: ['activity-questions', 1],
+}
+async function showSubmitError(cause: unknown, current: () => boolean) {
+  const message = errorMessage(cause)
+  submitError.value = message
+  const field = cause instanceof ActivityFieldError ? [cause.anchor, cause.step] as const
+    : cause instanceof ApiError ? activityErrorFields[cause.code] : undefined
+  if (!field) return
+  const [anchor, targetStep] = field
+  if (optionalOnly.value && targetStep === 0 && anchor !== 'activity-audience' && anchor !== 'poster-credits') return
+  step.value = targetStep
+  await nextTick()
+  if (current() && step.value === targetStep && submitError.value === message) {
+    uni.pageScrollTo({ selector: '#' + anchor, duration: 180 })
+  }
+}
+function confirmNewPublication() {
+  const optionalQuestions = questions.value.filter(question => !question.required)
+  const suffix = optionalQuestions.length
+    ? '当前有选填项：' + optionalQuestions.map(question => question.prompt).join('、') + '，参与者可不填写。'
+    : ''
+  return new Promise<boolean>(resolve => uni.showModal({
+    title: '确认发布活动',
+    content: '发布后会员即可浏览和报名，请确认时间、地点与费用信息准确。' + suffix,
+    confirmText: '发布',
+    success: result => resolve(!!result.confirm),
+    fail: () => resolve(false),
+  }))
+}
+async function writeActivity(input: ActivityWriteInput, current: () => boolean) {
+  if (id.value) return api.updateActivity(id.value, input)
+  const serialized = JSON.stringify(input)
+  const attempt = pendingCreate ??= { requestId: newRequestId(), originalInput: serialized, edited: false }
+  attempt.edited ||= serialized !== attempt.originalInput
+  const activity = await api.createActivity({
+    ...input, requestId: attempt.requestId, ...(repeatOf.value ? { repeatOfActivityId: repeatOf.value } : {}),
+  })
+  if (current() && attempt.edited && activity.lifecycle === 'draft') return api.updateActivity(activity.id, input)
+  return activity
+}
 async function submit(publish = false) {
-  if ((optionalOnly.value && publish) || busy.value || loading.value || error.value || !editable.value || disposed) return
+  if ((optionalOnly.value && publish) || busy.value || !showForm.value || !editable.value || disposed) return
   const request = ++generation, token = session.token, epoch = session.epoch
   const current = () => request === generation && !disposed && token === session.token && epoch === session.epoch
   submitError.value = ''
   let input: ActivityWriteInput
-  try { input = payload() } catch (e) { submitError.value = errorMessage(e); return }
+  try { input = payload() } catch (e) { await showSubmitError(e, current); return }
   busy.value = true
   try {
-    if (publish) {
-      const confirmed = await new Promise<boolean>(resolve => uni.showModal({ title: '确认发布活动', content: '发布后会员即可浏览和报名，请确认时间、地点与费用信息准确。' + (questions.value.some(question => !question.required) ? '当前有选填项：' + questions.value.filter(question => !question.required).map(question => question.prompt).join('、') + '，参与者可不填写。' : ''), confirmText: '发布', success: result => resolve(!!result.confirm), fail: () => resolve(false) }))
-      if (!confirmed || !current()) return
-    }
+    if (publish && (!await confirmNewPublication() || !current())) return
     if (!await requireProfile(target.value) || !current()) return
     if (formOwner !== (useSessionStore().member?.id || '')) { reset(); error.value = '登录身份已变更，请重新填写活动'; return }
     const key = manualDraftKey()
-    let activity: ManagedActivity
-    if (id.value) activity = await api.updateActivity(id.value, input)
-    else {
-      const serialized = JSON.stringify(input)
-      const attempt = pendingCreate ??= { requestId: newRequestId(), originalInput: serialized, edited: false }
-      attempt.edited ||= serialized !== attempt.originalInput
-      activity = await api.createActivity({ ...input, requestId: attempt.requestId, ...(repeatOf.value ? { repeatOfActivityId: repeatOf.value } : {}) })
-      if (!current()) return
-      if (attempt.edited && activity.lifecycle === 'draft') activity = await api.updateActivity(activity.id, input)
-    }
+    const activity = await writeActivity(input, current)
     if (!current()) return
     id.value = activity.id
     pendingCreate = undefined
@@ -680,7 +733,7 @@ async function submit(publish = false) {
     navigate(routes.manage + '?id=' + encodeURIComponent(activity.id), true)
   } catch (e) {
     if (!current()) return
-    submitError.value = errorMessage(e)
+    await showSubmitError(e, current)
     if (e instanceof ApiError && (e.status === 401 || e.code === 'PROFILE_INCOMPLETE')) loginPage(target.value)
   } finally { if (request === generation && !disposed) busy.value = false }
 }
@@ -702,10 +755,10 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
 <template>
   <view
     class="activity-editor"
-    :class="{ 'settings-page': step === 1, 'confirmation-page': step === 2 }"
+    :class="{ 'settings-page': step === 1, 'confirmation-page': step === 2, 'has-submit-error': !!submitError }"
   >
     <PageReturn />
-    <view v-if="!loading && !error" class="steps">
+    <view v-if="showForm" class="steps">
       <button
         class="step"
         :class="{ current: step === 0, completed: step > 0 }"
@@ -741,12 +794,14 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
         确认发布
       </button>
     </view>
+    <GatherMembershipNote v-if="membershipRequired" class="editor-membership-note" />
     <RequestState
+      v-else
       :loading="loading"
       :error="error"
       @retry="load"
     />
-    <template v-if="!loading && !error">
+    <template v-if="showForm">
       <view v-if="restoredDraft" class="notice">已恢复上次填写的本机草稿，可继续编辑。</view>
       <view v-if="repeatOf && !id" class="notice">已带入上一场活动的内容，请设置本场的开始和结束时间。</view>
       <view
@@ -777,7 +832,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
         v-show="step === 0"
         class="basic-information"
       >
-        <view v-if="!optionalOnly" class="form-card type-card">
+        <view v-if="!optionalOnly" id="activity-fee" class="form-card type-card">
           <view class="card-heading"><text>活动类型</text><text class="helper">选择活动类型</text></view>
           <view class="activity-types">
             <button
@@ -826,7 +881,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             已有报名或活动已开始，费用模式及金额不可修改。
           </view>
         </view>
-        <view v-if="!optionalOnly" class="form-card title-card">
+        <view v-if="!optionalOnly" id="activity-title" class="form-card title-card">
           <view class="card-heading"><text>活动标题 <text class="required">*</text></text><text class="helper">{{ form.title.length }}/{{ Math.max(50, source?.title.length || 0) }}</text></view>
           <input
             v-model="form.title"
@@ -837,7 +892,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             :cursor-spacing="130"
           >
         </view>
-        <view v-if="!optionalOnly" class="form-card activity-images-card">
+        <view v-if="!optionalOnly" id="activity-images" class="form-card activity-images-card">
           <view class="card-heading"><text>活动图片</text><text class="helper">{{ previewImages.length }} / 9 · 选填</text></view>
           <view class="activity-image-slots">
             <template
@@ -915,7 +970,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
         >
           {{ coverError }}，可重新选择上传。
         </view>
-        <view v-if="!optionalOnly" class="form-card description-card">
+        <view v-if="!optionalOnly" id="activity-description" class="form-card description-card">
           <view class="card-heading"><text>活动介绍 <text class="required">*</text></text><text class="helper">{{ form.description.length }}/10000</text></view>
           <ActivityRichEditor
             :value="{ text: form.description, delta: descriptionDelta }"
@@ -924,7 +979,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             @validity="richValid = $event"
           />
         </view>
-        <view v-if="!optionalOnly" class="form-card time-card">
+        <view v-if="!optionalOnly" id="activity-time" class="form-card time-card">
           <view class="card-heading"><text>活动时间 <text class="required">*</text></text></view>
           <view class="event-times">
             <button
@@ -952,7 +1007,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             </button>
           </view>
         </view>
-        <view v-if="!optionalOnly" class="form-card location-card">
+        <view v-if="!optionalOnly" id="activity-location" class="form-card location-card">
           <view class="card-heading">
             <text>活动地点 <text class="required">*</text></text><button
               class="location-link"
@@ -988,7 +1043,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             {{ locationError }}
           </view>
         </view>
-        <view class="form-card">
+        <view id="activity-audience" class="form-card">
           <view class="card-heading"><text>聚会人员</text><text class="helper">选填 · 可多选</text></view>
           <view class="audience-options">
             <button
@@ -1012,7 +1067,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             :disabled="busy || !editable || started"
             :cursor-spacing="130"
           >
-          <view class="field-note">仅用于说明活动面向谁，不限制报名。</view>
+          <view class="field-note">说明活动面向谁，报名资格以「报名范围」为准。</view>
         </view>
         <view class="two-column">
           <view class="form-card capacity-card">
@@ -1044,7 +1099,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             </button>
           </view>
         </view>
-        <view v-if="!optionalOnly" class="form-card contact-card">
+        <view v-if="!optionalOnly" id="activity-contact" class="form-card contact-card">
           <view class="card-heading"><text>咨询联系方式 <text class="required">*</text></text></view><view class="field icon-field">
             <uni-icons
               type="phone"
@@ -1102,7 +1157,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
         </view>
         <view class="settings-card">
           <view class="settings-heading"><text>报名范围</text></view>
-          <view class="settings-description">按活动所属社群的在册身份判断</view>
+          <view class="settings-description">决定谁能报名，按活动所属社群的在册身份判断。</view>
           <view class="scope-options" role="radiogroup" aria-label="报名范围">
             <button
               v-for="option in registrationScopeOptions"
@@ -1118,7 +1173,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             </button>
           </view>
         </view>
-        <view class="settings-card">
+        <view id="activity-capacity" class="settings-card">
           <view class="settings-heading">
             <text>报名人数限制</text><button
               class="help-button"
@@ -1161,7 +1216,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             </view>
           </view>
         </view>
-        <view class="settings-card">
+        <view id="activity-deadline" class="settings-card">
           <view class="settings-heading">
             <text>报名截止设置</text><button
               class="help-button"
@@ -1211,7 +1266,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             {{ capacityLimited ? '满员暂停报名，有名额后可恢复；最晚于活动开始时截止' : '未设置提前截止时间，活动开始后不再接受报名' }}
           </view>
         </view>
-        <view class="settings-card questions-card">
+        <view id="activity-questions" class="settings-card questions-card">
           <view class="settings-heading"><text>报名信息收集</text><text class="helper sorting-note">{{ started ? '活动已开始，填写项不可修改' : '拖动左侧图标可调整填写项顺序' }}</text></view>
           <view class="settings-description">手机号为系统必填项；其他项请明确选择必填或选填。已有报名后可新增私密项及排序，原有题目不可修改或删除；新增必填不要求历史报名补填。</view>
           <view class="question-list">
@@ -1234,6 +1289,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             <view
               v-for="(question,index) in questions"
               :key="question.key"
+              :id="'activity-question-' + question.key"
               class="question-row"
               :class="{ dragging: dragIndex === index }"
               :style="{ transform: 'translateY(' + (dragIndex === index ? dragOffset : 0) + 'px)' }"
@@ -1323,7 +1379,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             />
           </view>
         </view>
-        <view class="settings-card notice-card">
+        <view id="activity-registration-notice" class="settings-card notice-card">
           <view class="settings-heading"><text>报名须知</text><text class="require-badge optional">选填</text></view><view class="settings-description">向参与者展示报名须知、费用说明等重要信息</view><view class="notice-input">
             <textarea
               v-model="registrationNotice"
@@ -1385,7 +1441,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             v-if="previewAudience"
             class="preview-meta"
           >
-            <text>聚会人员：{{ previewAudience }}</text>
+            <text>聚会人员（仅作说明）：{{ previewAudience }}</text>
           </view>
           <view class="preview-organizer">
             <image
@@ -1512,15 +1568,10 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
         </view>
       </view>
       <view
-        v-if="submitError"
-        class="error submit-error"
-      >
-        {{ submitError }}
-      </view>
-      <view
         class="editor-footer"
-        :class="{ 'review-footer': step === 2 }"
+        :class="{ 'review-footer': step === 2, 'editor-footer-error': !!submitError }"
       >
+        <view v-if="submitError" class="error submit-error" role="alert">{{ submitError }}</view>
         <view
           v-if="step === 2"
           class="review-agreement"
@@ -1804,6 +1855,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
   <ActivityCoverCropper ref="cropper" />
 </template>
 <style scoped>
+.editor-membership-note{margin-top:12rpx}
 .visibility-row{display:flex;align-items:center;justify-content:space-between;gap:20rpx;padding:18rpx 0}.visibility-label{flex:1;min-width:0;overflow-wrap:anywhere;font-size:28rpx}.visibility-label text{display:block}
 .activity-editor{min-height:100vh;background:#f4f9f7;color:#111a2d;padding:20rpx 47rpx calc(106rpx + env(safe-area-inset-bottom));font-size:27rpx;line-height:1.45}
 .steps{display:flex;align-items:center;justify-content:space-between;gap:10rpx;height:72rpx;margin:0 55rpx 16rpx}.step{flex-shrink:0;white-space:nowrap;font-size:27rpx;font-weight:500;line-height:51rpx;padding:0 20rpx;background:transparent;color:#717b90;border-radius:30rpx}.step.current{background:linear-gradient(110deg,#318e6f,#135741);color:#fff}.step.completed{color:#197757}.last-step{padding-right:0}.step-line{height:2rpx;background:#55a891;flex:1;min-width:24rpx}.muted-line{background:#cbd2dd}
@@ -1839,4 +1891,8 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
 .audience-check { width: 28rpx; height: 28rpx; line-height: 28rpx; text-align: center; border: 1rpx solid #aabbb2; border-radius: 6rpx; background: #fff; font-size: 22rpx; }
 .chosen .audience-check { background: #24785a; border-color: #24785a; color: #fff; }
 .audience-other { margin-top: 14rpx; }
+.editor-footer-error{flex-direction:column;gap:0}
+.editor-footer .submit-error{margin:0 0 12rpx;padding:12rpx 16rpx;font-size:25rpx;line-height:1.5;overflow-wrap:anywhere}
+.activity-editor.has-submit-error{padding-bottom:calc(270rpx + env(safe-area-inset-bottom))}
+.confirmation-page.has-submit-error{padding-bottom:calc(330rpx + env(safe-area-inset-bottom))}
 </style>
