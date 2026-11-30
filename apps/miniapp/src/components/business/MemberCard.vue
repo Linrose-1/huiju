@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import PrivateWechatQr from '@/components/business/PrivateWechatQr.vue'
 import type { MemberCard } from '@/services/api/types'
 import { mediaUrl } from '@/services/api/environment'
-import { cardFields } from '@/services/member-card'
-const props = defineProps<{ card: MemberCard }>()
+import { friendCardFields } from '@/services/member-card'
+import { openMemberAvatar, type AvatarTarget } from '@/services/avatar-area'
+const props = defineProps<{ card: MemberCard; memberId?: string }>()
+const openAvatar = inject<(target: AvatarTarget) => void>(openMemberAvatar, () => undefined)
+function openPortrait() {
+  if (props.memberId) openAvatar({ memberId: props.memberId, avatarUrl: props.card.avatarUrl, displayName: props.card.displayName })
+}
 const visibleFields = (keys: readonly string[]) => keys.flatMap(key => {
-  const field = cardFields.find(item => item.key === key)
+  const field = friendCardFields.find(item => item.key === key)
   return field && Object.prototype.hasOwnProperty.call(props.card, key) ? [field] : []
 })
-const personalFields = computed(() => visibleFields(['realName', 'hometown', 'boundPhone', 'email']))
+const personalFields = computed(() => visibleFields(['realName', 'industry', 'schools', 'hometown', 'boundPhone', 'email']))
 const storyFields = computed(() => visibleFields(['resources', 'needs', 'bio']))
 function copyWechat() { if (props.card.wechatId) uni.setClipboardData({ data: props.card.wechatId, fail: () => uni.showToast({ title: '复制失败，请长按复制微信号', icon: 'none' }) }) }
 </script>
@@ -23,7 +28,7 @@ function copyWechat() { if (props.card.wechatId) uni.setClipboardData({ data: pr
       />
       <view class="hero-shade" />
       <view class="identity-row">
-        <view class="portrait">
+        <view class="portrait" @click="openPortrait">
           <image
             v-if="card.avatarUrl"
             class="portrait-image"
@@ -113,7 +118,7 @@ function copyWechat() { if (props.card.wechatId) uni.setClipboardData({ data: pr
             class="info-value"
             user-select
           >
-            {{ card[field.key] || '暂未填写' }}
+            {{ field.key === 'schools' ? card.schools?.join('、') || '暂未填写' : card[field.key] || '暂未填写' }}
           </text>
         </view>
       </view>

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Transform } from 'class-transformer'
-import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsNotEmpty, IsString, Matches, MaxLength, ValidateIf } from 'class-validator'
+import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsIn, IsNotEmpty, IsString, Matches, MaxLength, ValidateIf } from 'class-validator'
+import { friendCardFields, type FriendCardField } from '../database/schema/social.js'
 
 const trim = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value
 
@@ -69,6 +70,17 @@ export class CardSettingsDto {
   @ApiPropertyOptional() @ValidateIf((_object, value) => value !== undefined) @IsBoolean() showWechatId?: boolean
   @ApiPropertyOptional() @ValidateIf((_object, value) => value !== undefined) @IsBoolean() showWechatQr?: boolean
   @ApiPropertyOptional() @ValidateIf((_object, value) => value !== undefined) @IsBoolean() showPersonalTag?: boolean
+  @ApiPropertyOptional({ enum: friendCardFields, isArray: true })
+  @ValidateIf((_object, value) => value !== undefined) @IsArray() @ArrayUnique() @ArrayMaxSize(friendCardFields.length) @IsIn(friendCardFields, { each: true })
+  friendFields?: FriendCardField[]
+}
+
+const cardModes = ['simple', 'full'] as const
+export type CardMode = typeof cardModes[number]
+export class CardModeQuery {
+  @ApiPropertyOptional({ enum: cardModes })
+  @ValidateIf((_object, value) => value !== undefined) @IsIn(cardModes)
+  mode?: CardMode
 }
 
 export class MemberCardDto {
@@ -84,6 +96,8 @@ export class MemberCardDto {
   @ApiPropertyOptional({ type: String, nullable: true }) wechatId?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) personalTag?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) wechatQrUrl?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) industry?: string | null
+  @ApiPropertyOptional({ type: [String] }) schools?: string[]
 }
 
 export class WechatQrDto {

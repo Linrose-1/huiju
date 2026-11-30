@@ -23,6 +23,7 @@ function harness(t, pageName, names) {
   const navigations = [], refreshes = [], cards = [], details = [], settings = [], saves = [], namesSaved = [], toasts = [], hooks = {}
   const queue = list => (...args) => { const call = { ...deferred(), args }; list.push(call); return call.promise }
   const deps = {
+    '@/services/avatar-area': { useAvatarArea: () => ({}) },
     '@dcloudio/uni-app': Object.fromEntries(['onShow', 'onHide', 'onLoad', 'onUnload'].map(name => [name, fn => { hooks[name] = fn }])),
     '@/stores/session': { useSessionStore: () => session },
     '@/services/api': { api: { memberCard: queue(cards), profileDetails: queue(details), cardSettings: queue(settings), saveCardSettings: queue(saves), saveProfileDetails: queue(saves), profile: queue(namesSaved) }, refreshMember: queue(refreshes), errorMessage: e => e.message, ApiError: class extends Error {} },
@@ -35,6 +36,17 @@ function harness(t, pageName, names) {
   return { page, session, hooks, navigations, refreshes, cards, details, settings, saves, namesSaved, toasts, member, ApiError: deps['@/services/api'].ApiError }
 }
 const privateDetails = { wechatId: 'private_wechat', wechatQrUrl: '/api/v1/members/00112233-4455-6677-8899-aabbccddeeff/wechat-qr', personalTag: '产业链接者', realName: '真实姓名', email: 'private@example.com', hometown: '深圳', bio: '简介', resources: '资源', needs: '需求' }
+test('friend preview requires each field to be enabled separately', () => {
+  const member = { profileComplete: true, avatarUrl: '/a.png', displayName: '甲', boundPhone: '13800000001' }
+  const details = { ...privateDetails, industry: '供应链', schools: ['示例学校'] }
+  const settings = { ...cardHelpers.emptySettings(), showEmail: true, showBoundPhone: true }
+  const identity = { avatarUrl: '/a.png', displayName: '甲' }
+  assert.deepEqual(cardHelpers.previewCard(member, details, settings, 'full'), identity)
+  assert.deepEqual(cardHelpers.previewCard(member, details, settings, 'full', ['schools', 'boundPhone']), {
+    ...identity, schools: ['示例学校'], boundPhone: '13800000001',
+  })
+  assert.equal(Object.hasOwn(cardHelpers.previewCard(member, details, settings, 'simple'), 'boundPhone'), false)
+})
 test('preview defaults to avatar/name only and whitelists independently selected fields', () => {
   const member = { profileComplete: true, avatarUrl: '/a.png', displayName: '甲', boundPhone: '13800000001', memberNumber: '001', inviteCode: 'private-invite' }
   const settings = cardHelpers.emptySettings()
@@ -150,8 +162,8 @@ test('avatar file read cannot upload under a replacement account', async () => {
 
 test('new member routes keep activity as the cold-start page', () => {
   const config = JSON.parse(readFileSync(new URL('../src/pages.json', import.meta.url), 'utf8'))
-  assert.equal(config.pages[0].path, 'pages/circle/index')
-  for (const path of ['pages/member/profile', 'pages/member/card-settings', 'pages/member/card']) {
+  assert.equal(config.pages[0].path, 'pages/activity/index')
+  for (const path of ['pages/member/profile', 'pages/member/card-settings', 'pages/member/card', 'pages/member/friend-requests']) {
     assert.equal(config.pages.filter(page => page.path === path).length, 1)
   }
 })

@@ -225,6 +225,13 @@
       "when": 1795937356764,
       "tag": "0031_circle_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "5",
+      "when": 1796020589533,
+      "tag": "0032_friendships_and_follows",
+      "breakpoints": true
     }
   ]
 }

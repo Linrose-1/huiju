@@ -10,7 +10,7 @@ export const routes = {
   circle: '/pages/circle/index', circleDetail: '/pages/circle/detail', circleEditor: '/pages/circle/editor', circleMine: '/pages/circle/mine', circleIntents: '/pages/circle/intents',
   feedback: '/pages/activity/feedback',
   profile: '/pages/member/profile', cardSettings: '/pages/member/card-settings', memberCard: '/pages/member/card',
-  fellows: '/pages/member/fellows', connection: '/pages/member/connection',
+  fellows: '/pages/member/fellows', connection: '/pages/member/connection', friendRequests: '/pages/member/friend-requests',
   leaderboard: '/pages/leaderboard/index',
   communityMembers: '/pages/community/members',
   invitation: '/pages/invitation/index',

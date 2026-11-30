@@ -1,6 +1,8 @@
 import 'reflect-metadata'
 import { randomUUID } from 'node:crypto'
 import { MySqlDialect } from 'drizzle-orm/mysql-core'
+import { drizzle } from 'drizzle-orm/mysql2'
+import type { Connection } from 'mysql2/promise'
 import { describe, expect, it, vi } from 'vitest'
 import { plainToInstance } from 'class-transformer'
 import { validate } from 'class-validator'
@@ -237,6 +239,26 @@ describe('circle service with query-result substitute', () => {
     expect(await f.service.list({ category: 'service', offset: 20, limit: 20 })).toEqual({ items: [], hasMore: false })
     expect(new MySqlDialect().sqlToQuery(f.filters[0]!).params).toEqual(['normal', 'service'])
     expect(f.calls).toContainEqual({ method: 'offset', args: [20] })
+  })
+  it('restricts followed posts to the current account and applies the predicate before pagination', async () => {
+    const query = vi.fn<(statement: { sql: string }, params?: unknown[]) => Promise<unknown[]>>(async () => [[], []])
+    const db = drizzle({ client: { query } as unknown as Connection })
+    const require = vi.fn(async () => viewer)
+    const service = new CircleService({ db } as FlowDatabase, { require } as unknown as IdentityService)
+    expect(await service.list({ category: 'operation', following: 'true', offset: 20, limit: 10 }, 'session')).toEqual({ items: [], hasMore: false })
+    expect(require).toHaveBeenCalledExactlyOnceWith('session')
+    const [statement, params] = query.mock.calls.find(([statement]) => statement.sql?.includes('member_follows'))!
+    expect(statement.sql).toMatch(/exists .*member_follows.*follower_member_id.*target_member_id.*circle_posts.*author_id.*order by.*limit.*offset/i)
+    expect(params).toEqual(['normal', 'operation', viewer.id, 11, 20])
+  })
+  it('requires a session and a complete profile before querying followed posts', async () => {
+    const query = { category: 'all', following: 'true' as const, offset: 0, limit: 20 }
+    const anonymous = fixture([], null)
+    const incomplete = fixture([], { ...viewer, avatarSetByUser: false })
+    await expect(anonymous.service.list(query)).rejects.toThrow('请先登录')
+    await expect(incomplete.service.list(query, 'session')).rejects.toThrow('绑定手机号')
+    expect(anonymous.transaction).not.toHaveBeenCalled()
+    expect(incomplete.transaction).not.toHaveBeenCalled()
   })
   it('moderation requires a reason, changes only moderation and audits once', async () => {
     const p = { ...post(), lifecycle: 'ended' }, f = fixture([[p], [{ ...p, moderation: 'removed' }]])

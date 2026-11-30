@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { and, asc, count, countDistinct, desc, eq, inArray, isNull, lt, lte, max, or, sql } from 'drizzle-orm'
+import { and, asc, count, countDistinct, desc, eq, exists, inArray, isNull, lt, lte, max, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
@@ -9,8 +9,9 @@ import { complete, IdentityService, validAvatar } from '../flow/identity.js'
 import { members, adminAccounts } from '../database/schema/members.js'
 import { circlePosts, circleImages, circlePostImages, circleIntents, circleOperations, circlePostReadEvents as reads } from '../database/schema/circle.js'
 import { circleComments, circleInboxItems } from '../database/schema/circle-interactions.js'
+import { memberFollows } from '../database/schema/social.js'
 import { AvatarInput } from '../flow/dto.js'
-import { CircleCommentDto, CircleCommentInput, CircleCommentListDto, CircleCommentQuery, CircleIntentInput, CirclePostDto, CircleReadSummaryDto, CircleRecordViewInput, CircleReadersListDto, CircleQuery, CircleWriteInput, subtypes } from './dto.js'
+import { CircleCommentDto, CircleCommentInput, CircleCommentListDto, CircleCommentQuery, CircleIntentInput, CirclePostDto, CirclePublicQuery, CircleQuery, CircleReadSummaryDto, CircleRecordViewInput, CircleReadersListDto, CircleWriteInput, subtypes } from './dto.js'
 import { PageQuery } from '../flow/pagination.js'
 export type CircleTx = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
 type Post = typeof circlePosts.$inferSelect
@@ -72,11 +73,15 @@ export class CircleService {
       price: row.price, validUntil: row.validUntil, storeName: row.storeName, state, isOwner, author: author ?? null,
       images: images.map(image => ({ id: image.id, url: '/api/v1/circle/images/' + image.id })), removalReason: isOwner ? row.removalReason : null, createdAt: row.createdAt.toISOString() }
   }
-  async list(query = new CircleQuery(), header?: string, mine = false) {
-    const member = mine ? (await this.identity.require(header))! : undefined
-    const where = and(mine ? eq(circlePosts.authorId, member!.id) : eq(circlePosts.moderation, 'normal'),
-      query.category === 'all' ? undefined : eq(circlePosts.category, query.category as CircleWriteInput['category']))
+  async list(query = new CirclePublicQuery(), header?: string, mine = false) {
+    const following = !mine && query.following === 'true'
+    const member = mine || following ? (await this.identity.require(header))! : undefined
+    if (following && !complete(member!)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
     return this.database.db.transaction(async tx => {
+      const where = and(mine ? eq(circlePosts.authorId, member!.id) : eq(circlePosts.moderation, 'normal'),
+        query.category === 'all' ? undefined : eq(circlePosts.category, query.category as CircleWriteInput['category']),
+        following ? exists(tx.select({ id: memberFollows.targetMemberId }).from(memberFollows).where(and(
+          eq(memberFollows.followerMemberId, member!.id), eq(memberFollows.targetMemberId, circlePosts.authorId)))) : undefined)
       const rows = await tx.select().from(circlePosts).where(where).orderBy(desc(circlePosts.createdAt), desc(circlePosts.id)).limit(query.limit + 1).offset(query.offset)
       const page = rows.slice(0, query.limit), summaries = await this.summaries(tx, page)
       return { items: await Promise.all(page.map(row => this.present(tx, row, member?.id, summaries.get(row.id)))), hasMore: rows.length > query.limit }

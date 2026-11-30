@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, Header, Headers, HttpCode, Param, ParseUUIDPipe, Post, StreamableFile } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Header, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, StreamableFile } from '@nestjs/common'
 import { ApiBearerAuth, ApiOkResponse, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { AvatarInput, ErrorDto } from './dto.js'
-import { CardSettingsDto, MemberCardDto, ProfileDetailsDto, ProfileDetailsInput, WechatQrDto } from './member-card-dto.js'
+import { CardModeQuery, CardSettingsDto, MemberCardDto, ProfileDetailsDto, ProfileDetailsInput, WechatQrDto } from './member-card-dto.js'
 import { MemberCardService } from './member-card.js'
 
 @ApiTags('会员资料与名片')
@@ -26,7 +26,7 @@ export class MemberCardController {
 
   @Get('me/card-settings')
   @ApiOkResponse({ type: CardSettingsDto })
-  settings(@Headers('authorization') header?: string) { return this.cards.settings(header) }
+  settings(@Query() query: CardModeQuery, @Headers('authorization') header?: string) { return this.cards.settings(header, query.mode) }
 
   @Post('me/card-settings') @HttpCode(200)
   @ApiOkResponse({ type: CardSettingsDto })
@@ -44,13 +44,13 @@ export class MemberCardController {
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   @ApiOkResponse({ content: { 'image/png': { schema: { type: 'string', format: 'binary' } }, 'image/jpeg': { schema: { type: 'string', format: 'binary' } } } })
-  async wechatQr(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') header?: string) {
-    const image = await this.cards.wechatQr(id, header)
+  async wechatQr(@Param('id', ParseUUIDPipe) id: string, @Query() query: CardModeQuery, @Headers('authorization') header?: string) {
+    const image = query.mode ? await this.cards.wechatQr(id, header, query.mode) : await this.cards.wechatQr(id, header)
     return new StreamableFile(image.bytes, { type: image.type, disposition: 'inline', length: image.bytes.length })
   }
 
   @Get(':id/card')
   @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ type: MemberCardDto })
-  card(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') header?: string) { return this.cards.card(id, header) }
+  card(@Param('id', ParseUUIDPipe) id: string, @Query() query: CardModeQuery, @Headers('authorization') header?: string) { return this.cards.card(id, header, query.mode) }
 }

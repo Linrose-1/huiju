@@ -38,10 +38,11 @@ function composer(t, createCircleComment, items = [], storage = new Map(), membe
   const state = {}
   const scope = effectScope()
   t.after(() => scope.stop())
-  scope.run(() => new Function('require', 'exports', 'defineProps', 'uni', outputText)(
+  scope.run(() => new Function('require', 'exports', 'defineProps', 'defineEmits', 'uni', outputText)(
     name => deps[name] ?? require(name),
     state,
     () => ({ postId: 'post-a', target: '', noticeId: '', visible: true, ...notification }),
+    () => () => {},
     {
       getStorageSync: key => storage.get(key),
       setStorageSync: (key, value) => storage.set(key, structuredClone(value)),

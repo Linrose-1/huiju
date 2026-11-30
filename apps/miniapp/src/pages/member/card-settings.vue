@@ -3,16 +3,18 @@ import PageReturn from '@/components/base/PageReturn.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { onShow, onUnload } from '@dcloudio/uni-app'
 import { api, errorMessage, refreshMember } from '@/services/api'
-import type { ProfileDetails, CardSettings } from '@/services/api/types'
+import type { ProfileDetails } from '@/services/api/types'
 import { mediaUrl } from '@/services/api/environment'
 import { routes, loginPage, navigate } from '@/services/navigation'
-import { cardFields, emptySettings, previewCard } from '@/services/member-card'
+import { cardFields, emptySettings, friendCardFields, previewCard, type FriendCardField } from '@/services/member-card'
 import { useSessionStore } from '@/stores/session'
 import RequestState from '@/components/base/RequestState.vue'
 import MemberCard from '@/components/business/MemberCard.vue'
 const session = useSessionStore(), settings = reactive(emptySettings())
 const details = ref<ProfileDetails | null>(null), loading = ref(false), loaded = ref(false), busy = ref(false), error = ref(''), actionError = ref(''), preview = ref(false)
-const card = computed(() => session.member && details.value ? previewCard(session.member, details.value, settings) : null)
+const friendFields = ref<FriendCardField[]>([])
+const previewMode = ref<'simple' | 'full'>('simple')
+const card = computed(() => session.member && details.value ? previewCard(session.member, details.value, settings, previewMode.value, friendFields.value) : null)
 let generation = 0, returningFromEdit = false
 function editCard() {
   if (busy.value || !loaded.value) return
@@ -25,27 +27,35 @@ async function load() {
   if (!session.token) { loading.value = false; return }
   loading.value = true
   try {
-    const [, profile, values] = await Promise.all([refreshMember(), api.profileDetails(), returningFromEdit ? null : api.cardSettings()])
+    const [, profile, values] = await Promise.all([refreshMember(), api.profileDetails(), returningFromEdit ? null : api.cardSettings('full')])
     if (current !== generation) return
     details.value = profile
-    if (values) Object.assign(settings, values)
+    if (values) {
+      const { friendFields: enabled, ...publicSettings } = values
+      Object.assign(settings, publicSettings)
+      friendFields.value = [...(enabled ?? [])]
+    }
     returningFromEdit = false; loaded.value = true
   } catch (e) { if (current === generation) error.value = errorMessage(e) }
   finally { if (current === generation) loading.value = false }
 }
-function changeSetting(key: keyof CardSettings, event: unknown) { settings[key] = (event as { detail: { value: boolean } }).detail.value }
+function changeSetting(key: typeof cardFields[number]['setting'], event: unknown) { settings[key] = (event as { detail: { value: boolean } }).detail.value }
+function changeFriendSetting(key: FriendCardField, event: unknown) {
+  const enabled = (event as { detail: { value: boolean } }).detail.value
+  friendFields.value = enabled ? [...new Set([...friendFields.value, key])] : friendFields.value.filter(field => field !== key)
+}
 async function save() {
   if (busy.value || !loaded.value || !session.token) return
   const current = generation
   busy.value = true; actionError.value = ''
   try {
-    await api.saveCardSettings({ ...settings })
+    await api.saveCardSettings({ ...settings, friendFields: [...friendFields.value] })
     if (current === generation) uni.showToast({ title: '设置已保存', icon: 'success' })
   } catch (e) { if (current === generation) actionError.value = errorMessage(e) }
   finally { if (current === generation) busy.value = false }
 }
 const stop = watch(() => [session.token, session.epoch], () => {
-  generation++; returningFromEdit = false; details.value = null; Object.assign(settings, emptySettings()); busy.value = false; preview.value = false; void load()
+  generation++; returningFromEdit = false; details.value = null; Object.assign(settings, emptySettings()); friendFields.value = []; previewMode.value = 'simple'; busy.value = false; preview.value = false; void load()
 }, { flush: 'sync' })
 onShow(() => { if (!loaded.value || returningFromEdit) void load() })
 onUnload(() => { generation++; stop() })
@@ -105,7 +115,7 @@ onUnload(() => { generation++; stop() })
           </view>
         </view>
         <view class="panel">
-          <view class="heading">自主展示</view><view class="hint intro">以下字段默认不公开，可逐项开启。</view><view
+          <view class="heading">对会员展示</view><view class="hint intro">可逐项开启。手机号和微信联系字段沿用既有展示入口的设置。</view><view
             v-for="field in cardFields"
             :key="field.key"
             class="setting-row"
@@ -120,6 +130,21 @@ onUnload(() => { generation++; stop() })
               color="#14865c"
               :aria-label="field.label+'展示开关'"
               @change="changeSetting(field.setting, $event)"
+            />
+          </view>
+        </view>
+        <view class="panel">
+          <view class="heading">好友详版名片</view>
+          <view class="hint intro">仅已通过申请的好友可见。下列字段默认关闭。</view>
+          <view v-for="field in friendCardFields" :key="field.permission" class="setting-row">
+            <uni-icons :type="field.icon" size="36rpx" color="#253a33" />
+            <text>{{ field.label }}</text>
+            <switch
+              :checked="friendFields.includes(field.permission)"
+              :disabled="busy"
+              color="#14865c"
+              :aria-label="'向好友展示'+field.label"
+              @change="changeFriendSetting(field.permission, $event)"
             />
           </view>
         </view>
@@ -179,7 +204,14 @@ onUnload(() => { generation++; stop() })
             scroll-y
             class="preview-scroll"
           >
-            <view class="preview-content"><view class="preview-hint">按当前开关预览，尚未保存的设置不会对外生效。</view><MemberCard :card="card" /></view>
+            <view class="preview-content">
+              <view class="preview-options">
+                <button :class="{ selected: previewMode === 'simple' }" @click="previewMode = 'simple'">数字名片</button>
+                <button :class="{ selected: previewMode === 'full' }" @click="previewMode = 'full'">好友详版</button>
+              </view>
+              <view class="preview-hint">按当前开关预览，尚未保存的设置不会对外生效。</view>
+              <MemberCard :card="card" />
+            </view>
           </scroll-view>
         </view>
       </template>
@@ -191,4 +223,8 @@ onUnload(() => { generation++; stop() })
 .panel-heading { display:flex; align-items:center; justify-content:space-between; gap:16rpx; }
 .edit-card { display:flex; align-items:center; justify-content:center; margin:0; padding:12rpx 20rpx; min-height:76rpx; box-sizing:border-box; border-radius:14rpx; background:#e8f3ed; color:#176649; font-size:26rpx; line-height:1.4; }
 .preview-edit { margin-left:auto; margin-right:16rpx; }
+.preview-options { display:flex; gap:16rpx; padding:16rpx 26rpx 0; }
+.preview-options button { flex:1; min-height:76rpx; line-height:76rpx; padding:0 12rpx; margin:0; font-size:26rpx; background:#e7f3ed; color:#176649; }
+.preview-options button.selected { background:#176649; color:#fff; }
+.preview-options button::after { border:0; }
 </style>

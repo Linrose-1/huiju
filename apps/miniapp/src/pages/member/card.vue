@@ -8,9 +8,13 @@ import { routes, loginPage, navigate } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 import RequestState from '@/components/base/RequestState.vue'
 import MemberCard from '@/components/business/MemberCard.vue'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, closeAvatar } = useAvatarArea()
 const session = useSessionStore(), id = ref(''), card = ref<Card | null>(null), loading = ref(false), error = ref(''), needsProfile = ref(false)
+const mode = ref<'simple' | 'full' | undefined>()
 let generation = 0, visible = false
-function completeProfile() { loginPage(routes.memberCard + '?id=' + encodeURIComponent(id.value)) }
+function completeProfile() { loginPage(routes.memberCard + '?id=' + encodeURIComponent(id.value) + (mode.value ? '&mode=' + mode.value : '')) }
 const restricted = ref(false)
 async function load() {
   const current = ++generation
@@ -22,7 +26,7 @@ async function load() {
     const member = await refreshMember()
     if (current !== generation) return
     if (!member?.profileComplete) { card.value = null; needsProfile.value = true; return }
-    const result = await api.memberCard(id.value)
+    const result = await api.memberCard(id.value, mode.value)
     if (current === generation) card.value = result
   } catch (e) {
     if (current !== generation) return
@@ -35,7 +39,11 @@ const stop = watch(() => [session.token, session.epoch], () => {
   generation++; card.value = null; restricted.value = false; error.value = ''; loading.value = false
   if (visible) void load()
 }, { flush: 'sync' })
-onLoad(options => { id.value = typeof options?.id === 'string' ? options.id : '' })
+onLoad(options => {
+  id.value = typeof options?.id === 'string' ? options.id : ''
+  mode.value = options?.mode === 'full' || options?.mode === 'simple' ? options.mode : undefined
+  if (mode.value) uni.setNavigationBarTitle({ title: mode.value === 'full' ? '详版名片' : '数字名片' })
+})
 onShow(() => { visible = true; void load() })
 onHide(() => { visible = false; generation++; card.value = null; loading.value = false })
 onUnload(() => { generation++; stop() })
@@ -70,6 +78,7 @@ onUnload(() => { generation++; stop() })
     <MemberCard
       v-if="card"
       :card="card"
+      :member-id="id"
     />
     <view
       v-if="card && id !== session.member?.id"
@@ -82,6 +91,7 @@ onUnload(() => { generation++; stop() })
         查看我与 TA 的人脉链路
       </button>
     </view>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>

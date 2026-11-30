@@ -2148,6 +2148,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/{id}/social": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SocialController_state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{id}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SocialController_follow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{id}/friend-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SocialController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/me/friend-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SocialController_inbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/me/friend-requests/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SocialController_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/me/friend-requests/{id}/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SocialController_respond"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2747,6 +2843,7 @@ export interface components {
             showWechatId?: boolean;
             showWechatQr?: boolean;
             showPersonalTag?: boolean;
+            friendFields?: ("realName" | "email" | "boundPhone" | "hometown" | "industry" | "schools" | "bio" | "resources" | "needs" | "wechatId" | "wechatQr" | "personalTag")[];
         };
         WechatQrDto: {
             wechatQrUrl: string | null;
@@ -2764,6 +2861,8 @@ export interface components {
             wechatId?: string | null;
             personalTag?: string | null;
             wechatQrUrl?: string | null;
+            industry?: string | null;
+            schools?: string[];
         };
         FellowSummaryDto: {
             memberId: string | null;
@@ -3686,6 +3785,30 @@ export interface components {
         AdvertisingBackgroundInput: {
             imageId: string | null;
             version: number;
+        };
+        SocialStateDto: {
+            following: boolean;
+            /** @enum {string} */
+            friendship: "none" | "outgoing" | "incoming" | "friends";
+        };
+        FollowInput: {
+            following: boolean;
+        };
+        FriendRequestDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            memberId: string;
+            displayName: string;
+            avatarUrl: string | null;
+            isRead: boolean;
+        };
+        FriendRequestListDto: {
+            items: components["schemas"]["FriendRequestDto"][];
+            hasMore: boolean;
+        };
+        FriendRequestResponseInput: {
+            accept: boolean;
         };
     };
     responses: never;
@@ -6172,7 +6295,9 @@ export interface operations {
     };
     MemberCardController_settings: {
         parameters: {
-            query?: never;
+            query?: {
+                mode?: "simple" | "full";
+            };
             header: {
                 authorization: string;
             };
@@ -6456,7 +6581,9 @@ export interface operations {
     };
     MemberCardController_wechatQr: {
         parameters: {
-            query?: never;
+            query?: {
+                mode?: "simple" | "full";
+            };
             header: {
                 authorization: string;
             };
@@ -6528,7 +6655,9 @@ export interface operations {
     };
     MemberCardController_card: {
         parameters: {
-            query?: never;
+            query?: {
+                mode?: "simple" | "full";
+            };
             header: {
                 authorization: string;
             };
@@ -9336,8 +9465,11 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 category?: "all" | "park" | "operation" | "service" | "store";
+                following?: "true" | "false";
             };
-            header?: never;
+            header: {
+                authorization: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12378,6 +12510,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    SocialController_state: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialStateDto"];
+                };
+            };
+        };
+    };
+    SocialController_follow: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialStateDto"];
+                };
+            };
+        };
+    };
+    SocialController_request: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialStateDto"];
+                };
+            };
+        };
+    };
+    SocialController_inbox: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                requestId?: string;
+            };
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendRequestListDto"];
+                };
+            };
+        };
+    };
+    SocialController_read: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    SocialController_respond: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FriendRequestResponseInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
                 };
             };
         };

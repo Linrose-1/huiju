@@ -162,6 +162,10 @@
       }
     },
     {
+      "path": "pages/member/friend-requests",
+      "style": { "navigationBarTitleText": "收到的好友申请", "enablePullDownRefresh": true }
+    },
+    {
       "path": "pages/member/fellows",
       "style": { "navigationBarTitleText": "我的学友", "enablePullDownRefresh": true }
     },

@@ -23,11 +23,16 @@ describe('circle HTTP DTOs and administrator authorization without a database', 
   it('allows anonymous public browsing and transforms pagination', async () => {
     const response = await fetch(base + '/circle/posts?offset=20&limit=5&category=store')
     expect(response.status).toBe(200); expect(await response.json()).toEqual({ items: [], hasMore: false })
-    expect(circle.list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 20, limit: 5, category: 'store' }))
+    expect(circle.list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 20, limit: 5, category: 'store' }), undefined)
     expect(response.headers.get('cache-control')).toBe('no-store')
   })
-  it.each(['/circle/posts?limit=101', '/circle/posts?offset=-1', '/circle/posts?category=unknown'])('rejects invalid query %s', async path => {
+  it.each(['/circle/posts?limit=101', '/circle/posts?offset=-1', '/circle/posts?category=unknown', '/circle/posts?following=yes'])('rejects invalid query %s', async path => {
     expect((await fetch(base + path)).status).toBe(400)
+  })
+  it('forwards the account and predicate for the followed-members feed', async () => {
+    const headers = { authorization: 'Bearer session' }
+    expect((await fetch(base + '/circle/posts?following=true&category=store', { headers })).status).toBe(200)
+    expect(circle.list).toHaveBeenLastCalledWith(expect.objectContaining({ following: 'true', category: 'store' }), 'Bearer session')
   })
   it('validates comment target and author boundaries', async () => {
     const headers = { 'content-type': 'application/json', authorization: 'Bearer session' }

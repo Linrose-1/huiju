@@ -1,7 +1,7 @@
 import { useSessionStore } from '@/stores/session'
 import { API_BASE_URL, NETWORK_DEBUG } from './environment'
 import type { SpecialInviteCode, SpecialInviteList, SpecialInviteVerified } from './types'
-import type { FellowList, ConnectionPath } from './types'
+import type { FellowList, ConnectionPath, MemberSocial, FriendRequest } from './types'
 import type { CommunityAccess, CommunityRoster, CommunityRosterMember } from './types'
 import type { Leaderboard, LeaderboardPeriod, LeaderboardKind } from './types'
 import type { AdvertisingPublicAdList, AdvertisingIntroduction, AdvertisingBackground } from './types'
@@ -101,7 +101,7 @@ export const api = {
   moreActivitySearch: (id: string, cursor: string) => request<ActivitySearchResult>(`/ai/activity-searches/${encodeURIComponent(id)}?cursor=${encodeURIComponent(cursor)}`, 'GET', undefined, true),
   searchImpressions: (id: string, activityIds: string[]) => request<{ ok: boolean }>(`/ai/activity-searches/${encodeURIComponent(id)}/impressions`, 'POST', { activityIds }, true),
   searchView: (id: string, activityId: string) => request<{ sourceToken: string | null }>(`/ai/activity-searches/${encodeURIComponent(id)}/views`, 'POST', { activityId }, true),
-  circlePosts: (query: { offset?: number; category?: string } = {}, mine = false) => request<CircleList>(`/circle/${mine ? 'mine' : 'posts'}?offset=${query.offset ?? 0}&limit=20&category=${encodeURIComponent(query.category || 'all')}`, 'GET', undefined, mine ? true : 'none'),
+  circlePosts: (query: { offset?: number; category?: string; following?: boolean } = {}, mine = false) => request<CircleList>(`/circle/${mine ? 'mine' : 'posts'}?offset=${query.offset ?? 0}&limit=20&category=${encodeURIComponent(query.category || 'all')}${query.following ? '&following=true' : ''}`, 'GET', undefined, mine || query.following ? true : 'none'),
   readCircleInbox: (id: string) => request<{ ok: boolean }>(`/circle/inbox/${encodeURIComponent(id)}/read`, 'POST', {}, true),
   circleComments: (id: string, offset = 0, commentId = '') => request<{ items: CircleComment[]; hasMore: boolean; nextOffset: number }>(`/circle/posts/${encodeURIComponent(id)}/comments?offset=${offset}&limit=20${commentId ? '&commentId='+encodeURIComponent(commentId) : ''}`, 'GET', undefined, 'none'),
   createCircleComment: (id: string, input: { body: string; parentId?: string; requestId: string }) => request<CircleComment>(`/circle/posts/${encodeURIComponent(id)}/comments`, 'POST', input, true),
@@ -131,9 +131,15 @@ export const api = {
   removeWechatQr: () => request<WechatQr>('/members/me/wechat-qr', 'DELETE', undefined, true),
   profileDetails: () => request<ProfileDetails>('/members/me/profile-details', 'GET', undefined, true),
   saveProfileDetails: (input: ProfileDetailsInput) => request<ProfileDetails>('/members/me/profile-details', 'POST', input, true),
-  cardSettings: () => request<CardSettings>('/members/me/card-settings', 'GET', undefined, true),
+  cardSettings: (mode?: 'full') => request<CardSettings>('/members/me/card-settings'+(mode ? '?mode='+mode : ''), 'GET', undefined, true),
   saveCardSettings: (input: CardSettings) => request<CardSettings>('/members/me/card-settings', 'POST', input, true),
-  memberCard: (id: string) => request<MemberCard>(`/members/${encodeURIComponent(id)}/card`, 'GET', undefined, true),
+  memberCard: (id: string, mode?: 'simple' | 'full') => request<MemberCard>(`/members/${encodeURIComponent(id)}/card${mode ? '?mode='+mode : ''}`, 'GET', undefined, true),
+  memberSocial: (id: string) => request<MemberSocial>(`/members/${encodeURIComponent(id)}/social`, 'GET', undefined, true),
+  followMember: (id: string, following: boolean) => request<MemberSocial>(`/members/${encodeURIComponent(id)}/follow`, 'POST', { following }, true),
+  requestMemberFriend: (id: string) => request<MemberSocial>(`/members/${encodeURIComponent(id)}/friend-request`, 'POST', {}, true),
+  friendRequests: (offset = 0, requestId = '') => request<{ items: FriendRequest[]; hasMore: boolean; nextOffset?: number }>(`/members/me/friend-requests?offset=${offset}&limit=20${requestId ? '&requestId='+encodeURIComponent(requestId) : ''}`, 'GET', undefined, true),
+  readFriendRequest: (id: string) => request<{ ok: boolean }>(`/members/me/friend-requests/${encodeURIComponent(id)}/read`, 'POST', {}, true),
+  respondFriendRequest: (id: string, accept: boolean) => request<{ ok: boolean }>(`/members/me/friend-requests/${encodeURIComponent(id)}/respond`, 'POST', { accept }, true),
   recordView: (id: string, input: {eventId: string; visitorId: string}) => request<{ok: boolean}>(`/activities/${encodeURIComponent(id)}/views`, 'POST', input, useSessionStore().token ? true : 'none'),
   activityReaders: (id: string, offset = 0) => request<ReadingList>(`/activities/${encodeURIComponent(id)}/readers?offset=${offset}`, 'GET', undefined, 'none'),
   activityViewStats: (id: string) => request<ReadingStats>(`/activities/${encodeURIComponent(id)}/view-stats`, 'GET', undefined, true),

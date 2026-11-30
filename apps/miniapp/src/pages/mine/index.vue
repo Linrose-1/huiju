@@ -299,6 +299,15 @@ onUnload(() => { active = false; generation++ })
         <view
           class="menu-row row"
           hover-class="menu-pressed"
+          @click="openMemberPage(routes.friendRequests)"
+        >
+          <view class="menu-icon"><uni-icons type="personadd" size="48rpx" color="#17543d" /></view>
+          <view class="grow"><view class="tile-title">好友申请</view><view class="muted small">查看与处理收到的申请</view></view>
+          <text class="entry-arrow" aria-hidden="true">›</text>
+        </view>
+        <view
+          class="menu-row row"
+          hover-class="menu-pressed"
           @click="openMemberPage(routes.notifications)"
         >
           <view class="menu-icon">

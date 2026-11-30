@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import { CardSettingsDto, ProfileDetailsInput } from '../src/flow/member-card-dto.js'
-import { cardSettings, MemberCardService, publicCard } from '../src/flow/member-card.js'
+import { cardSettings, detailedCard, MemberCardService, publicCard } from '../src/flow/member-card.js'
 import type { FlowDatabase } from '../src/flow/common.js'
 import type { IdentityService, Member } from '../src/flow/identity.js'
 
@@ -69,9 +69,28 @@ describe('member card validation and privacy', () => {
     expect(publicCard({ ...member, bio: null }, all).bio).toBeNull()
     expect(publicCard({ ...member, boundPhone: null }, cardSettings())).toEqual({ avatarUrl: null, displayName: '游客1001' })
   })
+
+  it('validates the friend field allowlist and projects only individually selected fields', async () => {
+    expect((await validateSettings({ ...all, friendFields: ['industry', 'wechatQr'] })).friendFields).toEqual(['industry', 'wechatQr'])
+    for (const fields of [null, ['boundPhone', 'boundPhone'], ['inviteCode'], 'email']) {
+      await expect(validateSettings({ ...all, friendFields: fields })).rejects.toThrow()
+    }
+    expect(detailedCard({ ...member, industry: '制造业', wechatQrFile: 'private.png' }, ['industry', 'wechatQr'])).toEqual({
+      avatarUrl: member.avatarUrl, displayName: member.displayName, industry: '制造业', wechatQrUrl: '/api/v1/members/owner/wechat-qr?mode=full',
+    })
+  })
 })
 
 describe('member card service authorization', () => {
+  it('applies the friend allowlist only after accepting the request and keeps simple contacts private', async () => {
+    const target = { ...member, id: 'target' }
+    const f = fixture([[target], [], [target], [{ id: 'accepted' }], [{ fields: ['wechatId'] }],
+      [target], [], [{ showBoundPhone: true, showWechatId: true, showWechatQr: true, showBio: true }]])
+    await expect(f.service.card(target.id, 'session', 'full')).rejects.toMatchObject({ status: 403, response: { code: 'FRIEND_REQUIRED' } })
+    await expect(f.service.card(target.id, 'session', 'full')).resolves.toEqual({ avatarUrl: target.avatarUrl, displayName: target.displayName, wechatId: target.wechatId })
+    await expect(f.service.card(target.id, 'session', 'simple')).resolves.toEqual({ avatarUrl: target.avatarUrl, displayName: target.displayName, bio: target.bio })
+  })
+
   it('requires identity on every endpoint and performs no database operations on denial', async () => {
     const f = fixture(); f.requireIdentity.mockRejectedValue(new Error('SESSION_REQUIRED'))
     for (const operation of [() => f.service.profile(), () => f.service.saveProfile(empty), () => f.service.settings(), () => f.service.saveSettings(all), () => f.service.card('target')]) await expect(operation()).rejects.toThrow('SESSION_REQUIRED')
@@ -218,5 +237,19 @@ describe('optional WeChat identity, personal tag and private QR', () => {
     const f = fixture(); f.requireIdentity.mockRejectedValue(new Error('SESSION_REQUIRED'))
     for (const operation of [() => f.service.saveWechatQr({ base64: '', mimeType: 'image/png' }), () => f.service.removeWechatQr(), () => f.service.wechatQr('target')]) await expect(operation()).rejects.toThrow('SESSION_REQUIRED')
     expect(f.db.select).not.toHaveBeenCalled(); expect(f.db.update).not.toHaveBeenCalled()
+  })
+
+  it('protects the full QR URL with both friendship and its own field switch', async () => {
+    const directory = await qrDirectory(), file = '00000000-0000-4000-8000-000000000002.png'
+    await writeFile(join(directory, file), Buffer.from('friend-only'))
+    const target = { ...member, id: 'target', wechatQrFile: file }
+    const f = fixture([[target], [],
+      [target], [{ id: 'accepted' }], [{ fields: ['wechatId'] }],
+      [target], [{ id: 'accepted' }], [{ fields: ['wechatQr'] }],
+      [target], [], [{ showWechatQr: false }]])
+    await expect(f.service.wechatQr(target.id, 'session', 'full')).rejects.toMatchObject({ status: 404 })
+    await expect(f.service.wechatQr(target.id, 'session', 'full')).rejects.toMatchObject({ status: 404 })
+    expect((await f.service.wechatQr(target.id, 'session', 'full')).bytes.toString()).toBe('friend-only')
+    await expect(f.service.wechatQr(target.id, 'session')).rejects.toMatchObject({ status: 404 })
   })
 })

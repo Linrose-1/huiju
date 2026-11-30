@@ -28,6 +28,8 @@ function harness(page='detail',overrides={}) {
   deps['@/services/wechat/page-share']=loadPageShare(deps,uni)
   deps['@/services/circle']=evaluate(source('services/circle.ts'),deps,{uni})
   deps['@/components/business/CircleComments.vue']={}
+  deps['@/components/business/AvatarActions.vue']={}
+  deps['@/services/avatar-area']={useAvatarArea:()=>({openAvatar(){}})}
   const text=source(page==='readers'?'pages/post-readers/index.vue':'pages/circle/'+page+'.vue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
   const expose={readers:'id,list,items,error',detail:'id,post,sheet,phone,sending,error,actionError,confirmIntent,submit,load,closeSheet,retryVisit',editor:'id,post,title,body,category,storeName,images,pendingWrite,readyToken,busy,picking,error,actionError,save,pick,load',mine:'items,loading,preparing,error,actionError,end,load',intents:'id,post,items,loading,preparing,error,thumbnail,thumbnailError,load'}[page]
   const result=evaluate(text+'\nexport {'+expose+ '};\nexport function activate(){visible=true;return '+(page==='readers'?'list.load()':'load()')+'}',deps,{uni})

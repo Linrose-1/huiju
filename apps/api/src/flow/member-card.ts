@@ -5,12 +5,14 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { members, memberVisibilities } from '../database/schema/members.js'
 import { communityMembers } from '../database/schema/communities.js'
+import { friendCardFields, memberFriendCardVisibilities, type FriendCardField } from '../database/schema/social.js'
+import { areFriends } from '../social/service.js'
 import { DEFAULT_COMMUNITY_ID } from './member-number.js'
 import { fail, FlowDatabase } from './common.js'
 import { complete, IdentityService, validAvatar, type Member } from './identity.js'
 import { AvatarInput } from './dto.js'
 import { cityCode, uniqueSchools } from './fellow-profile.js'
-import { CardSettingsDto, MemberCardDto, ProfileDetailsDto, ProfileDetailsInput, WechatQrDto } from './member-card-dto.js'
+import { CardSettingsDto, MemberCardDto, ProfileDetailsDto, ProfileDetailsInput, WechatQrDto, type CardMode } from './member-card-dto.js'
 
 const fields = ['realName', 'email', 'hometown', 'bio', 'resources', 'needs', 'wechatId', 'personalTag'] as const
 const visibilityFields = {
@@ -18,7 +20,7 @@ const visibilityFields = {
   showHometown: 'hometown', showBio: 'bio', showResources: 'resources', showNeeds: 'needs',
   showWechatId: 'wechatId', showPersonalTag: 'personalTag',
 } as const
-const settingKeys = [...Object.keys(visibilityFields), 'showWechatQr'] as (keyof CardSettingsDto)[]
+const settingKeys = [...Object.keys(visibilityFields), 'showWechatQr'] as (keyof Omit<CardSettingsDto, 'friendFields'>)[]
 const qrUrl = (member: Member) => member.wechatQrFile ? `/api/v1/members/${member.id}/wechat-qr` : null
 const profileDetails = (member: Member): ProfileDetailsDto => ({
   ...Object.fromEntries(fields.map(field => [field, member[field] ?? null])), wechatQrUrl: qrUrl(member),
@@ -35,9 +37,19 @@ export function publicCard(member: Member, settings: CardSettingsDto): MemberCar
     displayName: complete(member) ? member.displayName! : `游客${member.memberNumber}`,
   }
   for (const [setting, field] of Object.entries(visibilityFields)) {
-    if (settings[setting as keyof CardSettingsDto]) card[field] = member[field]
+    if (settings[setting as keyof Omit<CardSettingsDto, 'friendFields'>]) card[field] = member[field]
   }
   if (settings.showWechatQr) card.wechatQrUrl = qrUrl(member)
+  return card
+}
+
+export function detailedCard(member: Member, allowed: readonly FriendCardField[]): MemberCardDto {
+  const card = publicCard(member, cardSettings())
+  for (const field of allowed) {
+    if (field === 'wechatQr') card.wechatQrUrl = member.wechatQrFile ? `${qrUrl(member)}?mode=full` : null
+    else if (field === 'schools') card.schools = member.schools ?? []
+    else card[field] = member[field] ?? null
+  }
   return card
 }
 
@@ -71,17 +83,32 @@ export class MemberCardService {
     return cardSettings(settings)
   }
 
-  async settings(header?: string): Promise<CardSettingsDto> {
+  private async friendFields(id: string): Promise<FriendCardField[]> {
+    const [row] = await this.database.db.select({ fields: memberFriendCardVisibilities.fields }).from(memberFriendCardVisibilities)
+      .where(eq(memberFriendCardVisibilities.memberId, id)).limit(1)
+    return friendCardFields.filter(field => row?.fields.includes(field))
+  }
+
+  async settings(header?: string, mode?: CardMode): Promise<CardSettingsDto> {
     const member = (await this.identity.require(header))!
-    return this.settingsFor(member.id)
+    const settings = await this.settingsFor(member.id)
+    return mode === 'full' ? { ...settings, friendFields: await this.friendFields(member.id) } : settings
   }
 
   async saveSettings(input: CardSettingsDto, header?: string): Promise<CardSettingsDto> {
     const member = (await this.identity.require(header))!
     // Old clients do not know the new switches; omission must not revoke them.
     const values = Object.fromEntries(settingKeys.filter(key => input[key] !== undefined).map(key => [key, input[key] === true]))
-    await this.database.db.insert(memberVisibilities).values({ memberId: member.id, ...values }).onDuplicateKeyUpdate({ set: values })
-    return this.settingsFor(member.id)
+    if (input.friendFields === undefined) {
+      await this.database.db.insert(memberVisibilities).values({ memberId: member.id, ...values }).onDuplicateKeyUpdate({ set: values })
+      return this.settingsFor(member.id)
+    }
+    const fields = input.friendFields
+    await this.database.db.transaction(async tx => {
+      await tx.insert(memberVisibilities).values({ memberId: member.id, ...values }).onDuplicateKeyUpdate({ set: values })
+      await tx.insert(memberFriendCardVisibilities).values({ memberId: member.id, fields }).onDuplicateKeyUpdate({ set: { fields } })
+    })
+    return { ...await this.settingsFor(member.id), friendFields: await this.friendFields(member.id) }
   }
 
   private async requireCardAccess(viewerId: string, ownerId: string) {
@@ -94,13 +121,24 @@ export class MemberCardService {
     }
   }
 
-  async card(id: string, header?: string): Promise<MemberCardDto> {
+  async card(id: string, header?: string, mode?: CardMode): Promise<MemberCardDto> {
     const caller = (await this.identity.require(header))!
     if (!complete(caller)) fail('PROFILE_INCOMPLETE', '请先完善手机号、头像和用户名称', 403)
     const [member] = await this.database.db.select().from(members).where(and(eq(members.id, id), eq(members.kind, 'member'))).limit(1)
     if (!member) fail('NOT_FOUND', '会员名片不存在', 404)
+    if (mode === 'full') {
+      if (caller.id === member.id) return detailedCard(member, friendCardFields)
+      if (!await areFriends(this.database.db, caller.id, member.id)) fail('FRIEND_REQUIRED', '成为好友后可以查看详版名片', 403)
+      return detailedCard(member, await this.friendFields(member.id))
+    }
     await this.requireCardAccess(caller.id, member.id)
-    return publicCard(member, await this.settingsFor(id))
+    const settings = await this.settingsFor(member.id)
+    if (mode === 'simple') {
+      settings.showBoundPhone = false
+      settings.showWechatId = false
+      settings.showWechatQr = false
+    }
+    return publicCard(member, settings)
   }
 
   private qrDirectory() { return resolve(process.env.LOCAL_MEMBER_QR_DIRECTORY || '.local-uploads/member-wechat-qr') }
@@ -121,14 +159,22 @@ export class MemberCardService {
     return { wechatQrUrl: null }
   }
 
-  async wechatQr(id: string, header?: string) {
+  async wechatQr(id: string, header?: string, mode?: CardMode) {
     const caller = (await this.identity.require(header))!
     if (caller.id !== id && !complete(caller)) fail('PROFILE_INCOMPLETE', '请先完善手机号、头像和用户名称', 403)
     const [member] = await this.database.db.select().from(members).where(and(eq(members.id, id), eq(members.kind, 'member'))).limit(1)
     if (!member) fail('NOT_FOUND', '微信二维码不存在', 404)
-    await this.requireCardAccess(caller.id, member.id)
+    if (caller.id !== member.id) {
+      if (mode === 'full') {
+        if (!await areFriends(this.database.db, caller.id, member.id) || !(await this.friendFields(member.id)).includes('wechatQr')) {
+          fail('NOT_FOUND', '微信二维码不存在', 404)
+        }
+      } else {
+        await this.requireCardAccess(caller.id, member.id)
+        if (mode === 'simple' || !(await this.settingsFor(member.id)).showWechatQr) fail('NOT_FOUND', '微信二维码不存在', 404)
+      }
+    }
     if (!member.wechatQrFile) fail('NOT_FOUND', '微信二维码不存在', 404)
-    if (caller.id !== id && !(await this.settingsFor(id)).showWechatQr) fail('NOT_FOUND', '微信二维码不存在', 404)
     if (!/^[a-f0-9-]{36}\.(png|jpg)$/.test(member.wechatQrFile)) fail('NOT_FOUND', '微信二维码不存在', 404)
     try {
       return { bytes: await readFile(resolve(this.qrDirectory(), member.wechatQrFile)), type: member.wechatQrFile.endsWith('.png') ? 'image/png' : 'image/jpeg' }

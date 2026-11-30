@@ -7,6 +7,9 @@ export const subtypes = ['rent', 'sale', 'transfer', 'seek_rent', 'buy'] as cons
 export class CircleQuery extends PageQuery {
   @ApiPropertyOptional({ enum: ['all', ...categories], default: 'all' }) @IsOptional() @IsIn(['all', ...categories]) category: string = 'all'
 }
+export class CirclePublicQuery extends CircleQuery {
+  @ApiPropertyOptional({ enum: ['true', 'false'] }) @IsOptional() @IsIn(['true', 'false']) following?: 'true' | 'false'
+}
 export class CircleWriteInput {
   @ApiProperty() @IsUUID() requestId!: string
   @ApiProperty({ enum: categories }) @IsIn(categories) category!: typeof categories[number]

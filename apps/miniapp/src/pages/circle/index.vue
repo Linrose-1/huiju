@@ -5,28 +5,57 @@ import HomeAdvertising from '@/components/business/HomeAdvertising.vue'
 import { usePageShare } from '@/services/wechat/page-share'
 import { ref, watch } from 'vue'
 import { useSessionStore } from '@/stores/session'
-import { onShareAppMessage, onShareTimeline, onShow, onHide, onUnload, onReachBottom, onPullDownRefresh } from '@dcloudio/uni-app'
-import { api } from '@/services/api'
+import { onShareAppMessage, onShareTimeline, onShow, onHide, onUnload, onReachBottom, onPullDownRefresh, onTabItemTap } from '@dcloudio/uni-app'
+import { api, errorMessage } from '@/services/api'
 import type { CirclePost } from '@/services/api/types'
-import { routes, navigate } from '@/services/navigation'
+import { routes, navigate, requireProfile } from '@/services/navigation'
 import { mediaUrl } from '@/services/api/environment'
 import { useCircleList, circleCategories, categoryLabel, subtypeLabel, stateLabel } from '@/services/circle'
 import CircleReadersEntry from '@/components/business/CircleReadersEntry.vue'
 import RequestState from '@/components/base/RequestState.vue'
 import ListMore from '@/components/base/ListMore.vue'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
+onTabItemTap(closeAvatar)
 const adActive = ref(false), adRefresh = ref(0)
 const brand = usePlatformBrand()
 onShow(() => { adActive.value = true }); onHide(() => { adActive.value = false }); onUnload(() => { adActive.value = false })
 onPullDownRefresh(() => { adRefresh.value++ })
 
 const category = ref('all'), filters = [{ key: 'all', label: '全部' }, ...circleCategories]
-const list = useCircleList<CirclePost>(offset => api.circlePosts({ offset, category: category.value }))
+const following = ref(false)
+const list = useCircleList<CirclePost>(offset => api.circlePosts({ offset, category: category.value, following: following.value }))
 const { items, loading, loadingMore, error, moreError, hasMore } = list
 function selectCategory(key: string) { if (category.value === key) return; category.value = key; void list.load() }
 let visible = false
+let feedRevision = 0
 const session = useSessionStore()
-watch(() => [session.token,session.epoch], () => { if(visible) void list.load() }, {flush:'sync'})
-onShow(() => { visible=true;void list.refresh() }); onHide(() => {visible=false;list.pause()}); onUnload(() => {visible=false;list.clear()})
+async function selectFeed(next: boolean) {
+  const revision = ++feedRevision
+  if (next === following.value) return
+  try {
+    if (next && !await requireProfile(routes.circle)) return
+  } catch (e) {
+    if (visible && revision === feedRevision) uni.showToast({ title: errorMessage(e), icon: 'none' })
+    return
+  }
+  if (!visible || revision !== feedRevision) return
+  following.value = next
+  void list.load()
+}
+function refreshFollowFeed() {
+  if (visible && following.value) void list.refresh()
+}
+watch(() => [session.token, session.epoch], () => {
+  feedRevision++
+  following.value = false
+  if (visible) void list.load()
+}, { flush: 'sync' })
+onShow(() => { visible = true; void list.refresh() })
+onHide(() => { visible = false; feedRevision++; list.pause() })
+onUnload(() => { visible = false; feedRevision++; list.clear() })
 onReachBottom(() => list.load(true)); onPullDownRefresh(() => list.load())
 const { shareError, shareBusy, retryShare, shareMessage, shareTimeline } = usePageShare(() => ({path: routes.circle, title: '有聚点学友圈'}), true)
 onShareAppMessage(shareMessage)
@@ -65,6 +94,10 @@ onShareTimeline(shareTimeline)
       </view>
     </HomeAdvertising>
     <view class="circle-page">
+      <view class="feed-selector">
+        <button class="text-button" :class="{ 'feed-selected': !following }" @click="selectFeed(false)">全部帖子</button>
+        <button class="text-button" :class="{ 'feed-selected': following }" @click="selectFeed(true)">我关注的</button>
+      </view>
       <view class="circle-chips">
         <view
           v-for="filter in filters"
@@ -94,7 +127,7 @@ onShareTimeline(shareTimeline)
         :loading="loading"
         :error="error"
         :empty="!items.length"
-        empty-text="暂时没有相关帖子"
+        :empty-text="following ? '关注的商友暂无相关帖子' : '暂时没有相关帖子'"
         @retry="list.load()"
       />
       <view
@@ -117,8 +150,10 @@ onShareTimeline(shareTimeline)
         </view>
         <view class="post-footer">
           <view class="post-byline">
-            <image v-if="post.author?.avatarUrl" class="circle-avatar" :src="mediaUrl(post.author.avatarUrl)" mode="aspectFill" />
-            <text v-else class="circle-avatar avatar-initial">{{ post.author?.displayName?.slice(0, 1) || '友' }}</text>
+            <button v-if="post.author" class="post-avatar-hit" aria-label="头像功能区" @click.stop="post.author && openAvatar({ ...post.author, memberId: post.author.id })">
+              <image v-if="post.author.avatarUrl" class="circle-avatar" :src="mediaUrl(post.author.avatarUrl)" mode="aspectFill" />
+              <text v-else class="circle-avatar avatar-initial">{{ post.author.displayName?.slice(0, 1) || '友' }}</text>
+            </button>
             <text class="post-name">{{ post.author?.displayName || '学友' }}</text>
             <text v-if="post.state==='ended'" class="ended-label">{{ stateLabel(post.state) }}</text>
           </view>
@@ -133,6 +168,7 @@ onShareTimeline(shareTimeline)
         @retry="list.retryMore"
       />
     </view>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" @follow-change="refreshFollowFeed" />
   </view>
 </template>
 <style lang="scss">@import './circle.scss';</style>
@@ -152,4 +188,9 @@ onShareTimeline(shareTimeline)
 .post-byline .circle-avatar { width: 48rpx; height: 48rpx; }
 .avatar-initial { text-align: center; line-height: 48rpx; color: #305e48; }
 .ended-label { flex: none; color: #69776e; font-weight: 400; font-size: 23rpx; }
+.post-avatar-hit { margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; flex: none; width: 68rpx; height: 68rpx; background: transparent; }
+.post-avatar-hit::after { border: 0; }
+.feed-selector { display: flex; gap: 20rpx; margin-bottom: 10rpx; }
+.feed-selector .text-button { flex: none; min-height: 70rpx; padding: 0 8rpx; color: #5c7167; border-bottom: 4rpx solid transparent; border-radius: 0; }
+.feed-selector .feed-selected { color: #184c3a; border-bottom-color: #25694e; font-weight: 600; }
 </style>

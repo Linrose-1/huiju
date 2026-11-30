@@ -11,6 +11,7 @@ import { requireProfile, routes } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{ postId: string; target: string; noticeId: string; visible: boolean }>()
+const emit = defineEmits<{ avatar: [CircleComment['author']] }>()
 const session = useSessionStore()
 const instance = getCurrentInstance()
 type ReplyTarget = Pick<CircleComment, 'id'> & { author: Pick<CircleComment['author'], 'displayName'> }
@@ -209,10 +210,10 @@ watch(() => props.visible, shown => {
     <button v-if="anchored" class="text-button" @click="load(false, false)">查看全部评论</button>
     <RequestState :loading="loading && !items.length" :error="error" :empty="!items.length" empty-text="暂无评论" @retry="load()" />
     <view v-for="{ comment, indented } in displayedComments" :id="'circle-comment-'+comment.id" :key="comment.id" class="comment" :class="{ 'comment-is-reply': indented, highlighted: comment.id === target }">
-      <view class="comment-avatar">
+      <button class="comment-avatar" aria-label="头像功能区" @click="emit('avatar', comment.author)">
         <image v-if="comment.author.avatarUrl" :src="mediaUrl(comment.author.avatarUrl)" mode="aspectFill" />
         <text v-else>{{ comment.author.displayName?.slice(0, 1) || '友' }}</text>
-      </view>
+      </button>
       <view class="comment-content">
         <view class="comment-name">{{ comment.author.displayName || '学友' }}</view>
         <view class="comment-body"><text v-if="comment.parentId" class="comment-reply">回复 {{ comment.replyToDisplayName || '学友' }}：</text>{{ comment.body }}</view>
@@ -260,7 +261,7 @@ watch(() => props.visible, shown => {
 </template>
 
 <style scoped>
-.comments{padding:22rpx}.comment{display:flex;align-items:flex-start;gap:12rpx;padding:14rpx 8rpx;border-bottom:1rpx solid #e3ece6}.highlighted{background:#e9f5ee;border-radius:12rpx}.comment-avatar{text-align:center;width:66rpx;height:66rpx;line-height:66rpx;border-radius:50%;flex:none;overflow:hidden;background:#e2eee7;color:#205b43}.comment-avatar image{width:100%;height:100%}.comment-content{flex:1;min-width:0}.comment-name{color:#184c3a;font-size:26rpx;font-weight:600}.comment-body{font-size:28rpx;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8rpx}.comment-reply,.comment-meta{color:#5c7065;font-size:23rpx}.comment-meta{display:flex;align-items:center;justify-content:space-between}.comment-meta .text-button{margin:0;min-height:64rpx}
+.comments{padding:22rpx}.comment{display:flex;align-items:flex-start;gap:12rpx;padding:14rpx 8rpx;border-bottom:1rpx solid #e3ece6}.highlighted{background:#e9f5ee;border-radius:12rpx}.comment-avatar{margin:0;padding:0;width:66rpx;height:66rpx;line-height:66rpx;border-radius:50%;flex:none;overflow:hidden;background:#e2eee7;color:#205b43}.comment-avatar image{width:100%;height:100%}.comment-content{flex:1;min-width:0}.comment-name{color:#184c3a;font-size:26rpx;font-weight:600}.comment-body{font-size:28rpx;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8rpx}.comment-reply,.comment-meta{color:#5c7065;font-size:23rpx}.comment-meta{display:flex;align-items:center;justify-content:space-between}.comment-meta .text-button{margin:0;min-height:64rpx}
 .comment-is-reply{margin-left:54rpx;padding-left:16rpx;border-left:3rpx solid #d8e7de}
 .comment-is-reply .comment-avatar{width:52rpx;height:52rpx;line-height:52rpx}
 .comment-reply{color:#446b57;font-size:25rpx}
