@@ -67,6 +67,8 @@ export type CircleIntentList = components['schemas']['CircleIntentListDto']
 export type CircleIntent = components['schemas']['CircleIntentDto']
 export type MemberSocial = components['schemas']['SocialStateDto']
 export type FriendRequest = components['schemas']['FriendRequestDto']
+export type CircleInbox = components['schemas']['CircleInboxDto']
+export type CircleInboxItem = components['schemas']['CircleInboxItemDto']
 export type CircleComment = components['schemas']['CircleCommentDto']
 export type CircleImage = components['schemas']['CircleImageDto']
 

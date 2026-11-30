@@ -1,7 +1,7 @@
 import { useSessionStore } from '@/stores/session'
 import { API_BASE_URL, NETWORK_DEBUG } from './environment'
 import type { SpecialInviteCode, SpecialInviteList, SpecialInviteVerified } from './types'
-import type { FellowList, ConnectionPath, MemberSocial, FriendRequest } from './types'
+import type { FellowList, ConnectionPath, MemberSocial, FriendRequest, CircleInbox } from './types'
 import type { CommunityAccess, CommunityRoster, CommunityRosterMember } from './types'
 import type { Leaderboard, LeaderboardPeriod, LeaderboardKind } from './types'
 import type { AdvertisingPublicAdList, AdvertisingIntroduction, AdvertisingBackground } from './types'
@@ -102,6 +102,7 @@ export const api = {
   searchImpressions: (id: string, activityIds: string[]) => request<{ ok: boolean }>(`/ai/activity-searches/${encodeURIComponent(id)}/impressions`, 'POST', { activityIds }, true),
   searchView: (id: string, activityId: string) => request<{ sourceToken: string | null }>(`/ai/activity-searches/${encodeURIComponent(id)}/views`, 'POST', { activityId }, true),
   circlePosts: (query: { offset?: number; category?: string; following?: boolean } = {}, mine = false) => request<CircleList>(`/circle/${mine ? 'mine' : 'posts'}?offset=${query.offset ?? 0}&limit=20&category=${encodeURIComponent(query.category || 'all')}${query.following ? '&following=true' : ''}`, 'GET', undefined, mine || query.following ? true : 'none'),
+  circleInbox: (offset = 0, limit = 20) => request<CircleInbox>(`/circle/inbox?offset=${offset}&limit=${limit}`, 'GET', undefined, true),
   readCircleInbox: (id: string) => request<{ ok: boolean }>(`/circle/inbox/${encodeURIComponent(id)}/read`, 'POST', {}, true),
   circleComments: (id: string, offset = 0, commentId = '') => request<{ items: CircleComment[]; hasMore: boolean; nextOffset: number }>(`/circle/posts/${encodeURIComponent(id)}/comments?offset=${offset}&limit=20${commentId ? '&commentId='+encodeURIComponent(commentId) : ''}`, 'GET', undefined, 'none'),
   createCircleComment: (id: string, input: { body: string; parentId?: string; requestId: string }) => request<CircleComment>(`/circle/posts/${encodeURIComponent(id)}/comments`, 'POST', input, true),
@@ -110,7 +111,7 @@ export const api = {
   circleReaders: (id: string, offset = 0, limit = 20) => request<import('./types').CircleReadersList>(`/circle/posts/${encodeURIComponent(id)}/readers?offset=${offset}&limit=${limit}`),
   saveCirclePost: (input: CircleWriteInput, id = '') => request<CirclePost>(`/circle/posts${id ? '/' + encodeURIComponent(id) + '/edit' : ''}`, 'POST', input, true),
   endCirclePost: (id: string) => request<{ ok: boolean }>(`/circle/posts/${encodeURIComponent(id)}/end`, 'POST', {}, true),
-  circleIntents: (id: string, offset = 0) => request<CircleIntentList>(`/circle/posts/${encodeURIComponent(id)}/intents?offset=${offset}&limit=20`, 'GET', undefined, true),
+  circleIntents: (id: string, offset = 0, intentId = '') => request<CircleIntentList & { nextOffset?: number }>(`/circle/posts/${encodeURIComponent(id)}/intents?offset=${offset}&limit=20${intentId ? '&intentId='+encodeURIComponent(intentId) : ''}`, 'GET', undefined, true),
   submitCircleIntent: (id: string, phone: string, requestId: string) => request<{ ok: boolean }>(`/circle/posts/${encodeURIComponent(id)}/intents`, 'POST', { phone, requestId }, true),
   uploadCircleImage: (base64: string, mimeType: 'image/png' | 'image/jpeg') => request<CircleImage>('/circle/images', 'POST', { base64, mimeType }, true),
   interpretActivityReply: (answer: string, field: DraftReplyContext['field'], date?: string, period?: DraftReplyContext['period'], conversation?: DraftConversation) =>

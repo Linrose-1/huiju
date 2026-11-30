@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import PageReturn from '@/components/base/PageReturn.vue'
-import { ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { onLoad,onShow,onHide,onUnload,onReachBottom,onPullDownRefresh } from '@dcloudio/uni-app'
 import { api,errorMessage } from '@/services/api'
 import type { CirclePost,CircleIntent } from '@/services/api/types'
@@ -9,14 +9,20 @@ import { bootstrapIdentity } from '@/services/wechat'
 import { routes,loginPage } from '@/services/navigation'
 import { mediaUrl } from '@/services/api/environment'
 import { useCircleList,categoryLabel,subtypeLabel,circleTime,circleImagePreview } from '@/services/circle'
+import { markCircleNoticeRead } from '@/services/circle-inbox'
 import RequestState from '@/components/base/RequestState.vue'
 import ListMore from '@/components/base/ListMore.vue'
 const id=ref(''),post=ref<CirclePost|null>(null),session=useSessionStore()
+const noticeId = ref(''), intentId = ref(''), focusedIntent = ref<CircleIntent | null>(null)
+let acknowledged = false
 const list=useCircleList<CircleIntent>(offset=>api.circleIntents(id.value,offset))
 const {items,loading,loadingMore,error,moreError,hasMore}=list
+const displayedItems = computed(() => focusedIntent.value
+  ? [focusedIntent.value, ...items.value.filter(item => item.id !== focusedIntent.value?.id)]
+  : items.value)
 const thumbnail=ref(''), thumbnailError=ref(false), preparing=ref(false)
 let generation=0,visible=false
-onLoad(o=>{id.value=String(o?.id||'')})
+onLoad(o=>{id.value=String(o?.id||'');noticeId.value=String(o?.noticeId||'');intentId.value=String(o?.intentId||'')})
 async function load(background = false){
   const current=++generation, retain=background === true && list.ready.value
   if (!retain) { post.value=null;thumbnail.value='';thumbnailError.value=false;list.clear() }
@@ -30,15 +36,30 @@ async function load(background = false){
     const data=await api.circlePost(id.value,true)
     if(!valid())return
     post.value=data
-    await Promise.all([retain ? list.refresh() : list.load(),(async()=>{
-      if(!data.images[0])return
-      try{const image=await circleImagePreview(data.images[0].url,data.state==='removed');if(valid())thumbnail.value=image}
-      catch{if(valid())thumbnailError.value=true}
-    })()])
+    if (intentId.value && !focusedIntent.value) {
+      const target = await api.circleIntents(id.value, 0, intentId.value)
+      if (!valid()) return
+      focusedIntent.value = target.items.find(item => item.id === intentId.value) || null
+    }
+    await Promise.all([
+      retain ? list.refresh() : list.load(),
+      (async()=>{
+        if(!data.images[0])return
+        try{const image=await circleImagePreview(data.images[0].url,data.state==='removed');if(valid())thumbnail.value=image}
+        catch{if(valid())thumbnailError.value=true}
+      })(),
+      (async () => {
+        if (!focusedIntent.value || !noticeId.value || acknowledged) return
+        await nextTick()
+        if (!valid()) return
+        try { await markCircleNoticeRead(() => api.readCircleInbox(noticeId.value)); if (valid()) acknowledged = true }
+        catch { /* Retry when the target is opened again. */ }
+      })(),
+    ])
   }catch(e){if(current!==generation)return;error.value=errorMessage(e);if(!session.token)loginPage(routes.circleIntents+'?id='+id.value)}
   finally{if(current===generation)preparing.value=false;uni.stopPullDownRefresh()}
 }
-function clear(){generation++;post.value=null;thumbnail.value='';thumbnailError.value=false;preparing.value=false;list.clear()}
+function clear(){generation++;post.value=null;focusedIntent.value=null;acknowledged=false;thumbnail.value='';thumbnailError.value=false;preparing.value=false;list.clear()}
 watch(() => [session.token, session.epoch], async () => {
   clear(); const current=generation
   await Promise.resolve()
@@ -71,12 +92,12 @@ onShow(()=>{visible=true;void load(true)});onHide(()=>{visible=false;generation+
     <RequestState
       :loading="preparing || loading"
       :error="error"
-      :empty="!items.length"
+      :empty="!displayedItems.length"
       empty-text="暂时没有收到意向"
       @retry="load"
     />
     <view
-      v-for="intent in items"
+      v-for="intent in displayedItems"
       :key="intent.id"
       class="circle-card"
     >

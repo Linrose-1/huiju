@@ -27,6 +27,9 @@ export class CircleIntentInput {
   @ApiProperty() @IsUUID() requestId!: string
   @ApiProperty() @IsString() @Length(6, 32) @Matches(/^\+?[0-9][0-9 ()-]{4,30}[0-9]$/) phone!: string
 }
+export class CircleIntentQuery extends PageQuery {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() intentId?: string
+}
 export class CircleCommentQuery extends PageQuery {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() commentId?: string
 }
@@ -52,6 +55,19 @@ export class CircleCommentListDto {
   @ApiProperty({ type: [CircleCommentDto] }) items!: CircleCommentDto[]
   @ApiProperty() hasMore!: boolean
   @ApiProperty() nextOffset!: number
+}
+export class CircleInboxItemDto {
+  @ApiProperty() id!: string
+  @ApiProperty({ enum: ['comment', 'reply', 'friend_request', 'intent'] }) kind!: 'comment' | 'reply' | 'friend_request' | 'intent'
+  @ApiPropertyOptional({ format: 'uuid' }) postId?: string
+  @ApiPropertyOptional({ format: 'uuid' }) commentId?: string
+  @ApiPropertyOptional({ format: 'uuid' }) intentId?: string
+  @ApiProperty() summary!: string
+}
+export class CircleInboxDto {
+  @ApiProperty({ type: [CircleInboxItemDto] }) items!: CircleInboxItemDto[]
+  @ApiProperty() total!: number
+  @ApiProperty() hasMore!: boolean
 }
 export class CircleReasonInput {
   @ApiProperty() @IsString() @Length(1, 1000) @Matches(/\S/) reason!: string
@@ -104,7 +120,11 @@ export class CircleIntentDto {
   @ApiProperty() phone!: string
   @ApiProperty() createdAt!: string
 }
-export class CircleIntentListDto { @ApiProperty({ type: [CircleIntentDto] }) items!: CircleIntentDto[]; @ApiProperty() hasMore!: boolean }
+export class CircleIntentListDto {
+  @ApiProperty({ type: [CircleIntentDto] }) items!: CircleIntentDto[]
+  @ApiProperty() hasMore!: boolean
+  @ApiProperty() nextOffset!: number
+}
 export class CircleOperationDto {
   @ApiProperty() id!: string
   @ApiProperty() action!: string

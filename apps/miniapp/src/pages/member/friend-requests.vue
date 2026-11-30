@@ -9,6 +9,7 @@ import { api, errorMessage } from '@/services/api'
 import { mediaUrl } from '@/services/api/environment'
 import { useAvatarArea } from '@/services/avatar-area'
 import { useCircleList } from '@/services/circle'
+import { markCircleNoticeRead } from '@/services/circle-inbox'
 import { loginPage, routes } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 
@@ -36,7 +37,7 @@ async function load() {
   if (!visible || current !== generation) return
   if (targeted.isRead) return
   try {
-    await api.readFriendRequest(targeted.id)
+    await markCircleNoticeRead(() => api.readFriendRequest(targeted.id))
     if (visible && current === generation) targeted.isRead = true
   } catch (e) {
     if (visible && current === generation) {

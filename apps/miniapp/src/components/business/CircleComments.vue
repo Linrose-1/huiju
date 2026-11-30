@@ -7,6 +7,7 @@ import type { CircleComment } from '@/services/api/types'
 import { mediaUrl } from '@/services/api/environment'
 import { circleTime, newRequestId } from '@/services/circle'
 import { circlePendingKey } from '@/services/circle-pending'
+import { markCircleNoticeRead } from '@/services/circle-inbox'
 import { requireProfile, routes } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 
@@ -77,7 +78,7 @@ function showTarget(valid: () => boolean) {
   if (!props.target || acknowledged || !items.value.some(comment => comment.id === props.target)) return
   void scrollToComment(props.target, valid, async () => {
     if (!props.noticeId) { acknowledged = true; return }
-    try { await api.readCircleInbox(props.noticeId); if (valid()) acknowledged = true }
+    try { await markCircleNoticeRead(() => api.readCircleInbox(props.noticeId)); if (valid()) acknowledged = true }
     catch { /* The notification stays unread until a later successful open. */ }
   })
 }

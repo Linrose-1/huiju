@@ -208,6 +208,15 @@
         "backgroundColor": "#f4f9f7",
         "enablePullDownRefresh": true
       }
+    },
+    {
+      "path": "pages/circle/inbox",
+      "style": {
+        "navigationBarTitleText": "商友圈未读",
+        "navigationBarBackgroundColor": "#f4f9f7",
+        "backgroundColor": "#f4f9f7",
+        "enablePullDownRefresh": true
+      }
     }
   ],
   "subPackages": [

@@ -1396,6 +1396,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/circle/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CircleController_inbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/circle/inbox/{id}/read": {
         parameters: {
             query?: never;
@@ -3282,6 +3298,23 @@ export interface components {
             items: components["schemas"]["AnalyticsEventDto"][];
             hasMore: boolean;
         };
+        CircleInboxItemDto: {
+            id: string;
+            /** @enum {string} */
+            kind: "comment" | "reply" | "friend_request" | "intent";
+            /** Format: uuid */
+            postId?: string;
+            /** Format: uuid */
+            commentId?: string;
+            /** Format: uuid */
+            intentId?: string;
+            summary: string;
+        };
+        CircleInboxDto: {
+            items: components["schemas"]["CircleInboxItemDto"][];
+            total: number;
+            hasMore: boolean;
+        };
         CircleWriteInput: {
             requestId: string;
             /** @enum {string} */
@@ -3355,6 +3388,7 @@ export interface components {
         CircleIntentListDto: {
             items: components["schemas"]["CircleIntentDto"][];
             hasMore: boolean;
+            nextOffset: number;
         };
         DraftReplyContext: {
             /** @enum {string} */
@@ -9590,6 +9624,70 @@ export interface operations {
             };
         };
     };
+    CircleController_inbox: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CircleInboxDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     CircleController_readInbox: {
         parameters: {
             query?: never;
@@ -10244,6 +10342,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                intentId?: string;
             };
             header: {
                 authorization: string;

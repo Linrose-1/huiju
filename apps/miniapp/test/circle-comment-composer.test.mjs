@@ -32,6 +32,7 @@ function composer(t, createCircleComment, items = [], storage = new Map(), membe
     '@/services/api/environment': {},
     '@/services/circle': { newRequestId: () => 'request-' + ++requestCount },
     '@/services/circle-pending': { circlePendingKey: (kind, member, post) => [kind, member, post].join(':') },
+    '@/services/circle-inbox': { markCircleNoticeRead: write => write() },
     '@/services/navigation': { requireProfile: async () => true, routes: { circleDetail: '/pages/circle/detail' } },
     '@/stores/session': { useSessionStore: () => ({ token: 'token', epoch: 1, member: { id: memberId } }) },
   }

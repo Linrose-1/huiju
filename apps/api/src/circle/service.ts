@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { and, asc, count, countDistinct, desc, eq, exists, inArray, isNull, lt, lte, max, or, sql } from 'drizzle-orm'
+import { and, asc, count, countDistinct, desc, eq, exists, gt, inArray, isNull, lt, lte, max, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
@@ -9,9 +9,9 @@ import { complete, IdentityService, validAvatar } from '../flow/identity.js'
 import { members, adminAccounts } from '../database/schema/members.js'
 import { circlePosts, circleImages, circlePostImages, circleIntents, circleOperations, circlePostReadEvents as reads } from '../database/schema/circle.js'
 import { circleComments, circleInboxItems } from '../database/schema/circle-interactions.js'
-import { memberFollows } from '../database/schema/social.js'
+import { memberFollows, memberFriendRequests } from '../database/schema/social.js'
 import { AvatarInput } from '../flow/dto.js'
-import { CircleCommentDto, CircleCommentInput, CircleCommentListDto, CircleCommentQuery, CircleIntentInput, CirclePostDto, CirclePublicQuery, CircleQuery, CircleReadSummaryDto, CircleRecordViewInput, CircleReadersListDto, CircleWriteInput, subtypes } from './dto.js'
+import { CircleCommentDto, CircleCommentInput, CircleCommentListDto, CircleCommentQuery, CircleInboxDto, CircleInboxItemDto, CircleIntentInput, CircleIntentListDto, CircleIntentQuery, CirclePostDto, CirclePublicQuery, CircleReadSummaryDto, CircleRecordViewInput, CircleReadersListDto, CircleQuery, CircleWriteInput, subtypes } from './dto.js'
 import { PageQuery } from '../flow/pagination.js'
 export type CircleTx = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
 type Post = typeof circlePosts.$inferSelect
@@ -157,10 +157,48 @@ export class CircleService {
       return this.commentDto(row, member, replyToDisplayName)
     })
   }
+  async inbox(query: PageQuery, header?: string): Promise<CircleInboxDto> {
+    const member = (await this.identity.require(header))!
+    if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
+    return this.database.db.transaction(async tx => {
+      const postNotices = tx.select({
+        id: circleInboxItems.id,
+        kind: sql<CircleInboxItemDto['kind']>`${circleInboxItems.kind}`.as('kind'),
+        postId: sql<string | null>`${circleInboxItems.postId}`.as('post_id'),
+        commentId: circleInboxItems.commentId,
+        intentId: circleInboxItems.intentId,
+        summary: sql<string | null>`${circlePosts.title}`.as('summary'),
+        createdAt: circleInboxItems.createdAt,
+      }).from(circleInboxItems)
+        .innerJoin(circlePosts, eq(circlePosts.id, circleInboxItems.postId))
+        .where(and(eq(circleInboxItems.recipientMemberId, member.id), isNull(circleInboxItems.readAt),
+          or(eq(circlePosts.moderation, 'normal'), and(eq(circleInboxItems.kind, 'intent'), eq(circlePosts.authorId, member.id)))))
+      const friendNotices = tx.select({
+        id: memberFriendRequests.id,
+        kind: sql<CircleInboxItemDto['kind']>`'friend_request'`.as('kind'),
+        postId: sql<string | null>`null`.as('post_id'),
+        commentId: sql<string | null>`null`.as('comment_id'),
+        intentId: sql<string | null>`null`.as('intent_id'),
+        summary: sql<string | null>`coalesce(${members.displayName}, '商友')`.as('summary'),
+        createdAt: memberFriendRequests.createdAt,
+      }).from(memberFriendRequests).innerJoin(members, eq(members.id, memberFriendRequests.requesterMemberId))
+        .where(and(eq(memberFriendRequests.recipientMemberId, member.id), eq(memberFriendRequests.status, 'pending'), isNull(memberFriendRequests.readAt)))
+      const unread = postNotices.unionAll(friendNotices).as('unread')
+      const [{ total }] = await tx.select({ total: count() }).from(unread)
+      const rows = await tx.select().from(unread)
+        .orderBy(desc(unread.createdAt), desc(unread.id), desc(unread.kind))
+        .limit(query.limit).offset(query.offset)
+      const items = rows.map(({ id, kind, postId, commentId, intentId, summary }) => ({
+        id, kind, summary: summary ?? '商友',
+        ...(postId ? { postId } : {}), ...(commentId ? { commentId } : {}), ...(intentId ? { intentId } : {}),
+      }))
+      return { items, total, hasMore: query.offset + items.length < total }
+    })
+  }
   async readInbox(id: string, header?: string) {
     const member = (await this.identity.require(header))!
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
-    const where = and(eq(circleInboxItems.id, id), eq(circleInboxItems.recipientMemberId, member.id), inArray(circleInboxItems.kind, ['comment', 'reply']))
+    const where = and(eq(circleInboxItems.id, id), eq(circleInboxItems.recipientMemberId, member.id))
     const [item] = await this.database.db.select({ id: circleInboxItems.id }).from(circleInboxItems).where(where)
     if (!item) fail('NOT_FOUND', '消息不存在', 404)
     await this.database.db.update(circleInboxItems).set({ readAt: new Date() }).where(and(where, isNull(circleInboxItems.readAt)))
@@ -246,18 +284,33 @@ export class CircleService {
       const [existing] = await tx.select({ id: circleIntents.id }).from(circleIntents).where(and(eq(circleIntents.postId, id), eq(circleIntents.memberId, member.id), eq(circleIntents.requestId, input.requestId)))
       if (existing) return { ok: true }
       if (postState(post) !== 'open') fail('POST_UNAVAILABLE', '帖子已结束或下架，不再接收新意向', 409)
-      await tx.insert(circleIntents).values({ id: randomUUID(), postId: id, memberId: member.id, requestId: input.requestId, phone: input.phone.trim() })
+      const intentId = randomUUID()
+      await tx.insert(circleIntents).values({ id: intentId, postId: id, memberId: member.id, requestId: input.requestId, phone: input.phone.trim() })
+      if (post.authorId !== member.id) await tx.insert(circleInboxItems).values({
+        id: randomUUID(), recipientMemberId: post.authorId, postId: id, intentId, kind: 'intent',
+      })
       return { ok: true }
     })
   }
-  async intents(id: string, query: PageQuery, header?: string) {
+  async intents(id: string, query: CircleIntentQuery, header?: string): Promise<CircleIntentListDto> {
     const member = (await this.identity.require(header))!
     return this.database.db.transaction(async tx => {
       const [post] = await tx.select().from(circlePosts).where(eq(circlePosts.id, id))
       requireAuthor(post, member.id)
+      const where = eq(circleIntents.postId, id)
+      let offset = query.offset
+      if (query.intentId) {
+        const [target] = await tx.select({ id: circleIntents.id, createdAt: circleIntents.createdAt }).from(circleIntents)
+          .where(and(where, eq(circleIntents.id, query.intentId)))
+        if (!target) fail('NOT_FOUND', '合作意向不存在', 404)
+        const [{ before }] = await tx.select({ before: count() }).from(circleIntents).where(and(where, or(
+          gt(circleIntents.createdAt, target.createdAt), and(eq(circleIntents.createdAt, target.createdAt), gt(circleIntents.id, target.id)))))
+        offset = Math.floor(before / query.limit) * query.limit
+      }
       const rows = await tx.select({ intent: circleIntents, member: { id: members.id, displayName: members.displayName, avatarUrl: members.avatarUrl } }).from(circleIntents)
-        .innerJoin(members, eq(members.id, circleIntents.memberId)).where(eq(circleIntents.postId, id)).orderBy(desc(circleIntents.createdAt), desc(circleIntents.id)).limit(query.limit + 1).offset(query.offset)
-      return { hasMore: rows.length > query.limit, items: rows.slice(0, query.limit).map(({ intent, member }) => ({ id: intent.id, member, phone: intent.phone, createdAt: intent.createdAt.toISOString() })) }
+        .innerJoin(members, eq(members.id, circleIntents.memberId)).where(where).orderBy(desc(circleIntents.createdAt), desc(circleIntents.id)).limit(query.limit + 1).offset(offset)
+      const items = rows.slice(0, query.limit).map(({ intent, member }) => ({ id: intent.id, member, phone: intent.phone, createdAt: intent.createdAt.toISOString() }))
+      return { hasMore: rows.length > query.limit, items, nextOffset: offset + items.length }
     })
   }
   async upload(input: AvatarInput, header?: string) {

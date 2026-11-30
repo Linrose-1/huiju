@@ -132,6 +132,7 @@ describe('circle service with query-result substitute', () => {
     const p = post(), f = fixture([[viewer], [p], []], viewer)
     await f.service.intent(p.id, { phone: '13800000000', requestId: randomUUID() }, 'token')
     expect(f.writes[0]).toMatchObject({ table: circleIntents, values: { phone: '13800000000', memberId: viewer.id, postId: p.id } })
+    expect(f.writes[1]).toMatchObject({ table: circleInboxItems, values: { kind: 'intent', recipientMemberId: author.id, postId: p.id, intentId: (f.writes[0].values as { id: string }).id } })
   })
   it('writes a comment and its unread notification together and deduplicates retries', async () => {
     const p = post(), requestId = randomUUID()
@@ -168,11 +169,34 @@ describe('circle service with query-result substitute', () => {
     expect(page).toMatchObject({ items: [{ id: comment.id, parentId: comment.parentId, replyToDisplayName: '商友甲' }], hasMore: false, nextOffset: 41 })
     expect(f.writes).toEqual([])
   })
-  it('keeps comment read mutations scoped to the recipient and comment notice kinds', async () => {
+  it('counts and pages unread notices across both sources with global SQL ordering', async () => {
+    const id = randomUUID(), p = post(), requestId = randomUUID(), intentId = randomUUID()
+    const query = vi.fn()
+      .mockResolvedValueOnce([[], []])
+      .mockResolvedValueOnce([[[23]], []])
+      .mockResolvedValueOnce([[
+        [requestId, 'friend_request', null, null, null, '商友甲', '2026-11-11 00:00:00.000'],
+        [id, 'intent', p.id, null, intentId, p.title, '2026-11-10 00:00:00.000'],
+      ], []])
+      .mockResolvedValueOnce([[], []])
+    const db = drizzle({ client: { query } as unknown as Connection })
+    const service = new CircleService({ db } as FlowDatabase, { require: async () => viewer } as unknown as IdentityService)
+    expect(await service.inbox({ offset: 20, limit: 2 }, 'token')).toEqual({ total: 23, hasMore: true, items: [
+      { id: requestId, kind: 'friend_request', summary: '商友甲' },
+      { id, kind: 'intent', postId: p.id, intentId, summary: p.title },
+    ] })
+    const [[countQuery, countParams], [pageQuery, pageParams]] = query.mock.calls.slice(1, 3)
+    expect(countQuery.sql).toMatch(/count\(\*\).*union all.*\x60unread\x60/i)
+    expect(pageQuery.sql).toMatch(/union all.*order by .*\x60created_at\x60 desc, .*\x60id\x60 desc, .*\x60kind\x60 desc limit \? offset \?/i)
+    expect(pageParams).toEqual([...countParams, 2, 20])
+    expect(countParams).toEqual([viewer.id, 'normal', 'intent', viewer.id, viewer.id, 'pending'])
+    expect(query).toHaveBeenCalledTimes(4)
+  })
+  it('keeps read mutations scoped to the recipient', async () => {
     const id = randomUUID(), f = fixture([[{ id }]], viewer)
     expect(f.writes).toEqual([])
     await expect(f.service.readInbox(id, 'token')).resolves.toEqual({ ok: true })
-    expect(new MySqlDialect().sqlToQuery(f.filters[0]!).params).toEqual([id, viewer.id, 'comment', 'reply'])
+    expect(new MySqlDialect().sqlToQuery(f.filters[0]!).params).toEqual([id, viewer.id])
     const denied = fixture([[]], author)
     await expect(denied.service.readInbox(id, 'token')).rejects.toThrow('消息不存在')
     expect(denied.writes).toEqual([])
@@ -195,6 +219,25 @@ describe('circle service with query-result substitute', () => {
     const anonymous = fixture([], null)
     await expect(anonymous.service.intents(p.id, { limit: 20, offset: 0 })).rejects.toThrow('请先登录')
     expect(anonymous.tx.select).not.toHaveBeenCalled()
+  })
+  it('locates an addressed intent for its author without marking it read', async () => {
+    const p = post(), intent = { id: randomUUID(), phone: '13800000000', createdAt: new Date() }
+    const rows = [{ intent, member: { id: viewer.id, displayName: '商友甲', avatarUrl: null } }]
+    const own = fixture([[p], [intent], [{ before: 25 }], rows])
+    const query = { limit: 20, offset: 0, intentId: intent.id }
+    expect(await own.service.intents(p.id, query, 'token')).toMatchObject({
+      items: [{ id: intent.id }], hasMore: false, nextOffset: 21,
+    })
+    expect(own.calls).toContainEqual({ method: 'offset', args: [20] })
+    expect(new MySqlDialect().sqlToQuery(own.filters[1]!).params).toEqual([p.id, intent.id])
+    expect(own.writes).toEqual([])
+    const absent = fixture([[p], []])
+    await expect(absent.service.intents(p.id, query, 'token')).rejects.toThrow('合作意向不存在')
+    expect(absent.writes).toEqual([])
+    const denied = fixture([[p]], viewer)
+    await expect(denied.service.intents(p.id, query, 'token')).rejects.toThrow('仅发布者')
+    expect(denied.tx.select).toHaveBeenCalledTimes(1)
+    expect(denied.writes).toEqual([])
   })
   it('acknowledges a create retry without overwriting the existing post or its images', async () => {
     const p = post(), f = fixture([[author], [p], [p], [], [{ id: author.id, displayName: '作者', avatarUrl: null }], []])

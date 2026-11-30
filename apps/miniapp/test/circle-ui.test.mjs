@@ -27,11 +27,12 @@ function harness(page='detail',overrides={}) {
   const deps={'@/stores/session':{useSessionStore:()=>session},'@/services/api':{api,errorMessage:e=>e.message,refreshMember:async()=>session.member},'@/services/wechat':{bootstrapIdentity:overrides.bootstrapIdentity||(async()=>{})},'@/services/api/environment':{mediaUrl:x=>x},'@/services/navigation':navigation,'@/services/circle-images':{chooseCircleImages:overrides.chooseCircleImages||(async()=>overrides.pictures||[])},'@dcloudio/uni-app':Object.fromEntries(['onLoad','onShow','onHide','onUnload','onShareAppMessage','onShareTimeline','onReachBottom','onPullDownRefresh'].map(name=>[name,fn=>hooks[name]=fn]))}
   deps['@/services/wechat/page-share']=loadPageShare(deps,uni)
   deps['@/services/circle']=evaluate(source('services/circle.ts'),deps,{uni})
+  deps['@/services/circle-inbox']=evaluate(source('services/circle-inbox.ts'),deps)
   deps['@/components/business/CircleComments.vue']={}
   deps['@/components/business/AvatarActions.vue']={}
   deps['@/services/avatar-area']={useAvatarArea:()=>({openAvatar(){}})}
   const text=source(page==='readers'?'pages/post-readers/index.vue':'pages/circle/'+page+'.vue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
-  const expose={readers:'id,list,items,error',detail:'id,post,sheet,phone,sending,error,actionError,confirmIntent,submit,load,closeSheet,retryVisit',editor:'id,post,title,body,category,storeName,images,pendingWrite,readyToken,busy,picking,error,actionError,save,pick,load',mine:'items,loading,preparing,error,actionError,end,load',intents:'id,post,items,loading,preparing,error,thumbnail,thumbnailError,load'}[page]
+  const expose={readers:'id,list,items,error',detail:'id,post,sheet,phone,sending,error,actionError,confirmIntent,submit,load,closeSheet,retryVisit',editor:'id,post,title,body,category,storeName,images,pendingWrite,readyToken,busy,picking,error,actionError,save,pick,load',mine:'items,loading,preparing,error,actionError,end,load',intents:'id,post,items,displayedItems,loading,preparing,error,thumbnail,thumbnailError,load'}[page]
   const result=evaluate(text+'\nexport {'+expose+ '};\nexport function activate(){visible=true;return '+(page==='readers'?'list.load()':'load()')+'}',deps,{uni})
   hooks.onLoad?.({id:['detail','intents','readers'].includes(page)?'post-a':''})
   return {page:result,session,hooks,calls,sent,saved,uploaded,api,circle:deps['@/services/circle']}
@@ -219,6 +220,28 @@ test('hidden owner pages do not reload private data after account change',async(
 test('intent contacts remain readable when removed-post thumbnail fails',async()=>{
   const h=harness('intents',{api:{circlePost:async()=>({...post(),state:'removed',isOwner:true,images:[{id:'image-a',url:'/private-image'}]}),circleIntents:async()=>({items:[{id:'intent-a',phone:'13900000000',member:{displayName:'学友'}}],hasMore:false})},uni:{downloadFile:options=>options.fail()}})
   await h.page.activate();assert.equal(h.page.items.value[0].phone,'13900000000');assert.equal(h.page.thumbnailError.value,true);assert.equal(h.page.error.value,'')
+})
+test('an intent notification marks only the intent opened from the unread list',async()=>{
+  const targeted={id:'intent-target'}, latest={id:'intent-latest'}, reads=[], requests=[]
+  const pending=deferred()
+  const h=harness('intents',{api:{
+    circleIntents:async (_id,_offset,target)=>{
+      requests.push(target)
+      return target ? pending.promise : {items:[latest],hasMore:false}
+    },
+    readCircleInbox:async id=>reads.push(id),
+  }})
+  h.hooks.onLoad({id:'post-a',noticeId:'notice-a',intentId:targeted.id})
+  const open=h.page.activate()
+  await tick()
+  assert.deepEqual(requests,[targeted.id])
+  assert.deepEqual(reads,[])
+  pending.resolve({items:[targeted],hasMore:false})
+  await open
+  assert.deepEqual(h.page.displayedItems.value.map(item=>item.id),[targeted.id,latest.id])
+  assert.deepEqual(reads,['notice-a'])
+  await h.page.load(true)
+  assert.deepEqual(reads,['notice-a'])
 })
 
 test('leaving intent page during identity preparation prevents late owner requests',async()=>{

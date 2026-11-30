@@ -7,10 +7,11 @@ import { ref, watch } from 'vue'
 import { useSessionStore } from '@/stores/session'
 import { onShareAppMessage, onShareTimeline, onShow, onHide, onUnload, onReachBottom, onPullDownRefresh, onTabItemTap } from '@dcloudio/uni-app'
 import { api, errorMessage } from '@/services/api'
-import type { CirclePost } from '@/services/api/types'
+import type { CircleInboxItem, CirclePost } from '@/services/api/types'
 import { routes, navigate, requireProfile } from '@/services/navigation'
 import { mediaUrl } from '@/services/api/environment'
 import { useCircleList, circleCategories, categoryLabel, subtypeLabel, stateLabel } from '@/services/circle'
+import { circleNoticeLabels, openCircleNotice, waitForCircleNoticeReads } from '@/services/circle-inbox'
 import CircleReadersEntry from '@/components/business/CircleReadersEntry.vue'
 import RequestState from '@/components/base/RequestState.vue'
 import ListMore from '@/components/base/ListMore.vue'
@@ -32,6 +33,21 @@ function selectCategory(key: string) { if (category.value === key) return; categ
 let visible = false
 let feedRevision = 0
 const session = useSessionStore()
+const inbox = ref<CircleInboxItem[]>([]), unreadTotal = ref(0), inboxError = ref('')
+let inboxVersion = 0
+async function loadInbox() {
+  const revision = ++inboxVersion, token = session.token, epoch = session.epoch
+  inboxError.value = ''
+  if (!token || !session.member?.profileComplete) { inbox.value = []; unreadTotal.value = 0; return }
+  const current = () => visible && revision === inboxVersion && token === session.token && epoch === session.epoch
+  try {
+    await waitForCircleNoticeReads()
+    if (!current()) return
+    const data = await api.circleInbox()
+    if (current()) { inbox.value = data.items; unreadTotal.value = data.total }
+  }
+  catch (e) { if (current()) inboxError.value = errorMessage(e) }
+}
 async function selectFeed(next: boolean) {
   const revision = ++feedRevision
   if (next === following.value) return
@@ -51,12 +67,15 @@ function refreshFollowFeed() {
 watch(() => [session.token, session.epoch], () => {
   feedRevision++
   following.value = false
-  if (visible) void list.load()
+  inbox.value = []; unreadTotal.value = 0; inboxError.value = ''; inboxVersion++
+  if (visible) { void list.load(); void loadInbox() }
 }, { flush: 'sync' })
-onShow(() => { visible = true; void list.refresh() })
-onHide(() => { visible = false; feedRevision++; list.pause() })
-onUnload(() => { visible = false; feedRevision++; list.clear() })
-onReachBottom(() => list.load(true)); onPullDownRefresh(() => list.load())
+watch(() => session.member?.profileComplete, () => { if (visible) void loadInbox() })
+onShow(() => { visible = true; void list.refresh(); void loadInbox() })
+onHide(() => { visible = false; feedRevision++; inboxVersion++; list.pause() })
+onUnload(() => { visible = false; feedRevision++; inboxVersion++; list.clear() })
+onReachBottom(() => list.load(true))
+onPullDownRefresh(() => { void list.load(); void loadInbox() })
 const { shareError, shareBusy, retryShare, shareMessage, shareTimeline } = usePageShare(() => ({path: routes.circle, title: '有聚点学友圈'}), true)
 onShareAppMessage(shareMessage)
 onShareTimeline(shareTimeline)
@@ -94,6 +113,25 @@ onShareTimeline(shareTimeline)
       </view>
     </HomeAdvertising>
     <view class="circle-page">
+      <view v-if="unreadTotal || inboxError" class="circle-inbox">
+        <view class="inbox-header">
+          <view class="inbox-heading">
+            <text>未读动态</text>
+            <text v-if="unreadTotal" class="inbox-count">{{ unreadTotal }} 条</text>
+          </view>
+          <button v-if="unreadTotal" class="text-button inbox-view" @click="navigate(routes.circleInbox)">查看未读 <text aria-hidden="true">›</text></button>
+        </view>
+        <swiper v-if="inbox.length" class="inbox-swiper" :autoplay="inbox.length > 1 && adActive" :circular="inbox.length > 1" :interval="5200">
+          <swiper-item v-for="item in inbox" :key="item.id">
+            <button class="inbox-entry" @click="openCircleNotice(item)">
+              <text class="inbox-kind">{{ circleNoticeLabels[item.kind] }}</text>
+              <text class="inbox-summary">{{ item.summary }}</text>
+              <text class="inbox-arrow">›</text>
+            </button>
+          </swiper-item>
+        </swiper>
+        <button v-if="inboxError" class="text-button" @click="loadInbox">重试未读动态</button>
+      </view>
       <view class="feed-selector">
         <button class="text-button" :class="{ 'feed-selected': !following }" @click="selectFeed(false)">全部帖子</button>
         <button class="text-button" :class="{ 'feed-selected': following }" @click="selectFeed(true)">我关注的</button>
@@ -190,6 +228,15 @@ onShareTimeline(shareTimeline)
 .ended-label { flex: none; color: #69776e; font-weight: 400; font-size: 23rpx; }
 .post-avatar-hit { margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; flex: none; width: 68rpx; height: 68rpx; background: transparent; }
 .post-avatar-hit::after { border: 0; }
+.circle-inbox { margin-bottom: 20rpx; padding: 14rpx 20rpx 8rpx; background: #eaf4ee; border-radius: 16rpx; color: #184c3a; }
+.inbox-header { display: flex; justify-content: space-between; align-items: center; gap: 12rpx; }
+.inbox-heading { display: flex; align-items: center; gap: 10rpx; font-size: 24rpx; font-weight: 600; }
+.inbox-count { padding: 2rpx 10rpx; border-radius: 30rpx; background: #d6eadd; white-space: nowrap; }
+.inbox-view { flex: none; margin: 0; min-height: 64rpx; padding: 0 4rpx 0 12rpx; display: flex; align-items: center; gap: 8rpx; color: #184c3a; font-size: 24rpx; }
+.inbox-swiper { height: 76rpx; }
+.inbox-entry { display: flex; align-items: center; width: 100%; height: 100%; gap: 12rpx; text-align: left; padding: 0; background: transparent; font-size: 25rpx; color: #184c3a; }
+.inbox-kind, .inbox-arrow { flex: none; font-weight: 600; }
+.inbox-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #456455; }
 .feed-selector { display: flex; gap: 20rpx; margin-bottom: 10rpx; }
 .feed-selector .text-button { flex: none; min-height: 70rpx; padding: 0 8rpx; color: #5c7167; border-bottom: 4rpx solid transparent; border-radius: 0; }
 .feed-selector .feed-selected { color: #184c3a; border-bottom-color: #25694e; font-weight: 600; }

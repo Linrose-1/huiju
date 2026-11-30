@@ -100,7 +100,8 @@ test('following feed loads authenticated posts and refreshes after unfollow with
         routes: { circle: '/pages/circle/index' },
         requireProfile: () => gate ?? Promise.resolve(profileAllowed),
       },
-      '@/services/api': { api: { circlePosts: q => loads.push(q) } },
+      '@/services/api': { api: { circlePosts: q => loads.push(q), circleInbox: async () => ({ items: [], total: 0 }) } },
+      '@/services/circle-inbox': { waitForCircleNoticeReads: async () => {} },
       '@/services/circle': {
         circleCategories: [],
         useCircleList: fetch => ({ load: () => fetch(0), refresh: () => fetch(0), pause() {}, clear() {} }),

@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from
 import { AvatarInput, ErrorDto, OkDto } from '../flow/dto.js'
 import { PageQuery } from '../flow/pagination.js'
 import { CircleService } from './service.js'
-import { CircleCommentDto, CircleCommentInput, CircleCommentListDto, CircleCommentQuery, CircleRecordViewInput, CircleReadersListDto, CircleImageDto, CircleIntentInput, CircleIntentListDto, CircleListDto, CirclePostDto, CirclePublicQuery, CircleQuery, CircleWriteInput } from './dto.js'
+import { CircleCommentDto, CircleCommentInput, CircleCommentListDto, CircleCommentQuery, CircleInboxDto, CircleRecordViewInput, CircleReadersListDto, CircleImageDto, CircleIntentInput, CircleIntentListDto, CircleIntentQuery, CircleListDto, CirclePostDto, CirclePublicQuery, CircleQuery, CircleWriteInput } from './dto.js'
 @ApiTags('circle') @ApiBearerAuth()
 @ApiResponse({ status: 400, type: ErrorDto }) @ApiResponse({ status: 401, type: ErrorDto })
 @ApiResponse({ status: 403, type: ErrorDto }) @ApiResponse({ status: 404, type: ErrorDto }) @ApiResponse({ status: 409, type: ErrorDto })
@@ -12,6 +12,8 @@ export class CircleController {
   constructor(private readonly circle: CircleService) {}
   @Get('posts') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [{}, { bearer: [] }] }) @ApiOkResponse({ type: CircleListDto })
   list(@Query() q: CirclePublicQuery, @Headers('authorization') h?: string) { return this.circle.list(q, h) }
+  @Get('inbox') @Header('Cache-Control', 'no-store') @ApiOkResponse({ type: CircleInboxDto })
+  inbox(@Query() q: PageQuery, @Headers('authorization') h?: string) { return this.circle.inbox(q, h) }
   @Post('inbox/:id/read') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOkResponse({ type: OkDto })
   readInbox(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') h?: string) { return this.circle.readInbox(id, h) }
   @Get('mine') @Header('Cache-Control', 'no-store') @ApiOkResponse({ type: CircleListDto })
@@ -37,7 +39,7 @@ export class CircleController {
   @Post('posts/:id/intents') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOkResponse({ type: OkDto })
   intent(@Param('id', ParseUUIDPipe) id: string, @Body() body: CircleIntentInput, @Headers('authorization') h?: string) { return this.circle.intent(id, body, h) }
   @Get('posts/:id/intents') @Header('Cache-Control', 'no-store') @ApiOkResponse({ type: CircleIntentListDto })
-  intents(@Param('id', ParseUUIDPipe) id: string, @Query() q: PageQuery, @Headers('authorization') h?: string) { return this.circle.intents(id, q, h) }
+  intents(@Param('id', ParseUUIDPipe) id: string, @Query() q: CircleIntentQuery, @Headers('authorization') h?: string) { return this.circle.intents(id, q, h) }
   @Post('images') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOkResponse({ type: CircleImageDto })
   upload(@Body() body: AvatarInput, @Headers('authorization') h?: string) { return this.circle.upload(body, h) }
   @Get('images/:id') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [] }) @Header('X-Content-Type-Options', 'nosniff')
