@@ -24,6 +24,32 @@ export class CircleIntentInput {
   @ApiProperty() @IsUUID() requestId!: string
   @ApiProperty() @IsString() @Length(6, 32) @Matches(/^\+?[0-9][0-9 ()-]{4,30}[0-9]$/) phone!: string
 }
+export class CircleCommentQuery extends PageQuery {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() commentId?: string
+}
+export class CircleCommentInput {
+  @ApiProperty() @IsString() @Length(1, 1000) @Matches(/\S/) body!: string
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() parentId?: string
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() requestId?: string
+}
+export class CircleCommentAuthorDto {
+  @ApiProperty() memberId!: string
+  @ApiProperty({ type: String, nullable: true }) displayName!: string | null
+  @ApiProperty({ type: String, nullable: true }) avatarUrl!: string | null
+}
+export class CircleCommentDto {
+  @ApiProperty() id!: string
+  @ApiProperty() body!: string
+  @ApiProperty({ type: String, nullable: true }) parentId!: string | null
+  @ApiPropertyOptional({ type: String, description: '被回复评论作者的公开名称' }) replyToDisplayName?: string
+  @ApiProperty({ type: CircleCommentAuthorDto }) author!: CircleCommentAuthorDto
+  @ApiProperty({ format: 'date-time' }) createdAt!: string
+}
+export class CircleCommentListDto {
+  @ApiProperty({ type: [CircleCommentDto] }) items!: CircleCommentDto[]
+  @ApiProperty() hasMore!: boolean
+  @ApiProperty() nextOffset!: number
+}
 export class CircleReasonInput {
   @ApiProperty() @IsString() @Length(1, 1000) @Matches(/\S/) reason!: string
 }

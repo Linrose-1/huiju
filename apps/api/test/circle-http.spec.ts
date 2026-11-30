@@ -11,7 +11,7 @@ import { AdminService } from '../src/admin/service.js'
 import { FlowDatabase, SafeExceptionFilter } from '../src/flow/common.js'
 describe('circle HTTP DTOs and administrator authorization without a database', () => {
   let app: INestApplication, base: string
-  const circle = { recordView: vi.fn(async () => ({ ok: true })), readers: vi.fn(async () => ({ items: [], total: 0, hasMore: false })), list: vi.fn(async () => ({ items: [], hasMore: false })), save: vi.fn(async () => ({ id: randomUUID() })), intent: vi.fn(async () => ({ ok: true })) }
+  const circle = { recordView: vi.fn(async () => ({ ok: true })), readers: vi.fn(async () => ({ items: [], total: 0, hasMore: false })), list: vi.fn(async () => ({ items: [], hasMore: false })), save: vi.fn(async () => ({ id: randomUUID() })), intent: vi.fn(async () => ({ ok: true })), comment: vi.fn(async () => ({ id: randomUUID() })), comments: vi.fn(async () => ({ items: [], hasMore: false, nextOffset: 0 })) }
   const accessed = vi.fn(() => { throw new Error('Database access forbidden in this test') })
   beforeAll(async () => {
     const module = await Test.createTestingModule({ controllers: [CircleController, AdminCircleController], providers: [AdminService,
@@ -28,6 +28,18 @@ describe('circle HTTP DTOs and administrator authorization without a database', 
   })
   it.each(['/circle/posts?limit=101', '/circle/posts?offset=-1', '/circle/posts?category=unknown'])('rejects invalid query %s', async path => {
     expect((await fetch(base + path)).status).toBe(400)
+  })
+  it('validates comment target and author boundaries', async () => {
+    const headers = { 'content-type': 'application/json', authorization: 'Bearer session' }
+    const id = randomUUID(), parentId = randomUUID(), path = base + '/circle/posts/' + id + '/comments'
+    for (const body of [{ body: ' ' }, { body: '回复', parentId: 'bad' }, { body: '评论', authorMemberId: randomUUID() }]) {
+      expect((await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) })).status).toBe(400)
+    }
+    expect((await fetch(path + '?commentId=bad')).status).toBe(400)
+    expect((await fetch(path + '?commentId=' + parentId)).status).toBe(200)
+    expect(circle.comments).toHaveBeenLastCalledWith(id, expect.objectContaining({ commentId: parentId }))
+    expect((await fetch(path, { method: 'POST', headers, body: JSON.stringify({ body: '回复', parentId }) })).status).toBe(200)
+    expect(circle.comment).toHaveBeenLastCalledWith(id, expect.objectContaining({ parentId }), 'Bearer session')
   })
   it('rejects external URLs, seven images and unexpected fields before service calls', async () => {
     const body = { requestId: randomUUID(), category: 'service', title: '服务', body: '内容', imageIds: [] }

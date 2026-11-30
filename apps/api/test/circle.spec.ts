@@ -9,6 +9,7 @@ import { CircleWriteInput, CircleIntentInput, CircleQuery } from '../src/circle/
 import { FlowDatabase } from '../src/flow/common.js'
 import { IdentityService } from '../src/flow/identity.js'
 import { circlePosts, circleIntents, circleOperations } from '../src/database/schema/circle.js'
+import { circleComments, circleInboxItems } from '../src/database/schema/circle-interactions.js'
 import type { SQL } from 'drizzle-orm'
 
 const author = { id: randomUUID(), boundPhone: '19900000001', displayName: '学友', avatarUrl: '/avatar.png', avatarSetByUser: true, nameSetByUser: true }
@@ -129,6 +130,50 @@ describe('circle service with query-result substitute', () => {
     const p = post(), f = fixture([[viewer], [p], []], viewer)
     await f.service.intent(p.id, { phone: '13800000000', requestId: randomUUID() }, 'token')
     expect(f.writes[0]).toMatchObject({ table: circleIntents, values: { phone: '13800000000', memberId: viewer.id, postId: p.id } })
+  })
+  it('writes a comment and its unread notification together and deduplicates retries', async () => {
+    const p = post(), requestId = randomUUID()
+    const f = fixture([[viewer], [p], []], viewer)
+    const item = await f.service.comment(p.id, { body: ' 一起交流 ', requestId }, 'token')
+    expect(f.writes).toEqual([
+      expect.objectContaining({ table: circleComments, values: expect.objectContaining({ id: item.id, authorMemberId: viewer.id, body: '一起交流' }) }),
+      expect.objectContaining({ table: circleInboxItems, values: expect.objectContaining({ commentId: item.id, recipientMemberId: author.id, kind: 'comment' }) }),
+    ])
+    f.results.push([viewer], [p], [f.writes[0].values])
+    expect(await f.service.comment(p.id, { body: '一起交流', requestId }, 'token')).toEqual(item)
+    expect(f.writes).toHaveLength(2)
+  })
+  it('notifies the replied-to author and rejects a missing or cross-post parent', async () => {
+    const p = post(), parentId = randomUUID(), requestId = randomUUID()
+    const parent = { authorMemberId: randomUUID(), displayName: '商友甲' }
+    const f = fixture([[viewer], [p], [], [parent]], viewer)
+    const item = await f.service.comment(p.id, { body: '你好', parentId, requestId })
+    expect(item).toMatchObject({ parentId, replyToDisplayName: parent.displayName })
+    expect(f.writes[1]).toMatchObject({ table: circleInboxItems, values: { recipientMemberId: parent.authorMemberId, kind: 'reply' } })
+    f.results.push([viewer], [p], [f.writes[0].values], [parent])
+    expect(await f.service.comment(p.id, { body: '你好', parentId, requestId })).toEqual(item)
+    expect(f.writes).toHaveLength(2)
+    const denied = fixture([[viewer], [p], [], []], viewer)
+    await expect(denied.service.comment(p.id, { body: '你好', parentId })).rejects.toThrow('回复目标不存在')
+    expect(denied.writes).toEqual([])
+    expect(new MySqlDialect().sqlToQuery(denied.filters[3]!).params).toContain(p.id)
+  })
+  it('locates a later comment page, and does not treat reading the post or comment as marking the inbox', async () => {
+    const p = post(), comment = { id: randomUUID(), body: '你好', parentId: randomUUID(), createdAt: new Date() }
+    const f = fixture([[p], [comment], [{ before: 41 }], [{ comment, author, replyToDisplayName: '商友甲' }]], viewer)
+    const page = await f.service.comments(p.id, { offset: 0, limit: 20, commentId: comment.id })
+    expect(f.calls).toContainEqual({ method: 'offset', args: [40] })
+    expect(page).toMatchObject({ items: [{ id: comment.id, parentId: comment.parentId, replyToDisplayName: '商友甲' }], hasMore: false, nextOffset: 41 })
+    expect(f.writes).toEqual([])
+  })
+  it('keeps comment read mutations scoped to the recipient and comment notice kinds', async () => {
+    const id = randomUUID(), f = fixture([[{ id }]], viewer)
+    expect(f.writes).toEqual([])
+    await expect(f.service.readInbox(id, 'token')).resolves.toEqual({ ok: true })
+    expect(new MySqlDialect().sqlToQuery(f.filters[0]!).params).toEqual([id, viewer.id, 'comment', 'reply'])
+    const denied = fixture([[]], author)
+    await expect(denied.service.readInbox(id, 'token')).rejects.toThrow('消息不存在')
+    expect(denied.writes).toEqual([])
   })
   it('rechecks a changed profile inside the intent transaction before locking or writing the post', async () => {
     const f = fixture([[{ ...viewer, nameSetByUser: false }]], viewer)

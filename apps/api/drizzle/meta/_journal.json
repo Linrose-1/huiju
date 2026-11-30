@@ -218,6 +218,13 @@
       "when": 1795522617047,
       "tag": "0030_community_roster_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "5",
+      "when": 1795937356764,
+      "tag": "0031_circle_comments",
+      "breakpoints": true
     }
   ]
 }

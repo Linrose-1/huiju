@@ -8,6 +8,12 @@ CircleModule 拥有 circle_posts、circle_images、circle_post_images、circle_i
 
 发帖和意向写入在事务中重查当前会员资料；帖子状态修改、意向、处置以帖子行锁排序。同作者发帖重试按 author/requestId 唯一约束，意向重试按 post/member/requestId 唯一约束。requestId 是技术重试标识；不同新确认不据此推定产品层的“每人仅一次”。确认电话为独立快照，不修改或自动公开绑定电话。
 
+## 帖子评论与回复
+
+评论列表支持分页与按评论 ID 定位。发布时按帖子、会员和请求 ID 去重。回复保存实际父评论 ID，接口返回被回复人的公开显示名。写入评论和通知使用同一事务。通知读取确认只处理收件人自己的评论及回复。
+
+`0031_circle_comments` 创建 `circle_comments` 和 `circle_inbox_items` 及其索引与外键。它沿用本地合并草稿的迁移时间。已应用合并草稿的本地库包含这两张表，Drizzle 会按已有时间跳过这一步。后续整理好友和关注迁移时，应以正式的 `0031_circle_comments` 为基线，单独处理已执行旧草稿的库。
+
 ## 图片和响应权限
 
 图片仅接受本人选择的 PNG/JPEG，单张 2MiB、解码像素不超过 4096×4096；复用真实解码校验，存于 LOCAL_CIRCLE_DIRECTORY 或 .local-uploads/circle，数据库记录上传者及文件名。提交的 imageIds 须全部属于作者，拒绝任意外部 URL。没有公开帖子引用的图片仅上传者持会话可读；下架帖的图片无其他公开引用时匿名请求返回404。正文和电话不输出在公共错误中。

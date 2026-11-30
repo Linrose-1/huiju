@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
-import { and, asc, count, countDistinct, desc, eq, inArray, lte, max, sql } from 'drizzle-orm'
+import { and, asc, count, countDistinct, desc, eq, inArray, isNull, lt, lte, max, or, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/mysql-core'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -7,11 +8,13 @@ import { FlowDatabase, fail } from '../flow/common.js'
 import { complete, IdentityService, validAvatar } from '../flow/identity.js'
 import { members, adminAccounts } from '../database/schema/members.js'
 import { circlePosts, circleImages, circlePostImages, circleIntents, circleOperations, circlePostReadEvents as reads } from '../database/schema/circle.js'
+import { circleComments, circleInboxItems } from '../database/schema/circle-interactions.js'
 import { AvatarInput } from '../flow/dto.js'
-import { CircleIntentInput, CirclePostDto, CircleReadSummaryDto, CircleRecordViewInput, CircleReadersListDto, CircleQuery, CircleWriteInput, subtypes } from './dto.js'
+import { CircleCommentDto, CircleCommentInput, CircleCommentListDto, CircleCommentQuery, CircleIntentInput, CirclePostDto, CircleReadSummaryDto, CircleRecordViewInput, CircleReadersListDto, CircleQuery, CircleWriteInput, subtypes } from './dto.js'
 import { PageQuery } from '../flow/pagination.js'
 export type CircleTx = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
 type Post = typeof circlePosts.$inferSelect
+type Comment = typeof circleComments.$inferSelect
 export function postState(post: Pick<Post, 'moderation' | 'lifecycle'>) { return post.moderation === 'removed' ? 'removed' : post.lifecycle }
 export function requireAuthor(post: Post | undefined, memberId: string): asserts post is Post {
   if (!post) fail('NOT_FOUND', '帖子不存在', 404)
@@ -88,6 +91,75 @@ export class CircleService {
       const summaries = await this.summaries(tx, [row])
       return this.present(tx, row, member?.id, summaries.get(row.id))
     })
+  }
+  private commentDto(row: Comment, author: Pick<typeof members.$inferSelect, 'id' | 'displayName' | 'avatarUrl'>, replyToDisplayName?: string | null): CircleCommentDto {
+    return { id: row.id, body: row.body, parentId: row.parentId, createdAt: row.createdAt.toISOString(),
+      ...(replyToDisplayName ? { replyToDisplayName } : {}),
+      author: { memberId: author.id, displayName: author.displayName, avatarUrl: author.avatarUrl } }
+  }
+  async comments(id: string, query: CircleCommentQuery): Promise<CircleCommentListDto> {
+    return this.database.db.transaction(async tx => {
+      const [post] = await tx.select({ moderation: circlePosts.moderation }).from(circlePosts).where(eq(circlePosts.id, id))
+      if (!post || post.moderation === 'removed') fail('NOT_FOUND', '帖子不存在或已下架', 404)
+      const where = eq(circleComments.postId, id)
+      let offset = query.offset
+      if (query.commentId) {
+        const [target] = await tx.select().from(circleComments).where(and(where, eq(circleComments.id, query.commentId)))
+        if (!target) fail('NOT_FOUND', '评论不存在', 404)
+        const [{ before }] = await tx.select({ before: count() }).from(circleComments).where(and(where, or(
+          lt(circleComments.createdAt, target.createdAt), and(eq(circleComments.createdAt, target.createdAt), lt(circleComments.id, target.id)))))
+        offset = Math.floor(before / query.limit) * query.limit
+      }
+      const parentComment = alias(circleComments, 'parent_comment')
+      const parentAuthor = alias(members, 'parent_author')
+      const rows = await tx.select({ comment: circleComments, author: { id: members.id, displayName: members.displayName, avatarUrl: members.avatarUrl },
+        replyToDisplayName: parentAuthor.displayName })
+        .from(circleComments).innerJoin(members, eq(members.id, circleComments.authorMemberId))
+        .leftJoin(parentComment, and(eq(parentComment.id, circleComments.parentId), eq(parentComment.postId, circleComments.postId)))
+        .leftJoin(parentAuthor, eq(parentAuthor.id, parentComment.authorMemberId)).where(where)
+        .orderBy(asc(circleComments.createdAt), asc(circleComments.id)).limit(query.limit + 1).offset(offset)
+      const items = rows.slice(0, query.limit).map(({ comment, author, replyToDisplayName }) => this.commentDto(comment, author, replyToDisplayName))
+      return { items, hasMore: rows.length > query.limit, nextOffset: offset + items.length }
+    })
+  }
+  async comment(id: string, input: CircleCommentInput, header?: string): Promise<CircleCommentDto> {
+    const member = (await this.identity.require(header))!
+    const requestId = input.requestId?.toLowerCase() ?? randomUUID()
+    const body = input.body.trim(), parentId = input.parentId?.toLowerCase() ?? null
+    return this.database.db.transaction(async tx => {
+      await this.profile(tx, member.id)
+      const [post] = await tx.select().from(circlePosts).where(eq(circlePosts.id, id)).for('update')
+      if (!post || post.moderation === 'removed') fail('NOT_FOUND', '帖子不存在或已下架', 404)
+      const [existing] = await tx.select().from(circleComments).where(and(
+        eq(circleComments.postId, post.id), eq(circleComments.authorMemberId, member.id), eq(circleComments.requestId, requestId)))
+      if (existing && (existing.body !== body || existing.parentId !== parentId)) fail('COMMENT_REQUEST_CONFLICT', '本次评论已提交，请重新打开帖子', 409)
+      let recipient = post.authorId
+      let replyToDisplayName: string | null = null
+      if (parentId) {
+        const [parent] = await tx.select({ authorMemberId: circleComments.authorMemberId, displayName: members.displayName }).from(circleComments)
+          .innerJoin(members, eq(members.id, circleComments.authorMemberId))
+          .where(and(eq(circleComments.id, parentId), eq(circleComments.postId, post.id)))
+        if (!parent) fail('NOT_FOUND', '回复目标不存在', 404)
+        recipient = parent.authorMemberId
+        replyToDisplayName = parent.displayName
+      }
+      if (existing) return this.commentDto(existing, member, replyToDisplayName)
+      const row = { id: randomUUID(), postId: post.id, authorMemberId: member.id, parentId, requestId, body, createdAt: new Date() }
+      await tx.insert(circleComments).values(row)
+      if (recipient !== member.id) await tx.insert(circleInboxItems).values({
+        id: randomUUID(), recipientMemberId: recipient, postId: post.id, commentId: row.id, kind: parentId ? 'reply' : 'comment',
+      })
+      return this.commentDto(row, member, replyToDisplayName)
+    })
+  }
+  async readInbox(id: string, header?: string) {
+    const member = (await this.identity.require(header))!
+    if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
+    const where = and(eq(circleInboxItems.id, id), eq(circleInboxItems.recipientMemberId, member.id), inArray(circleInboxItems.kind, ['comment', 'reply']))
+    const [item] = await this.database.db.select({ id: circleInboxItems.id }).from(circleInboxItems).where(where)
+    if (!item) fail('NOT_FOUND', '消息不存在', 404)
+    await this.database.db.update(circleInboxItems).set({ readAt: new Date() }).where(and(where, isNull(circleInboxItems.readAt)))
+    return { ok: true }
   }
   async recordView(id: string, input: CircleRecordViewInput, header?: string) {
     const member = await this.identity.require(header, true)
