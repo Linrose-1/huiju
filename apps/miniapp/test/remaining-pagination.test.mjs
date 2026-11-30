@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { URL } from 'node:url'
@@ -14,6 +15,7 @@ function harness(t, path) {
   const session = reactive({ token: 'member-a', epoch: 0 }), requests = [], hooks = {}
   const request = (name, query) => new Promise((resolve, reject) => requests.push({ name, query, resolve, reject }))
   const deps = {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app': Object.fromEntries(['onLoad', 'onShow', 'onHide', 'onUnload', 'onReachBottom', 'onPullDownRefresh', 'onShareAppMessage'].map(name => [name, callback => {
       hooks[name] = callback
       if (name === 'onLoad') callback({ id: 'activity-a' })

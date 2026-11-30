@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -30,6 +31,7 @@ function harness(t,path) {
   const session=reactive({token:'a',epoch:0,member:{id:'member-0',profileComplete:true}}), hooks={}, requests=[], navigations=[]
   const pending=(...args)=>new Promise((resolve,reject)=>requests.push({args,resolve,reject}))
   const deps={
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app':Object.fromEntries(['onLoad','onShow','onHide','onUnload','onReachBottom','onPullDownRefresh'].map(name=>[name,fn=>{hooks[name]=fn}])),
     '@/stores/session':{useSessionStore:()=>session},
     '@/services/api':{api:{fellows:pending,connectionPath:pending},ApiError,errorMessage:e=>e.message},
@@ -37,7 +39,7 @@ function harness(t,path) {
     '@/services/connection-path':helpers,
   }
   const scope=effectScope(); let page
-  const names=path==='fellows'?'load,more,retryMore,open,items,inviter,total,hasMore,moreError':'load,more,retryMore,open,nodes,edges,source,target,nextCursor,total,connected,ready,complete,error,moreError,edgeText,returnToCard'
+  const names=path==='fellows'?'load,more,retryMore,open,avatarTarget,items,inviter,total,hasMore,moreError':'load,more,retryMore,open,avatarTarget,nodes,edges,source,target,nextCursor,total,connected,ready,complete,error,moreError,edgeText,returnToCard'
   scope.run(()=>{page=compile(`../src/pages/member/${path}.vue`,names,deps,{uni:{stopPullDownRefresh(){},navigateBack:()=>navigations.push(['back'])},getCurrentPages:()=>[{route:'pages/member/card',options:{id:'member-36'}},{}]})})
   t.after(()=>scope.stop())
   hooks.onLoad?.({id:'member-36'})
@@ -79,8 +81,8 @@ test('anonymous path nodes stay in order and cannot open cards; fixed target ret
   const h=harness(t,'connection'); h.hooks.onShow(); await setImmediate()
   const data=segment(0,3); data.nodes[1].member=anonymous; h.requests[0].resolve(data); await setImmediate()
   assert.equal(h.page.nodes.value.length,3); h.page.open(anonymous); assert.equal(h.navigations.length,0)
-  h.page.open(person(2)); assert.deepEqual(h.navigations[0],['/pages/member/card?id=member-2'])
-  h.page.returnToCard(); assert.deepEqual(h.navigations[1],['return','member-36'])
+  h.page.open(person(2)); assert.equal(h.page.avatarTarget.value.memberId,'member-2')
+  h.page.returnToCard(); assert.deepEqual(h.navigations[0],['return','member-36'])
 })
 for(const path of ['fellows','connection']) {
   test(path+': refresh, hide and identity changes discard late private results',async t=>{

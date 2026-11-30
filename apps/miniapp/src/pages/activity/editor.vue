@@ -16,6 +16,8 @@ import { activityRichTextNodes } from '@/services/activity-rich-text'
 import type { ActivityRichValue } from '@/services/activity-rich-text'
 import { takeActivityDraft } from '@/services/ai-draft'
 import { newRequestId } from '@/services/circle'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
 import type { AiActivityDraft } from '@/services/api/types'
 import RequestState from '@/components/base/RequestState.vue'
 import PageReturn from '@/components/base/PageReturn.vue'
@@ -23,6 +25,7 @@ import GatherMembershipNote from '@/components/business/GatherMembershipNote.vue
 
 type QuestionType = 'short_text' | 'long_text' | 'single' | 'multiple'
 type DraftQuestion = { key: number; id?: string; prompt: string; type: QuestionType; required: boolean; requirementConfirmed?: boolean; options: string; publicToParticipants?: boolean }
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const questionTypes: QuestionType[] = ['short_text', 'long_text', 'single', 'multiple']
 const questionLabels = ['简答', '长文本', '单选', '多选']
 const id = ref(''), loading = ref(true), busy = ref(false), error = ref(''), submitError = ref('')
@@ -1449,9 +1452,11 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
               class="organizer-avatar"
               :src="mediaUrl(session.member.avatarUrl)"
               mode="aspectFill"
+              @click="openAvatar({ memberId: session.member.id, avatarUrl: session.member.avatarUrl, displayName: session.member.displayName })"
             /><view
               v-else
               class="organizer-avatar avatar-empty"
+              @click="session.member && openAvatar({ memberId: session.member.id, displayName: session.member.displayName })"
             >
               <uni-icons
                 type="person"
@@ -1851,6 +1856,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
         </view>
       </view>
     </view>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
   <ActivityCoverCropper ref="cropper" />
 </template>

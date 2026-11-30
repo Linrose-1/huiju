@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -19,10 +20,11 @@ function harness(t,page='assistant/activity-search',overrides={}){
  session.captureInvite=value=>{if(!session.token&&typeof value==='string')session.pendingInvite=value}; const api={searchActivities:async x=>{calls.push(['search',JSON.parse(JSON.stringify(x))]);return result()},moreActivitySearch:async()=>result(['d','e','f']),searchImpressions:async(...x)=>{calls.push(['impression',...x])},searchView:async(...x)=>{calls.push(['view',...x]);return {sourceToken:'direct-token'}},activity:async()=>({id:'a',registrationState:'open',questions:[]}),roster:async()=>({items:[],hasMore:false}),activityReaders:async()=>({items:[],total:0,hasMore:false}),myRegistration:async()=>{throw new ApiError('NOT_FOUND',404)},register:async(...x)=>{calls.push(['register',...x]);return {}},...overrides.api}
  const uni={hideShareMenu:options=>calls.push(['hide-share',options]),showShareMenu:options=>calls.push(['share-menu',options]),stopPullDownRefresh(){},showToast(){},switchTab:x=>calls.push(['tab',x.url]),createIntersectionObserver:()=>{const observer={disconnect(){},relativeToViewport(){return this},observe(selector,fn){observers.push(fn)}};return observer}}
  let gate=true
- const deps={'vue':{...vue,getCurrentInstance:()=>null},'@dcloudio/uni-app':Object.fromEntries(['onLoad','onShow','onHide','onUnload','onShareAppMessage','onShareTimeline','onReachBottom','onPullDownRefresh'].map(name=>[name,fn=>hooks[name]=fn])),'@/services/api':{api,ApiError,errorMessage:e=>e.message,refreshMember:async()=>session.member},'@/stores/session':{useSessionStore:()=>session},'@/services/api/environment':{API_BASE_URL:'test',mediaUrl:x=>x},'@/services/navigation':{routes,navigate:(...x)=>calls.push(['navigate',...x]),requireLogin:async()=>!!session.token&&!!session.member?.profileComplete,searchLogin:()=>calls.push(['login']),requireProfile:async target=>{calls.push(['gate',target]);return gate},loginPage:target=>calls.push(['login',target])},'@/services/circle':{newRequestId:()=>`request-${Math.random()}`},'@/services/wechat':{bootstrapIdentity:async()=>{}},'@/services/reading':{createReadingVisit:()=>({record:async()=>{}})},'@/services/presentation':{canEdit:()=>true}}
+ const deps={
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},'vue':{...vue,getCurrentInstance:()=>null},'@dcloudio/uni-app':Object.fromEntries(['onLoad','onShow','onHide','onUnload','onShareAppMessage','onShareTimeline','onReachBottom','onPullDownRefresh'].map(name=>[name,fn=>hooks[name]=fn])),'@/services/api':{api,ApiError,errorMessage:e=>e.message,refreshMember:async()=>session.member},'@/stores/session':{useSessionStore:()=>session},'@/services/api/environment':{API_BASE_URL:'test',mediaUrl:x=>x},'@/services/navigation':{routes,navigate:(...x)=>calls.push(['navigate',...x]),requireLogin:async()=>!!session.token&&!!session.member?.profileComplete,searchLogin:()=>calls.push(['login']),requireProfile:async target=>{calls.push(['gate',target]);return gate},loginPage:target=>calls.push(['login',target])},'@/services/circle':{newRequestId:()=>`request-${Math.random()}`},'@/services/wechat':{bootstrapIdentity:async()=>{}},'@/services/reading':{createReadingVisit:()=>({record:async()=>{}})},'@/services/presentation':{canEdit:()=>true}}
  deps['@/services/wechat/poster-entry']={resolvePosterEntry:()=>{throw new Error('Unexpected poster entry in standard activity test')},releasePosterEntry(){}}
  deps['@/services/wechat/page-share']=loadPageShare(deps,uni)
- const exports=page.includes('activity-search')?'input,messages,result,items,busy,error,moreError,remaining,search,more,open,profile,ready':page==='activity/detail'?'id,searchId,recommendationToken,load,register,activity,shareReady':'id,recommendationToken,load,submit,phone,allowed,returnTarget'
+ const exports=page.includes('activity-search')?'input,messages,result,items,busy,error,moreError,remaining,search,more,open,resetSearch,ready':page==='activity/detail'?'id,searchId,recommendationToken,load,register,activity,shareReady':'id,recommendationToken,load,submit,phone,allowed,returnTarget'
  const scope=vue.effectScope(),code=source('pages/'+page+'.vue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
  const output=scope.run(()=>evaluate(code+'\nexport {'+exports+'}',deps,{uni}));t.after(()=>scope.stop())
  return {page:output,session,hooks,calls,observers,api,setGate:value=>{gate=value},async show(options={id:'a'}){hooks.onLoad?.(options);hooks.onShow?.();await setImmediate()}}
@@ -65,9 +67,17 @@ test('failed new search reconnects exposure observation for retained old results
 test('new conditions replace results and keep only explicit messages',async t=>{
  const h=harness(t);await h.show();h.page.input.value='深圳';await h.page.search();h.page.input.value='只看免费';h.api.searchActivities=async input=>{assert.deepEqual(input.messages,['深圳','只看免费']);return result(['free'])};await h.page.search();assert.deepEqual(h.page.items.value.map(x=>x.id),['free'])
 })
-test('profile and detail return preserve conversation; identity change and unload clear it',async t=>{
- const h=harness(t);await h.show();h.page.input.value='深圳';await h.page.search();h.page.profile();h.hooks.onHide();h.session.member.profileComplete=true;h.hooks.onShow();await setImmediate();assert.deepEqual(h.page.messages.value,['深圳']);assert.equal(h.calls.filter(x=>x[0]==='search').length,1)
+test('returning preserves the current search; identity change and unload clear it',async t=>{
+ const h=harness(t);await h.show();h.page.input.value='深圳';await h.page.search();h.hooks.onHide();h.hooks.onShow();await setImmediate();assert.deepEqual(h.page.messages.value,['深圳']);assert.equal(h.calls.filter(x=>x[0]==='search').length,1)
  h.session.token='member-b';assert.equal(h.page.items.value.length,0);assert.equal(h.page.messages.value.length,0);h.page.input.value='new';h.hooks.onUnload();assert.equal(h.page.input.value,'')
+})
+test('new search clears the old conditions and results while preserving access and quota',async t=>{
+ const h=harness(t);await h.show();h.page.input.value='找 AI 活动';await h.page.search()
+ const remaining=h.page.remaining.value;h.page.resetSearch()
+ assert.deepEqual(h.page.messages.value,[]);assert.deepEqual(h.page.items.value,[]);assert.equal(h.page.remaining.value,remaining)
+ h.page.input.value='这个月广州有哪些活动'
+ h.api.searchActivities=async input=>{assert.deepEqual(input.messages,['这个月广州有哪些活动']);return result(['reading'])}
+ await h.page.search();assert.deepEqual(h.page.items.value.map(item=>item.id),['reading'])
 })
 test('late results after hiding or identity switch cannot restore private content',async t=>{
  for(const action of ['hide','identity']){const h=harness(t),pending=deferred();await h.show();h.page.input.value='深圳';h.api.searchActivities=()=>pending.promise;const request=h.page.search();if(action==='hide')h.hooks.onHide();else h.session.epoch++;pending.resolve(result());await request;assert.equal(h.page.items.value.length,0)}
@@ -81,7 +91,7 @@ test('twelve messages retain conditions and prevent sending a silently truncated
 })
 test('conversation input above 8000 characters offers an actionable local recovery without requesting',async t=>{
  const h=harness(t);await h.show();h.page.messages.value=Array.from({length:4},()=> '条'.repeat(1999));h.page.input.value='本次补充六个字';await h.page.search()
- assert.equal(h.calls.length,0);assert.match(h.page.error.value,/8000/);assert.match(h.page.error.value,/缩短本次输入/);assert.match(h.page.error.value,/返回助手/);assert.equal(h.page.messages.value.length,4);assert.equal(h.page.input.value,'本次补充六个字')
+ assert.equal(h.calls.length,0);assert.match(h.page.error.value,/8000/);assert.match(h.page.error.value,/缩短本次输入/);assert.match(h.page.error.value,/新查找/);assert.equal(h.page.messages.value.length,4);assert.equal(h.page.input.value,'本次补充六个字')
  h.page.input.value='免费';await h.page.search();assert.equal(h.calls.filter(x=>x[0]==='search').length,1)
 })
 test('card click records its impression before navigating with searchId',async t=>{

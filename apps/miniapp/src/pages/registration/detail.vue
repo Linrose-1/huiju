@@ -11,6 +11,9 @@ import { navigate, routes, loginPage } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 import RequestState from '@/components/base/RequestState.vue'
 import { addActivityCalendar, openActivityLocation, calendarReminders, defaultReminderIndex } from '@/services/wechat/activity-tools'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const id = ref(''), activity = ref<Activity | null>(null), registration = ref<Registration | null>(null), loading = ref(true), error = ref(''), busy = ref(false), actionError = ref('')
 const editable = computed(() => !!activity.value && !!registration.value && canEdit(activity.value, registration.value))
 const cancellable = computed(() => !!activity.value && !!registration.value && canCancel(activity.value, registration.value))
@@ -59,8 +62,7 @@ async function load(background = false) {
 function edit() { if (editable.value && !busy.value) navigate(routes.form + '?id=' + id.value + '&edit=1') }
 function answer(questionId: string) { const value = registration.value?.answers.find(item => item.questionId === questionId)?.value; return Array.isArray(value) ? value.join('、') : value || '未填写' }
 function organizer() {
-    const memberId = activity.value?.organizer?.memberId
-    if (memberId) navigate(routes.memberCard + '?id=' + encodeURIComponent(memberId))
+    openAvatar(activity.value?.organizer)
 }
 function viewRoster() { if (activity.value) navigate(routes.activityPeople + '?id=' + encodeURIComponent(id.value) + '&kind=roster') }
 async function cancel() {
@@ -424,6 +426,7 @@ onShareAppMessage(shareMessage)
         </button>
       </view>
     </template>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>

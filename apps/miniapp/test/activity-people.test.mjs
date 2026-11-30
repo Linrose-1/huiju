@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -12,6 +13,7 @@ function harness(t, kind = 'roster') {
   const session = reactive({ token: 'a', epoch: 0 })
   const request = (method, ...args) => new Promise((resolve, reject) => requests.push({ method, args, resolve, reject }))
   const deps = {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app': Object.fromEntries(['onLoad','onShow','onHide','onUnload','onReachBottom','onPullDownRefresh'].map(key => [key, fn => { hooks[key] = fn }])),
     '@/services/api': { api: { roster: (...args) => request('roster', ...args), activityReaders: (...args) => request('readers', ...args) }, errorMessage: e => e.message },
     '@/services/api/environment': {}, '@/services/navigation': {}, '@/stores/session': { useSessionStore: () => session }

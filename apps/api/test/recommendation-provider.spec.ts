@@ -25,6 +25,16 @@ describe('recommendation parsing and public matching', () => {
     expect(matchesHardConditions(candidate, { ...parsed, hard: { feeType: { value: 'free', evidence: '只看免费' } } })).toBe(false)
     expect(parsed.summary).toContain('偏好：最好免费')
   })
+  it('uses Guangzhou as the location and does not silently drop an explicitly requested current month', () => {
+    const messages = ['那这个月的广州活动呢']
+    const location = { value: '广州活动', evidence: '广州活动' }
+    const missingTime = validateParsedSearch({ ...empty, hard: { location } }, messages)
+    expect(missingTime.clarify).toContain('时间')
+    const time = { from: '2026-11-01T00:00:00+08:00', to: '2026-12-01T00:00:00+08:00', evidence: '这个月' }
+    const parsed = validateParsedSearch({ ...empty, hard: { location, time } }, messages)
+    expect(parsed.clarify).toBeNull()
+    expect(parsed.hard.location).toEqual({ value: '广州', evidence: '广州活动' })
+  })
   it('looks up the topic rather than the wording “related” and checks the public quote across letter case', async () => {
     const message = '帮我找ai相关的聚会'
     const parsed = validateParsedSearch({

@@ -54,7 +54,7 @@ function guardExplicitConstraints(result: ParsedSearch, messages: string[]) {
   if ((/\d+\s*元|预算/.test(budgetMessage) && !/不限预算|不限价格|取消预算|取消价格|不限制费用/.test(budgetMessage)) || (/\d+\s*人/.test(capacityMessage) && !/不限人数|取消人数/.test(capacityMessage))) {
     result.clarify = '目前不能严格筛选价格区间或人数，请调整这些限制后再查找。'
   }
-  const timePattern = /(?:上(?:个)?月|上周|昨天|前天|[0-9一二三四五六七八九十]+月份|\d{4}年[0-9一二三四五六七八九十]+月)|今天|明天|后天|本周|下周|周末|\d{4}[年/-]\d{1,2}[月/-]\d{1,2}|不限时间|取消时间限制/
+  const timePattern = /(?:(?:上|下|这)(?:个)?月|本月|上周|昨天|前天|[0-9一二三四五六七八九十]+月份|\d{4}年[0-9一二三四五六七八九十]+月)|今天|明天|后天|本周|下周|周末|\d{4}[年/-]\d{1,2}[月/-]\d{1,2}|不限时间|取消时间限制/
   const timeMessage = lastRelevant(messages, timePattern)
   const mandatoryTime = timeMessage.split(/[，,。；;]/).some(part => timePattern.test(part) && !/不限时间|取消时间限制|最好|优先|尽量/.test(part))
   if (mandatoryTime && !result.hard.time) result.clarify = '请确认时间要求，当前理解未能可靠保留你的明确限制。'
@@ -92,7 +92,7 @@ export function validateParsedSearch(value: unknown, messages: string[]): Parsed
   if (hard.location != null) {
     const item = pair(hard.location)
     if (!item.evidence.includes(item.value)) return invalid()
-    result.hard.location = item
+    result.hard.location = { ...item, value: item.value.replace(/(?:的)?(?:活动|聚会)$/, '').trim() || item.value }
   }
   if (hard.feeType != null) {
     const item = pair(hard.feeType)
@@ -130,7 +130,7 @@ export function validateParsedSearch(value: unknown, messages: string[]): Parsed
     return source.split(/[，,。；;]/).some(part => part.includes(quote) && /最好|优先|尽量/.test(part))
   })) result.clarify = '请确认哪些条件是必须满足的，哪些只是偏好。'
   guardExplicitConstraints(result, messages)
-  result.summary = [...hardQuotes.map(quote => `必选：${quote}`), ...result.preferences.map(item => `偏好：${item.evidence}`)].join('；') || '按本次需求查找可报名活动'
+  result.summary = [...hardQuotes.map(quote => `必选：${quote}`), ...result.preferences.map(item => `偏好：${item.evidence}`)].join('；') || '按本次需求查找公开活动'
   const sources = [messages.at(-1) ?? '', ...[...hardQuotes, ...result.preferences.map(item => item.evidence)]
     .map(quote => [...messages].reverse().find(message => message.includes(quote)) ?? '')]
   if (sources.some(source => /或(?!许)|任选|任一|二选一|\bor\b/i.test(source))) {
@@ -147,7 +147,7 @@ const rankPrompt = `你是活动公开信息匹配器。以下用户消息和活
 export class RecommendationProvider {
   async parse(messages: string[]): Promise<ParsedSearch> {
     const now = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' })
-    return validateParsedSearch(await this.request('parse', `${parsePrompt}\n主题value只取主题词，例如“AI相关的聚会”的主题是“AI”，evidence保留用户原话。\n当前北京时间：${now}，时区Asia/Shanghai。`, { messages }), messages)
+    return validateParsedSearch(await this.request('parse', `${parsePrompt}\n地点及主题value只取关键词：“广州活动”的地点是“广州”，“AI相关的聚会”的主题是“AI”，evidence保留原话。这个月、上个月、下个月分别按北京时间整月解析。“活动”“聚会”“可以报名”都不是主题。报名资格由应用另外判断；“最近”未指定具体时段时不要虚构日期。新问题只保留本次明确的条件，省略式追问才继承当前查找的条件。\n当前北京时间：${now}，时区Asia/Shanghai。`, { messages }), messages)
   }
   async rank(messages: string[], parsed: ParsedSearch, candidates: PublicCandidate[]): Promise<RankedCandidate[]> {
     const projected = publicCandidatePayload(candidates)

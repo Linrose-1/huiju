@@ -16,6 +16,9 @@ import ActivityImageGallery from '@/components/business/ActivityImageGallery.vue
 import { activityImages } from '@/services/activity-images'
 import RequestState from '@/components/base/RequestState.vue'
 
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const id = ref(''), activity = ref<Activity | null>(null), roster = ref<PublicMember[]>([]), registration = ref<Registration | null>(null), loading = ref(true), busy = ref(false), error = ref(''), rosterError = ref(''), expanded = ref(false)
 const audience = computed(() => audienceText(activity.value?.audienceTypes, activity.value?.audienceOther))
 const rosterLoading = ref(false), rosterHasMore = ref(false), rosterMoreError = ref('')
@@ -33,17 +36,6 @@ const outsideRegistrationScope = computed(() => session.member?.profileComplete 
 let generation = 0
 let alive = true, shown = true
 
-const openingMember = ref(false)
-async function openMember(memberId: string) {
-    if (openingMember.value || !memberId) return
-    openingMember.value = true
-    const target = routes.memberCard + '?id=' + encodeURIComponent(memberId)
-    try {
-        if (await requireProfile(target) && alive) navigate(target)
-    } catch (e) {
-        if (alive) uni.showToast({ title: errorMessage(e), icon: 'none' })
-    } finally { openingMember.value = false }
-}
 let visit: ReturnType<typeof createReadingVisit> | null = null
 const readers = ref<ReadingList>({ items: [], total: 0, hasMore: false })
 const readersLoading = ref(false), readersError = ref('')
@@ -235,7 +227,7 @@ onShareTimeline(shareTimeline)
         </view><view
           v-if="activity.organizer"
           class="meta organizer-row"
-          @click="openMember(activity.organizer.memberId)"
+          @click="openAvatar(activity.organizer)"
         >
           <view class="avatar organizer-avatar">
             <image
@@ -339,7 +331,7 @@ onShareTimeline(shareTimeline)
             v-for="person in roster.slice(0,8)"
             :key="person.memberId"
             class="person"
-            @click="openMember(person.memberId)"
+            @click="openAvatar(person)"
           >
             <view class="avatar">
               <image
@@ -375,7 +367,7 @@ onShareTimeline(shareTimeline)
             v-for="person in readers.items.slice(0,8)"
             :key="person.memberId"
             class="person"
-            @click="openMember(person.memberId)"
+            @click="openAvatar(person)"
           >
             <view class="avatar">
               <image
@@ -456,6 +448,7 @@ onShareTimeline(shareTimeline)
         </button>
       </view>
     </template>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>

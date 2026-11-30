@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import type { CirclePost } from '@/services/api/types'
+import { inject } from 'vue'
+import { openMemberAvatar, type AvatarTarget } from '@/services/avatar-area'
 import { mediaUrl } from '@/services/api/environment'
 import { navigate, routes } from '@/services/navigation'
 const props = defineProps<{ post: CirclePost }>()
+const showAvatar = inject<((target: AvatarTarget) => void) | undefined>(openMemberAvatar, undefined)
 function openReaders() { navigate(routes.circleReaders + '?id=' + encodeURIComponent(props.post.id)) }
+function openPortrait(reader: AvatarTarget) {
+  if (showAvatar) showAvatar(reader)
+  else openReaders()
+}
 </script>
 <template>
   <view
@@ -17,6 +24,7 @@ function openReaders() { navigate(routes.circleReaders + '?id=' + encodeURICompo
         v-for="reader in post.readSummary.recentReaders.slice(0, 2)"
         :key="reader.memberId"
         class="portrait"
+        @click.stop="openPortrait(reader)"
       >
         <image
           v-if="reader.avatarUrl"

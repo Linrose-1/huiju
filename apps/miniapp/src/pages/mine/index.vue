@@ -10,6 +10,9 @@ import { chinaParts } from '@/services/presentation'
 import { mediaUrl, LOCAL_TEST } from '@/services/api/environment'
 import { navigate, routes, loginPage, requireProfile } from '@/services/navigation'
 import { bootstrapIdentity, switchLocalTestActor, getLocalTestActor, localTestActors } from '@/services/wechat'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const session = useSessionStore(), summary = ref<MyActivitySummary | null>(null), error = ref(''), loading = ref(false)
 const brand = usePlatformBrand()
 const failedBrandLogo = ref('')
@@ -117,7 +120,7 @@ onUnload(() => { active = false; generation++ })
         mode="aspectFill"
         @error="backgroundFailed = true"
       /><view class="mine-fade" /><view class="identity row">
-        <view class="avatar portrait">
+        <view class="avatar portrait" @click="session.member && openAvatar({ memberId: session.member.id, displayName: session.member.displayName, avatarUrl: session.member.avatarUrl })">
           <image
             v-if="session.member?.avatarUrl"
             :src="mediaUrl(session.member.avatarUrl)"
@@ -395,6 +398,7 @@ onUnload(() => { active = false; generation++ })
         退出登录
       </button>
     </view>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>

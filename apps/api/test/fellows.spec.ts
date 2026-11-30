@@ -99,10 +99,14 @@ describe('fellows permission and pagination', () => {
     expect(fixture.identity.require).toHaveBeenCalledWith('Bearer example')
   })
 
-  it('hides root inviter and pages direct invitees with a server count', async () => {
+  it('shows the platform as a direct inviter without a card and pages direct invitees', async () => {
     const fixture = serviceFixture([[root], [{ total: 3 }], [member('a'), member('b'), member('c')]])
     const result = await fixture.service.list({ offset: 2, limit: 2 })
-    expect(result).toMatchObject({ inviter: null, total: 3, hasMore: true })
+    expect(result).toMatchObject({
+      inviter: { memberId: null, displayName: '平台', avatarUrl: null, canOpenCard: false },
+      total: 3,
+      hasMore: true,
+    })
     expect(result.items.map(n => n.memberId)).toEqual(['a', 'b'])
     expect(fixture.query.offset).toHaveBeenCalledWith(2)
     expect(fixture.query.limit).toHaveBeenCalledWith(3)

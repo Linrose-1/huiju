@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { URL } from 'node:url'
@@ -18,6 +19,7 @@ function mockPage(t, api, confirm) {
   const hooks = { onShow: fn => { show = fn }, onHide() {}, onUnload() {}, onPullDownRefresh() {}, onReachBottom() {} }
   const scope = vue.effectScope(), session = vue.reactive({ epoch: 0, token: 'user' })
   const modules = {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     vue, '@dcloudio/uni-app': hooks, '@/services/api': { api, ApiError, errorMessage: e => e.message },
     '@/services/navigation': { requireProfile: async () => true, routes: {} }, '@/stores/session': { useSessionStore: () => session },
   }

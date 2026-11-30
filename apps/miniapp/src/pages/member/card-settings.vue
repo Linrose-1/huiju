@@ -10,6 +10,9 @@ import { cardFields, emptySettings, friendCardFields, previewCard, type FriendCa
 import { useSessionStore } from '@/stores/session'
 import RequestState from '@/components/base/RequestState.vue'
 import MemberCard from '@/components/business/MemberCard.vue'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const session = useSessionStore(), settings = reactive(emptySettings())
 const details = ref<ProfileDetails | null>(null), loading = ref(false), loaded = ref(false), busy = ref(false), error = ref(''), actionError = ref(''), preview = ref(false)
 const friendFields = ref<FriendCardField[]>([])
@@ -100,7 +103,7 @@ onUnload(() => { generation++; stop() })
             </button>
           </view>
           <view class="identity">
-            <view class="avatar">
+            <view class="avatar" @click="session.member && openAvatar({ memberId: session.member.id, displayName: session.member.displayName, avatarUrl: session.member.avatarUrl })">
               <image
                 v-if="session.member?.avatarUrl"
                 :src="mediaUrl(session.member.avatarUrl)"
@@ -210,12 +213,13 @@ onUnload(() => { generation++; stop() })
                 <button :class="{ selected: previewMode === 'full' }" @click="previewMode = 'full'">好友详版</button>
               </view>
               <view class="preview-hint">按当前开关预览，尚未保存的设置不会对外生效。</view>
-              <MemberCard :card="card" />
+              <MemberCard :card="card" :member-id="session.member?.id" />
             </view>
           </scroll-view>
         </view>
       </template>
     </template>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>

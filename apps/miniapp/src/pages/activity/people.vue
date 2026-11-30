@@ -5,14 +5,16 @@ import { onLoad, onShow, onHide, onUnload, onReachBottom, onPullDownRefresh } fr
 import { api, errorMessage } from '@/services/api'
 import type { PublicMember } from '@/services/api/types'
 import { mediaUrl } from '@/services/api/environment'
-import { navigate, routes, requireProfile } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 import RequestState from '@/components/base/RequestState.vue'
 import ListMore from '@/components/base/ListMore.vue'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const id = ref(''), kind = ref<'roster' | 'readers'>('roster'), people = ref<(PublicMember & { publicAnswers?: { questionId: string; prompt: string; value: string | string[] }[] })[]>([])
 const loading = ref(false), moreLoading = ref(false), error = ref(''), moreError = ref(''), hasMore = ref(false)
 const session = useSessionStore()
-let generation = 0, offset = 0, visible = false, opening = false
+let generation = 0, offset = 0, visible = false
 async function load(more = false, background = false) {
   const targetCount = background === true ? offset : 0, retain = targetCount > 0
   if (more && (loading.value || moreLoading.value || !hasMore.value || moreError.value)) return
@@ -39,14 +41,6 @@ async function load(more = false, background = false) {
   finally { if (active()) { loading.value = false; moreLoading.value = false; uni.stopPullDownRefresh() } }
 }
 function retryMore() { moreError.value = ''; void load(true) }
-async function openMember(memberId: string) {
-  if (opening || !memberId) return
-  opening = true
-  const current = generation, target = routes.memberCard + '?id=' + encodeURIComponent(memberId)
-  try { if (await requireProfile(target) && visible && current === generation) navigate(target) }
-  catch (e) { if (visible) uni.showToast({ title: errorMessage(e), icon: 'none' }) }
-  finally { opening = false }
-}
 onLoad(options => {
   id.value = String(options?.id || '')
   kind.value = options?.kind === 'readers' ? 'readers' : 'roster'
@@ -82,7 +76,7 @@ onPullDownRefresh(() => { void load() })
           v-for="person in people"
           :key="person.memberId"
           class="person"
-          @click="openMember(person.memberId)"
+          @click="openAvatar(person)"
         >
           <image
             v-if="person.avatarUrl"
@@ -126,6 +120,7 @@ onPullDownRefresh(() => { void load() })
         @retry="retryMore"
       />
     </template>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>

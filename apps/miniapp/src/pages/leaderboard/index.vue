@@ -9,6 +9,9 @@ import type { Leaderboard, LeaderboardKind, LeaderboardPeriod } from '@/services
 import { requireProfile, routes } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const session = useSessionStore()
 const period = ref<LeaderboardPeriod>('month')
 const kind = ref<LeaderboardKind>('attendance')
@@ -54,13 +57,13 @@ async function load() {
 function leave() {
   visible = false
   generation++
-  result.value = null
+  if (!avatarTarget.value) result.value = null
 }
 
 watch([period, kind, () => session.epoch, () => session.token], () => {
   if (visible) void load()
 })
-onShow(() => { visible = true; void load() })
+onShow(() => { visible = true; if (!avatarTarget.value || !result.value) void load() })
 onHide(leave)
 onUnload(leave)
 onPullDownRefresh(load)
@@ -128,11 +131,13 @@ onPullDownRefresh(load)
           class="avatar"
           mode="aspectFill"
           :src="mediaUrl(item.avatarUrl)"
+          @click="openAvatar(item)"
           @error="failedAvatars[item.memberId] = true"
         />
         <view
           v-else
           class="avatar placeholder"
+          @click="openAvatar(item)"
         >
           {{ Array.from(item.displayName || '学友')[0] }}
         </view>
@@ -143,6 +148,7 @@ onPullDownRefresh(load)
         </view>
       </view>
     </view>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 

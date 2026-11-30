@@ -19,20 +19,22 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve))
 const routes={circle:'/pages/circle/index',circleDetail:'/pages/circle/detail',circleEditor:'/pages/circle/editor',circleMine:'/pages/circle/mine',circleIntents:'/pages/circle/intents',circleReaders:'/pages/post-readers/index'}
 const post=()=>({id:'post-a',category:'park',subtype:'rent',title:'园区资源',body:'说明',state:'open',isOwner:false,images:[],author:{id:'author-a',displayName:'作者'},createdAt:'2026-09-30T00:00:00Z'})
 function harness(page='detail',overrides={}) {
-  const session=reactive({token:'token-a',epoch:0,member:{profileComplete:true,boundPhone:'13800000000',inviteCode:'001234'}}),hooks={},calls=[],sent=[],saved=[],uploaded=[]
+  const session=reactive({token:'token-a',epoch:0,member:{id:'member-a',profileComplete:true,boundPhone:'13800000000',inviteCode:'001234'}}),hooks={},calls=[],sent=[],saved=[],uploaded=[]
   session.captureInvite=()=>{}
-  const uni={hideShareMenu(){},showShareMenu(){},stopPullDownRefresh(){},showToast:options=>calls.push(['toast',options.title]),switchTab:options=>calls.push(['tab',options.url]),...overrides.uni}
+  const storage=overrides.storage ?? new Map()
+  const uni={getStorageSync:key=>storage.get(key),setStorageSync:(key,value)=>storage.set(key,JSON.parse(JSON.stringify(value))),removeStorageSync:key=>storage.delete(key),hideShareMenu(){},showShareMenu(){},stopPullDownRefresh(){},showToast:options=>calls.push(['toast',options.title]),switchTab:options=>calls.push(['tab',options.url]),...overrides.uni}
   const api={recordCircleView:async(...args)=>calls.push(['view',...args]),circleReaders:async()=>({items:[],total:0,hasMore:false}),circlePost:async()=>post(),circlePosts:async()=>({items:[],hasMore:false}),circleIntents:async()=>({items:[],hasMore:false}),endCirclePost:async id=>calls.push(['end',id]),submitCircleIntent:async(...args)=>{sent.push(args)},saveCirclePost:async(...args)=>{saved.push(args);return {...post(),isOwner:true}},uploadCircleImage:async(...args)=>{uploaded.push(args);return {id:'image-a'}},...overrides.api}
   const navigation={routes,navigate:(...args)=>calls.push(['navigate',...args]),loginPage:url=>calls.push(['login',url]),requireProfile:overrides.requireProfile||async function(){return session.member.profileComplete}}
   const deps={'@/stores/session':{useSessionStore:()=>session},'@/services/api':{api,errorMessage:e=>e.message,refreshMember:async()=>session.member},'@/services/wechat':{bootstrapIdentity:overrides.bootstrapIdentity||(async()=>{})},'@/services/api/environment':{mediaUrl:x=>x},'@/services/navigation':navigation,'@/services/circle-images':{chooseCircleImages:overrides.chooseCircleImages||(async()=>overrides.pictures||[])},'@dcloudio/uni-app':Object.fromEntries(['onLoad','onShow','onHide','onUnload','onShareAppMessage','onShareTimeline','onReachBottom','onPullDownRefresh'].map(name=>[name,fn=>hooks[name]=fn]))}
   deps['@/services/wechat/page-share']=loadPageShare(deps,uni)
   deps['@/services/circle']=evaluate(source('services/circle.ts'),deps,{uni})
+  deps['@/services/circle-pending']=evaluate(source('services/circle-pending.ts'),deps)
   deps['@/services/circle-inbox']=evaluate(source('services/circle-inbox.ts'),deps)
   deps['@/components/business/CircleComments.vue']={}
   deps['@/components/business/AvatarActions.vue']={}
   deps['@/services/avatar-area']={useAvatarArea:()=>({openAvatar(){}})}
   const text=source(page==='readers'?'pages/post-readers/index.vue':'pages/circle/'+page+'.vue').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
-  const expose={readers:'id,list,items,error',detail:'id,post,sheet,phone,sending,error,actionError,confirmIntent,submit,load,closeSheet,retryVisit',editor:'id,post,title,body,category,storeName,images,pendingWrite,readyToken,busy,picking,error,actionError,save,pick,load',mine:'items,loading,preparing,error,actionError,end,load',intents:'id,post,items,displayedItems,loading,preparing,error,thumbnail,thumbnailError,load'}[page]
+  const expose={readers:'id,list,items,error',detail:'id,post,sheet,phone,sending,error,actionError,intentSubmitted,confirmIntent,submit,load,closeSheet,retryVisit',editor:'id,post,title,body,category,storeName,images,pendingWrite,readyToken,busy,picking,error,actionError,save,pick,load',mine:'items,loading,preparing,error,actionError,end,load',intents:'id,post,items,displayedItems,loading,preparing,error,thumbnail,thumbnailError,load'}[page]
   const result=evaluate(text+'\nexport {'+expose+ '};\nexport function activate(){visible=true;return '+(page==='readers'?'list.load()':'load()')+'}',deps,{uni})
   hooks.onLoad?.({id:['detail','intents','readers'].includes(page)?'post-a':''})
   return {page:result,session,hooks,calls,sent,saved,uploaded,api,circle:deps['@/services/circle']}
@@ -60,6 +62,32 @@ test('double click and lost intent response reuse one request identifier',async(
   const wait=deferred(),requests=[];const h=harness('detail',{api:{submitCircleIntent:async(...args)=>{requests.push(args);if(requests.length===1)return wait.promise}}})
   await h.page.activate();await h.page.confirmIntent();const first=h.page.submit();await tick();await h.page.submit();assert.equal(requests.length,1)
   wait.reject(new Error('响应超时'));await first;await h.page.submit();assert.equal(requests.length,2);assert.equal(requests[0][2],requests[1][2])
+})
+test('returning to the detail or reopening the sheet keeps the pending intent and its contact',async()=>{
+  const requests=[];const h=harness('detail',{api:{submitCircleIntent:async(...args)=>{requests.push(args);if(requests.length===1)throw new Error('响应丢失')}}})
+  await h.page.activate();await h.page.confirmIntent();h.page.phone.value='13900000000'
+  await h.page.submit();h.hooks.onHide();h.hooks.onShow();await tick()
+  assert.equal(h.page.sheet.value,true);assert.equal(h.page.phone.value,'13900000000')
+  h.page.closeSheet();await h.page.confirmIntent()
+  assert.equal(h.page.phone.value,'13900000000')
+  await h.page.submit()
+  assert.deepEqual(requests[1],requests[0])
+  assert.equal(h.page.sheet.value,false)
+  assert.equal(h.page.intentSubmitted.value,true)
+  assert.equal(h.page.actionError.value,'')
+})
+test('a fresh detail page retries the saved intent for the same account and post',async()=>{
+  const storage=new Map(),requests=[]
+  const api={submitCircleIntent:async(...args)=>{requests.push(args);if(requests.length===1)throw new Error('响应丢失')}}
+  const first=harness('detail',{storage,api})
+  await first.page.activate();await first.page.confirmIntent();first.page.phone.value='13900000000';await first.page.submit()
+  const second=harness('detail',{storage,api})
+  await second.page.activate();await second.page.confirmIntent()
+  assert.equal(second.page.phone.value,'13900000000')
+  await second.page.submit()
+  assert.deepEqual(requests[1],requests[0])
+  assert.equal(second.page.intentSubmitted.value,true)
+  assert.equal(storage.size,0)
 })
 test('logout clears confirmation, contact and old response cannot restore content',async()=>{
   const wait=deferred(),h=harness('detail',{api:{circlePost:()=>wait.promise}});const reading=h.page.activate();h.session.token='';h.session.epoch++;wait.resolve(post());await reading;await tick();assert.equal(h.page.phone.value,'');assert.equal(h.page.sheet.value,false)

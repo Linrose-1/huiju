@@ -9,6 +9,9 @@ import { useSessionStore } from '@/stores/session'
 import FellowPerson from '@/components/business/FellowPerson.vue'
 import RequestState from '@/components/base/RequestState.vue'
 import ListMore from '@/components/base/ListMore.vue'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const session = useSessionStore()
 const inviter = ref<FellowSummary | null>(null), items = ref<FellowList['items']>([]), total = ref(0), hasMore = ref(false)
 const loading = ref(false), loadingMore = ref(false), error = ref(''), moreError = ref(''), ready = ref(false)
@@ -48,7 +51,7 @@ async function more() {
   finally { if (current()) loadingMore.value = false }
 }
 function retryMore() { moreError.value = ''; void more() }
-function open(person: FellowSummary) { if (person.canOpenCard && person.memberId) navigate(routes.memberCard+'?id='+encodeURIComponent(person.memberId)) }
+function open(person: FellowSummary) { if (person.canOpenCard) openAvatar(person) }
 const stop = watch(() => [session.token,session.epoch], () => { clear(); if (visible) void load() }, {flush:'sync'})
 onShow(() => { visible = true; void load(true) })
 onHide(() => { visible = false; generation++; loading.value = false; loadingMore.value = false })
@@ -65,21 +68,20 @@ onPullDownRefresh(load)
       @retry="load"
     />
     <template v-if="ready && !loading">
-      <view class="group-label">邀请我的学友</view>
+      <view class="group-label">我的邀请人</view>
       <view class="card person-card">
         <FellowPerson
           v-if="inviter"
           :name="inviter.displayName"
           :avatar-url="inviter.avatarUrl"
           :clickable="inviter.canOpenCard"
-          subtitle="邀请我的人"
           @open="open(inviter)"
         />
         <view
           v-else
           class="no-inviter"
         >
-          暂无直接邀请你的学友
+          暂无邀请人信息
         </view>
       </view>
       <view class="group-heading">我邀请的学友 <text class="member-total">{{ total }} 位</text></view>
@@ -122,6 +124,7 @@ onPullDownRefresh(load)
       </view>
       <view class="muted small privacy-copy">点击头像或姓名查看名片，资料按对方的公开设置展示。</view>
     </template>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>

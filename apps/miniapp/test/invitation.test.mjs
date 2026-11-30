@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -12,6 +13,7 @@ function harness(t) {
   const refreshes=[],copies=[],tabs=[]
   let unload
   const deps={
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app':{onShow(){},onUnload(fn){unload=fn}},
     '@/services/api':{refreshMember:()=>new Promise((resolve,reject)=>refreshes.push({resolve,reject})),errorMessage:e=>e.message},
     '@/services/api/environment':{}, '@/services/navigation':{loginPage:()=>{},routes:{activity:'/pages/activity/index'}},

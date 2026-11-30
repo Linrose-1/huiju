@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -12,6 +13,7 @@ function harness(t, notification = false) {
   let hide, unload, shareTarget
   const pending = kind => new Promise((resolve, reject) => requests.push({ kind, resolve, reject }))
   const deps = {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app': { onReachBottom() {}, onPullDownRefresh() {}, onLoad(fn) { fn({ id: 'activity-a' }) }, onShow() {}, onHide(fn) { hide = fn }, onUnload(fn) { unload = fn }, onShareAppMessage() {} },
     '@/services/api': { api: {
       managedActivity: () => pending('activity'), organizerRoster: () => pending('roster'), activityViewStats: () => pending('stats'),

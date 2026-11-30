@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import activityImages from './activity-images-fixture.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -44,6 +45,7 @@ function harness({ loadOptions = {}, stagedDraft = null, storage = new Map(), sh
     ...apiOverrides,
   }
   const dependencies = {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app': { onLoad(callback) { callback(loadOptions) }, onShow() {}, onHide() {}, onUnload(callback) { onUnload = callback } },
     '@/services/api': { api, ApiError, errorMessage: e => e.message },
     '@/services/activity-images': activityImages,

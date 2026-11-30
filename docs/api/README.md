@@ -1,5 +1,12 @@
 # API 契约
 
+## 第 61、62 项　头像功能区与商友圈未读
+
+- `GET /members/:id/social` 读取当前关注和好友状态，`POST /members/:id/follow` 切换关注，`POST /members/:id/friend-request` 发起申请。收到的申请及处理使用 `/members/me/friend-requests`。
+- `GET /members/:id/card?mode=simple|full` 区分简版与好友详版，好友详版字段通过本人名片设置逐项授权。好友二维码读取也需要详版权限。
+- `GET /circle/posts?following=true` 只返回已关注作者的可公开内容。评论使用 `/circle/posts/:id/comments`，可按评论 ID 定位；回复记录提供被回复作者的公开名称 `replyToDisplayName`，翻页时也可直接显示。意向列表可按意向 ID 定位。
+- `GET /circle/inbox` 按时间倒序返回未读，支持 `offset`、`limit` 分页，同时返回全部可见未读数 `total` 和 `hasMore`。读取列表不标读。打开对应评论或意向后使用 `POST /circle/inbox/:id/read`，好友申请使用对应申请标读接口。
+
 ## 第 56、60 项　成员管理授权与再聚一次
 
 - 超管在 `GET /admin/members/:memberId/community-permissions` 分页查询目标会员已加入社群的有效权限，向同路径下的 `/:communityId` 发起 PUT，提交 `canViewRoster`、`canRecognizeMembers` 两个布尔值。允许认定须同时允许查看。变更记录与授权一同提交。后台写操作须使用现有会话、允许的 Origin 与 CSRF 令牌。
@@ -50,7 +57,7 @@
 
 ## 我的学友与本人链路（第27项）
 
-`GET /members/me/fellows?offset=0&limit=20` 返回 `inviter`、`items`、`total`、`hasMore`；仅完整资料会员本人直属邀请关系，平台根邀请者返回null，列表按创建时间与ID稳定排序。人员摘要仅包含 `memberId/displayName/avatarUrl/canOpenCard`，未完善节点返回匿名文案、null ID/头像、不可点名片。
+`GET /members/me/fellows?offset=0&limit=20` 返回 `inviter`、`items`、`total`、`hasMore`；仅完整资料会员本人直属邀请关系，列表按创建时间与ID稳定排序。摘要仅包含 `memberId/displayName/avatarUrl/canOpenCard`。平台根邀请者的名称返回“平台”，未完善人员返回匿名文案，两者的 ID 和头像均为 null，均不可点名片。
 
 `GET /members/:id/connection-path?cursor=0&limit=20` 返回 `source/target/connected/totalNodes/nodes/edges/nextCursor`。本人端由服务端会话确定；nodes含绝对index及member摘要，edges的fromIndex→toIndex是实际邀请方向，每页包含与上一页末尾相连的边。cursor是下一节点索引，默认每页20，最大100；非任意层数上限。只有两条祖先链共同自然人连接才返回路径；仅共同平台根时connected=false、空路径。本人查询本人为单节点；服务层根目标404，当前平台根哨兵ID因不符合HTTP UUID校验会先返回400。
 
@@ -86,6 +93,8 @@
 | `POST /activities/:id/registrations` | 原报名输入新增可选 `recommendationToken`；有效来源在真实报名事务内记录转化，无效来源不改变报名资格 |
 
 检索／续页返回 `status: results \| clarify`、`searchId`、`conditions`、`question`、`items`、`cursor`、`hasMore`、`remainingToday` 和 `expiresAt`。无匹配的正常 `results` 计一次；澄清、失败与翻页不计。结果和直接来源30分钟有效，效果明细保留90天；原始对话不落库。归因不接受客户端提供会员ID、剩余额度或活动排序。
+
+检索默认查公开活动库；只有明确要求「可报名」时才按本人资格筛选。续页沿用该次范围，查看时只有当前仍可报名的活动才签发来源凭据。请求与响应结构不变。
 
 ## AI 活动草拟
 

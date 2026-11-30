@@ -1,4 +1,5 @@
 export type EvidenceValue<T = string> = { value: T; evidence: string }
+export type ActivitySearchScope = 'public' | 'bookable' | 'historical'
 export interface ParsedSearch {
   hard: {
     location?: EvidenceValue

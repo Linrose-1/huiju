@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -38,6 +39,7 @@ function harness(scanner) {
   let unload
   const source = readFileSync(new URL('../src/pages/activity/index.vue', import.meta.url), 'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
   const page = execute(source + '\nexport { scanActivity, scanning };', {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app': { onShareAppMessage() {}, onShareTimeline() {}, onShow() {}, onHide() {}, onPullDownRefresh() {}, onReachBottom() {}, onLoad() {}, onUnload: f => { unload = f } },
     '@/services/platform-brand': { usePlatformBrand: () => ({ value: { displayName: '有聚点', visible: true } }) },
     '@/services/api': { api: {}, errorMessage: e => e.message },

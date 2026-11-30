@@ -7,15 +7,14 @@ import type { FlowDatabase } from '../src/flow/common.js'
 import { fail } from '../src/common/errors.js'
 import { recommendationSearches } from '../src/database/schema/recommendations.js'
 import { IdentityService } from '../src/flow/identity.js'
-import { ReadingService } from '../src/flow/reading.js'
 import { RecommendationCandidatesService, type RecommendationCandidate } from '../src/flow/recommendation-candidates.js'
 import { RecommendationProvider, validateParsedSearch } from '../src/recommendations/provider.js'
 import { RecommendationRecordsService } from '../src/recommendations/records.js'
-import { ActivitySearchService, orderWithLocalHints } from '../src/recommendations/service.js'
+import { ActivitySearchService } from '../src/recommendations/service.js'
 import type { ParsedSearch, RankedCandidate } from '../src/recommendations/types.js'
 import { recommendationRepository } from './recommendation-repository.js'
 
-const parsed: ParsedSearch = { hard: {}, preferences: [], summary: '可报名活动', clarify: null }
+const parsed: ParsedSearch = { hard: {}, preferences: [], summary: '公开活动', clarify: null }
 const candidate = (): RecommendationCandidate => ({ id: randomUUID(), title: '产业园交流会', description: '介绍产业园运营经验', location: '深圳产业园',
   startsAt: '2027-10-20T06:00:00.000Z', endsAt: '2027-10-20T08:00:00.000Z', feeType: 'free', feeAmountCents: null, coverUrl: '/public-cover' })
 function fixture(length = 7) {
@@ -34,14 +33,14 @@ function fixture(length = 7) {
       return entries.map(item => ({ id: item.id, reason: '活动公开信息介绍产业园运营经验', preferenceDifferences: [] }))
     }) }
   const service = new ActivitySearchService(identity as unknown as IdentityService, records, candidates as unknown as RecommendationCandidatesService,
-    reading as unknown as ReadingService, provider as unknown as RecommendationProvider)
+    provider as unknown as RecommendationProvider)
   return { service, store, records, inventory, visible, identity, candidates, reading, provider }
 }
 const input = () => ({ requestId: randomUUID(), messages: ['找个产业园活动'] })
 afterEach(() => { vi.useRealTimers() })
 
 describe('recommendation orchestration without database or real provider', () => {
-  it('keeps public visibility in both SQL scopes but does not hide a historical event based on registration eligibility', async () => {
+  it('queries all public activities by default and applies registration eligibility only for bookable scope', async () => {
     const filters: SQL[] = []
     const query = {
       from: () => query, where: (sql: SQL) => { filters.push(sql); return query }, orderBy: () => query,
@@ -49,23 +48,22 @@ describe('recommendation orchestration without database or real provider', () =>
     }
     const service = new RecommendationCandidatesService({ db: { select: () => query } } as unknown as FlowDatabase)
     const member = randomUUID(), id = randomUUID()
-    await service.find(member, parsed, 61, false)
-    await service.find(member, parsed, 61, true)
-    await service.available(member, [id], true)
-    const [upcoming, ...historical] = filters.map(filter => new MySqlDialect().sqlToQuery(filter))
+    await service.find(member, parsed, 61, 'bookable')
+    await service.find(member, parsed, 61, 'public')
+    await service.available(member, [id], 'public')
+    const [upcoming, ...publicQueries] = filters.map(filter => new MySqlDialect().sqlToQuery(filter))
     expect(upcoming!.sql).toMatch(/registration_deadline/)
-    expect(upcoming!.sql).toContain('registrations')
     expect(upcoming!.sql).toContain('registration_scope')
     expect(upcoming!.sql).toContain('`community_members`.`community_id` = `activities`.`community_id`')
+    expect(upcoming!.sql).toContain('registrations')
     expect(upcoming!.params).toContain(member)
-    expect(historical).toHaveLength(2)
-    for (const { sql, params } of historical) {
+    expect(publicQueries).toHaveLength(2)
+    for (const { sql, params } of publicQueries) {
       expect(params).toEqual(expect.arrayContaining(['published', 'normal']))
-      expect(sql).toMatch(/ends_at` <= \?/)
-      expect(sql).not.toMatch(/registrations|registration_deadline|active_registration_count/)
+      expect(sql).not.toMatch(/registrations|registration_scope|community_members|registration_deadline|active_registration_count|organizer_member_id|ends_at/)
       expect(params).not.toContain(member)
     }
-    expect(historical[1]!.params).toContain(id)
+    expect(publicQueries[1]!.params).toContain(id)
   })
   it('finds October events in November, retains historical scope on the next page and issues no registration source', async () => {
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-12T02:20:00Z'))
@@ -75,10 +73,11 @@ describe('recommendation orchestration without database or real provider', () =>
     for (const item of f.inventory) Object.assign(item, { startsAt: '2026-10-26T01:00:00Z', endsAt: '2026-10-27T12:00:00Z' })
     const first = await f.service.create(request)
     expect(first.items).toHaveLength(3)
-    expect(f.candidates.find).toHaveBeenCalledWith('member', expect.anything(), expect.any(Number), true)
+    expect(f.candidates.find).toHaveBeenCalledWith('member', expect.anything(), expect.any(Number), 'public')
     const last = await f.service.page(first.searchId!, first.cursor!)
     expect(last.items.map(item => item.id)).toEqual([f.inventory[3].id])
-    expect(f.candidates.available).toHaveBeenLastCalledWith('member', [f.inventory[3].id], true)
+    expect(f.candidates.available).toHaveBeenLastCalledWith('member', [f.inventory[3].id], 'public')
+    f.visible.delete(f.inventory[0].id)
     await f.service.impressions(first.searchId!, [f.inventory[0].id])
     expect(await f.service.view(first.searchId!, f.inventory[0].id)).toEqual({ sourceToken: null })
   })
@@ -86,12 +85,39 @@ describe('recommendation orchestration without database or real provider', () =>
     ['找个活动', undefined],
     ['这个月', { from: '2026-11-01T00:00:00+08:00', to: '2026-12-01T00:00:00+08:00', evidence: '这个月' }],
     ['下个月', { from: '2026-12-01T00:00:00+08:00', to: '2027-01-01T00:00:00+08:00', evidence: '下个月' }],
-  ] as const)('keeps the bookable default for %s', async (message, time) => {
+  ] as const)('keeps the public default for %s', async (message, time) => {
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-12T02:20:00Z'))
     const f = fixture(0)
     f.provider.parse.mockResolvedValue(validateParsedSearch({ ...parsed, hard: { ...(time && { time }) } }, [message]))
     await f.service.create({ requestId: randomUUID(), messages: [message] })
-    expect(f.candidates.find).toHaveBeenCalledWith('member', expect.anything(), expect.any(Number), false)
+    expect(f.candidates.find).toHaveBeenCalledWith('member', expect.anything(), expect.any(Number), 'public')
+  })
+  it.each([
+    [['帮我找广州最近可以报名的活动'], 'bookable'],
+    [['帮我找广州最近可以报名的活动', '最好免费'], 'bookable'],
+    [['帮我找广州最近可以报名的活动', '不限制报名状态'], 'public'],
+    [['帮我找 AI 相关的聚会', '上个月广州有哪些活动', '那这个月的广州活动呢'], 'public'],
+  ] as const)('uses the current search and explicit registration filter for %j', async (messages, scope) => {
+    const f = fixture()
+    const results = await f.service.create({ requestId: randomUUID(), messages: [...messages] })
+    expect(f.candidates.find).toHaveBeenCalledWith('member', expect.anything(), expect.any(Number), scope)
+    expect(f.candidates.available).toHaveBeenLastCalledWith('member', expect.any(Array), scope)
+    expect(results.conditions.includes('仅查可报名活动')).toBe(scope === 'bookable')
+    if (messages.length === 3) expect(f.provider.parse).toHaveBeenCalledWith(messages.slice(1))
+  })
+  it('returns both ended and upcoming public events for this month without sending candidates to the model', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-18T08:54:00Z'))
+    const f = fixture(3), messages = ['这个月广州有哪些活动']
+    const month = { from: '2026-11-01T00:00:00+08:00', to: '2026-12-01T00:00:00+08:00', evidence: '这个月' }
+    f.provider.parse.mockResolvedValue(validateParsedSearch({
+      ...parsed, hard: { time: month, location: { value: '广州', evidence: '广州' } },
+    }, messages))
+    Object.assign(f.inventory[0], { title: '往期交流', location: '广州', startsAt: '2026-11-12T02:00:00Z', endsAt: '2026-11-12T04:00:00Z' })
+    Object.assign(f.inventory[1], { title: '周末读书会', location: '广东省广州市', startsAt: '2026-11-22T02:00:00Z', endsAt: '2026-11-22T04:00:00Z' })
+    Object.assign(f.inventory[2], { location: '深圳', startsAt: '2026-11-22T02:00:00Z' })
+    const result = await f.service.create({ requestId: randomUUID(), messages })
+    expect(result.items.map(item => item.title)).toEqual(['往期交流', '周末读书会'])
+    expect(f.provider.rank).not.toHaveBeenCalled()
   })
   it('clarifies alternative themes without querying candidates, ranking or consuming a success', async () => {
     const f = fixture()
@@ -111,10 +137,10 @@ describe('recommendation orchestration without database or real provider', () =>
     expect(result.items).toHaveLength(3)
     expect(result.remainingToday).toBe(9)
     expect(f.provider.parse).toHaveBeenCalledWith(request.messages)
-    expect(f.identity.recommendationProfile).toHaveBeenCalledWith('member')
-    expect(f.reading.recommendationHistory).toHaveBeenCalledWith('member')
-    expect(f.candidates.registrationHistory).toHaveBeenCalledWith('member')
-    expect(JSON.stringify(f.provider.rank.mock.calls)).not.toContain('私人')
+    expect(f.identity.recommendationProfile).not.toHaveBeenCalled()
+    expect(f.reading.recommendationHistory).not.toHaveBeenCalled()
+    expect(f.candidates.registrationHistory).not.toHaveBeenCalled()
+    expect(f.provider.rank).not.toHaveBeenCalled()
     expect(JSON.stringify(result)).not.toMatch(/私人|boundPhone|description|fingerprint|inputHash|cursorSecret/)
   })
   it.each((['create', 'page', 'impressions', 'view'] as const).flatMap(action => [
@@ -144,18 +170,14 @@ describe('recommendation orchestration without database or real provider', () =>
     expect(await f.service.page(first.searchId!, first.cursor!)).toEqual(next)
     expect(next.remainingToday).toBe(9)
     expect(f.provider.parse).toHaveBeenCalledTimes(1)
-    expect(f.provider.rank).toHaveBeenCalledTimes(1)
+    expect(f.provider.rank).not.toHaveBeenCalled()
   })
-  it('rejects a public-field change during ranking before saving a result', async () => {
+  it('skips a public-field change between the query and result delivery', async () => {
     const f = fixture(1)
-    f.provider.rank.mockImplementation(async () => {
-      f.visible.set(f.inventory[0].id, { ...f.inventory[0], description: '活动已改成其他主题' })
-      return [{ id: f.inventory[0].id, reason: '旧主题理由', preferenceDifferences: [] }]
-    })
+    f.visible.set(f.inventory[0].id, { ...f.inventory[0], description: '活动已改成其他主题' })
     const result = await f.service.create(input())
     expect(result.items).toEqual([])
     expect(result.remainingToday).toBe(9)
-    expect(f.store.rows(recommendationSearches)[0].payload).toMatchObject({ results: [] })
   })
   it('replays a completed request after its response failed without invoking either model stage again', async () => {
     const f = fixture(1), request = input()
@@ -167,7 +189,7 @@ describe('recommendation orchestration without database or real provider', () =>
     expect(result.items).toHaveLength(1)
     expect(result.remainingToday).toBe(9)
     expect(f.provider.parse).toHaveBeenCalledTimes(1)
-    expect(f.provider.rank).toHaveBeenCalledTimes(1)
+    expect(f.provider.rank).not.toHaveBeenCalled()
   })
   it('counts a legitimate no-match response while bypassing ranking for an empty candidate set', async () => {
     const f = fixture(0), result = await f.service.create(input())
@@ -175,24 +197,24 @@ describe('recommendation orchestration without database or real provider', () =>
     expect(f.provider.rank).not.toHaveBeenCalled()
   })
   it('distinguishes clarification and candidate budget from no matches without charging success', async () => {
-    const f = fixture(61)
+    const f = fixture(301)
     const broad = await f.service.create(input())
     expect(broad).toMatchObject({ status: 'clarify', items: [], remainingToday: 10 })
-    expect(broad.question).toContain('候选活动较多')
+    expect(broad.question).toContain('活动较多')
     expect(f.provider.rank).not.toHaveBeenCalled()
     f.provider.parse.mockResolvedValue({ ...parsed, clarify: '请确认地点' })
     expect(await f.service.create(input())).toMatchObject({ status: 'clarify', question: '请确认地点', remainingToday: 10 })
     expect(f.candidates.find).toHaveBeenCalledTimes(1)
     const largeText = fixture(1)
     largeText.inventory[0].description = '正'.repeat(61000)
-    expect(await largeText.service.create(input())).toMatchObject({ status: 'clarify', remainingToday: 10 })
+    expect(await largeText.service.create(input())).toMatchObject({ status: 'results', remainingToday: 9 })
     expect(largeText.provider.rank).not.toHaveBeenCalled()
   })
-  it('does not charge or retain a reservation on either provider-stage failure', async () => {
+  it('does not charge or retain a reservation on parsing failure', async () => {
     const f = fixture(1)
     f.provider.parse.mockImplementationOnce(async () => fail('RECOMMENDATION_AI_TIMEOUT', 'hidden upstream', 504))
     await expect(f.service.create(input())).rejects.toMatchObject({ response: { code: 'SEARCH_TIMEOUT' } })
-    f.provider.rank.mockImplementationOnce(async () => fail('RECOMMENDATION_AI_FAILED', 'hidden upstream', 502))
+    f.provider.parse.mockImplementationOnce(async () => fail('RECOMMENDATION_AI_FAILED', 'hidden upstream', 502))
     await expect(f.service.create(input())).rejects.toMatchObject({ response: { code: 'SEARCH_GENERATION_FAILED' } })
     expect(await f.records.remaining('member')).toBe(10)
     expect((await f.service.create(input())).remainingToday).toBe(9)
@@ -216,11 +238,12 @@ describe('recommendation orchestration without database or real provider', () =>
     resolve.forEach(complete => complete(parsed))
     await Promise.all(calls)
   })
-  it('keeps explicit preference satisfaction ahead of strong private-profile overlap', () => {
-    const preferred = candidate(), profileMatch = { ...candidate(), title: '私人资源字样' }
-    const ranked = [{ id: preferred.id, reason: '公开', preferenceDifferences: [] },
-      { id: profileMatch.id, reason: '公开', preferenceDifferences: ['未满足免费偏好'] }]
-    expect(orderWithLocalHints(ranked, [preferred, profileMatch], ['私人资源字样'])[0].id).toBe(preferred.id)
-    expect(JSON.stringify(orderWithLocalHints(ranked, [preferred, profileMatch], ['私人资源字样']))).not.toContain('私人资源字样')
+  it('sorts explicit preferences first without dropping other matches', async () => {
+    const f = fixture(2)
+    const paid = f.inventory[0]
+    Object.assign(paid, { feeType: 'paid', feeAmountCents: 100 })
+    f.provider.parse.mockResolvedValue({ ...parsed, preferences: [{ kind: 'feeType', value: 'free', evidence: '最好免费' }] })
+    const result = await f.service.create(input())
+    expect(result.items.map(item => item.id)).toEqual([f.inventory[1].id, paid.id])
   })
 })

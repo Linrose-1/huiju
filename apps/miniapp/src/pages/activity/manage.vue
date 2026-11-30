@@ -11,6 +11,9 @@ import { navigate, routes, loginPage } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 import RequestState from '@/components/base/RequestState.vue'
 import ListMore from '@/components/base/ListMore.vue'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const session = useSessionStore()
 const id = ref(''), activity = ref<ManagedActivity | null>(null), roster = ref<OrganizerRegistration[]>([])
 const loading = ref(false), error = ref(''), actionError = ref(''), busy = ref(false), cancelling = ref(false), reason = ref(''), filter = ref('active'), expanded = ref('')
@@ -341,7 +344,7 @@ onShareAppMessage(shareMessage)
             class="registrant"
           >
             <view class="row">
-              <view class="avatar">
+              <view class="avatar" @click.stop="openAvatar(item.member)">
                 <image
                   v-if="item.member.avatarUrl"
                   :src="mediaUrl(item.member.avatarUrl)"
@@ -442,6 +445,7 @@ onShareAppMessage(shareMessage)
         </view>
       </template>
     </template>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>

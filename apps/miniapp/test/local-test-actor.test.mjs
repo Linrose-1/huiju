@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
@@ -13,6 +14,7 @@ function page(t, localTest = true) {
   const session = vue.reactive({ token: 'owner', epoch: 0, member: { profileComplete: true } })
   const totals = { owner: 2, visitor: 0, peer: 4 }
   const deps = {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     vue,
     '@dcloudio/uni-app': Object.fromEntries(['onShow', 'onHide', 'onUnload'].map(key => [key, fn => { hooks[key] = fn }])),
     '@/stores/session': { useSessionStore: () => session },

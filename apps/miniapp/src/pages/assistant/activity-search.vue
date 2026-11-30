@@ -14,7 +14,6 @@ const input = ref(''), messages = ref<string[]>([]), result = ref<ActivitySearch
 const busy = ref(false), moreBusy = ref(false), preparing = ref(false), error = ref(''), moreError = ref(''), opening = ref('')
 const ready = ref(false), remaining = ref<number | null>(null)
 const identityError = ref('')
-const profileMissing = ref(false), profileHintClosed = ref(false)
 let visible = false, disposed = false, generation = 0
 const environment = API_BASE_URL
 let pending: { requestId: string; messages: string[] } | null = null
@@ -25,27 +24,22 @@ function current() {
   const version = generation, token = session.token, epoch = session.epoch
   return () => !disposed && visible && version === generation && token === session.token && epoch === session.epoch && environment === API_BASE_URL
 }
-function clear() {
+function resetSearch() {
   generation++; input.value = ''; messages.value = []; result.value = null; items.value = []; pending = null
-  busy.value = false; moreBusy.value = false; opening.value = ''; error.value = ''; moreError.value = ''; remaining.value = null; ready.value = false
+  busy.value = false; moreBusy.value = false; opening.value = ''; error.value = ''; moreError.value = ''
   impressed.clear(); impressing.clear(); disconnect()
-  profileMissing.value = false; profileHintClosed.value = false
+}
+function clear() {
+  resetSearch(); remaining.value = null; ready.value = false
 }
 async function prepare() {
   preparing.value = true
   identityError.value = ''
   try {
     const ok = await requireLogin()
-    if (visible && !disposed) { ready.value = ok; if (ok) void checkProfile() }
+    if (visible && !disposed) ready.value = ok
   } catch (e) { if (visible && !disposed) { ready.value = false; identityError.value = errorMessage(e) } }
   finally { if (visible && !disposed) preparing.value = false }
-}
-async function checkProfile() {
-  const valid = current()
-  try {
-    const details = await api.profileDetails()
-    if (valid()) profileMissing.value = !session.member?.profileComplete || !details.resources?.trim() || !details.needs?.trim()
-  } catch { /* Optional guidance must not block searching. */ }
 }
 async function impression(id: string) {
   const searchId = result.value?.searchId
@@ -71,10 +65,10 @@ async function observe() {
 async function search() {
   if (busy.value || !ready.value || !input.value.trim()) return
   if (!session.member?.profileComplete) { ready.value = false; searchLogin(); return }
-  if (messages.value.length >= 12) { error.value = '本次对话已达到 12 条输入，请返回助手后重新进入，开始新的查找。'; return }
+  if (messages.value.length >= 12) { error.value = '本次已达到 12 条输入，请点击「新查找」。'; return }
   const nextMessages = [...messages.value, input.value.trim()]
   if (nextMessages.reduce((total, message) => total + message.length, 0) > 8000) {
-    error.value = '本次对话输入合计不能超过 8000 字。请缩短本次输入，或返回助手后重新进入，开始新的查找。'
+    error.value = '本次对话输入合计不能超过 8000 字。请缩短本次输入，或点击「新查找」。'
     return
   }
   if (!pending || JSON.stringify(pending.messages) !== JSON.stringify(nextMessages)) pending = { requestId: newRequestId(), messages: nextMessages }
@@ -116,7 +110,6 @@ async function open(item: ActivityRecommendation) {
 }
 function hasEnded(endsAt: string) { return Date.parse(endsAt) <= Date.now() }
 function browse() { uni.switchTab({ url: routes.activity }) }
-function profile() { navigate(routes.profile) }
 watch(() => [session.token, session.epoch], () => { clear(); if (visible) ready.value = !!session.member?.profileComplete }, { flush: 'sync' })
 onShow(() => { visible = true; void prepare(); void observe() })
 onHide(() => {
@@ -129,7 +122,7 @@ onUnload(() => { disposed = true; visible = false; clear() })
   <view class="search-page">
     <PageReturn />
     <view class="intro">你想找什么活动？</view>
-    <view class="muted">默认推荐还能报名的活动。也可以查往期活动，例如“上个月广州有哪些活动？”</view>
+    <view class="muted">默认查找已公开的活动，包含往期活动。只想找还能报名的，可以说「帮我找广州最近可以报名的活动」。</view>
     <view
       v-if="preparing"
       class="card"
@@ -154,25 +147,6 @@ onUnload(() => { disposed = true; visible = false; clear() })
       </button>
     </view>
     <template v-else>
-      <view
-        v-if="profileMissing && !profileHintClosed"
-        class="profile-hint"
-      >
-        <view class="profile-hint-copy">完善资源与需求，让推荐更贴合你。</view>
-        <button
-          class="profile-hint-action"
-          @click="profile"
-        >
-          去完善 →
-        </button>
-        <button
-          class="profile-hint-close"
-          aria-label="关闭资料完善提示"
-          @click="profileHintClosed=true"
-        >
-          ×
-        </button>
-      </view>
       <view class="card composer">
         <textarea
           v-model="input"
@@ -190,7 +164,7 @@ onUnload(() => { disposed = true; visible = false; clear() })
           v-if="messages.length>=12"
           class="muted"
         >
-          本次对话已达到 12 条输入，请返回助手后重新进入，开始新的查找。
+          本次已达到 12 条输入，请点击「新查找」。
         </view>
         <view
           v-if="error"
@@ -204,8 +178,9 @@ onUnload(() => { disposed = true; visible = false; clear() })
           :loading="busy"
           @click="search"
         >
-          {{ error?'重试查找':messages.length?'按新条件查找':'帮我找活动' }}
+          {{ error?'重试查找':messages.length?'按条件继续查找':'帮我找活动' }}
         </button>
+        <button v-if="messages.length || result" class="text-button" :disabled="busy || !!opening" @click="resetSearch">新查找</button>
       </view>
       <view
         v-for="(message,index) in messages"
@@ -288,5 +263,5 @@ onUnload(() => { disposed = true; visible = false; clear() })
   </view>
 </template>
 <style scoped>
-.search-page{padding:30rpx 26rpx calc(40rpx + env(safe-area-inset-bottom));background:#f4f9f7;min-height:100vh}.intro{font-size:38rpx;color:#174d38;font-weight:600;margin-bottom:16rpx}.search-page .muted{font-size:25rpx;line-height:1.7}.card{margin-top:24rpx;padding:26rpx}.message{margin:24rpx 0 16rpx;padding:22rpx;background:#e3f0e8;border-radius:18rpx;white-space:pre-wrap}.cover{width:100%;height:260rpx;border-radius:14rpx;margin-bottom:20rpx}.reason{margin:18rpx 0;line-height:1.7;color:#20593e}.recommendation-card button{margin-top:22rpx}.composer textarea{width:100%;height:180rpx;font-size:29rpx;line-height:1.6}.composer button{margin-top:20rpx}.profile-hint{display:flex;align-items:center;gap:8rpx;margin-top:24rpx;padding:12rpx 10rpx 12rpx 20rpx;background:#e3f0e8;border-radius:16rpx;color:#365f4e}.profile-hint-copy{flex:1;min-width:0;font-size:25rpx;line-height:1.6}.profile-hint-action,.profile-hint-close{flex-shrink:0;background:transparent;color:#176449;border-radius:12rpx}.profile-hint-action{padding:18rpx 10rpx;font-size:25rpx;white-space:nowrap}.profile-hint-close{display:flex;align-items:center;justify-content:center;width:80rpx;height:80rpx;padding:0;font-size:38rpx}.error{margin:16rpx 0;line-height:1.6}
+.search-page{padding:30rpx 26rpx calc(40rpx + env(safe-area-inset-bottom));background:#f4f9f7;min-height:100vh}.intro{font-size:38rpx;color:#174d38;font-weight:600;margin-bottom:16rpx}.search-page .muted{font-size:25rpx;line-height:1.7}.card{margin-top:24rpx;padding:26rpx}.message{margin:24rpx 0 16rpx;padding:22rpx;background:#e3f0e8;border-radius:18rpx;white-space:pre-wrap}.cover{width:100%;height:260rpx;border-radius:14rpx;margin-bottom:20rpx}.reason{margin:18rpx 0;line-height:1.7;color:#20593e}.recommendation-card button{margin-top:22rpx}.composer textarea{width:100%;height:180rpx;font-size:29rpx;line-height:1.6}.composer button{margin-top:20rpx}.error{margin:16rpx 0;line-height:1.6}
 </style>

@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -13,6 +14,7 @@ function harness(t) {
   const requests = [], destinations = []
   let bottom, hide, show
   const deps = {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app': {
       onShareAppMessage() {}, onShareTimeline() {}, onLoad() {}, onShow(fn) { show = fn }, onHide(fn) { hide = fn }, onUnload() {}, onPullDownRefresh() {}, onReachBottom(fn) { bottom = fn }
     },

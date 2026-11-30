@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -14,6 +15,7 @@ function harness(t) {
   const api = Object.fromEntries(['activity', 'feedbackContext', 'feedbackComments', 'feedbackReviews', 'reviewStats'].map(name => [name, () => pending(name)]))
   for (const name of ['createComment', 'editComment', 'deleteComment', 'createReview', 'editReview', 'deleteReview']) api[name] = (...args) => { mutations.push([name, ...args]); return pending(name) }
   const deps = {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app': { onReachBottom() {}, onPullDownRefresh() {}, onLoad(fn) { fn({ id: 'activity-a' }) }, onShow() {}, onHide(fn) { hide = fn }, onUnload(fn) { unload = fn } },
     '@/services/api': { api, errorMessage: e => e.message }, '@/services/api/environment': {}, '@/services/presentation': {},
     '@/services/navigation': { routes: { feedback: '/feedback' }, loginPage() {} }, '@/stores/session': { useSessionStore: () => session }, '@/components/base/RequestState.vue': {}

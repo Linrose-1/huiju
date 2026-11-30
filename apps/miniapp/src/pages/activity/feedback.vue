@@ -10,6 +10,9 @@ import { routes, loginPage } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 import RequestState from '@/components/base/RequestState.vue'
 import ListMore from '@/components/base/ListMore.vue'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const session = useSessionStore()
 const id = ref(''), activity = ref<Activity | null>(null), context = ref<FeedbackContext | null>(null), stats = ref<ReviewStats | null>(null)
 const tab = ref<'comment' | 'review'>('comment'), mine = ref(false), items = ref<(Comment | Review)[]>([])
@@ -230,11 +233,13 @@ onPullDownRefresh(() => { if (busy.value || editor.value) uni.stopPullDownRefres
           <image
             v-if="item.member.avatarUrl"
             class="avatar"
+            @click.stop="openAvatar(item.member)"
             :src="mediaUrl(item.member.avatarUrl)"
             mode="aspectFill"
           /><view
             v-else
             class="avatar avatar-empty"
+            @click.stop="openAvatar(item.member)"
           >
             {{ item.member.displayName.slice(0,1) }}
           </view>
@@ -368,6 +373,7 @@ onPullDownRefresh(() => { if (busy.value || editor.value) uni.stopPullDownRefres
         </button>
       </view>
     </view>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>

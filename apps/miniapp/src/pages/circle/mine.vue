@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
 import PageReturn from '@/components/base/PageReturn.vue'
 import { ref, watch } from 'vue'
 import { onShow, onHide, onUnload, onReachBottom, onPullDownRefresh } from '@dcloudio/uni-app'
@@ -9,6 +11,7 @@ import { bootstrapIdentity } from '@/services/wechat'
 import { routes, navigate, loginPage } from '@/services/navigation'
 import { useCircleList, categoryLabel, subtypeLabel, stateLabel, circleTime, circleImagePreview } from '@/services/circle'
 import CircleReadersEntry from '@/components/business/CircleReadersEntry.vue'
+const { avatarTarget, avatarRevision, avatarVisible, closeAvatar } = useAvatarArea()
 import RequestState from '@/components/base/RequestState.vue'
 import ListMore from '@/components/base/ListMore.vue'
 const session = useSessionStore(), actionError = ref(''), ending = ref(''), preparing = ref(false)
@@ -134,6 +137,7 @@ onShow(()=>{visible=true;void load(true)});onHide(()=>{visible=false;generation+
       :has-items="!!items.length"
       @retry="list.retryMore"
     />
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style lang="scss">@import './circle.scss';</style>

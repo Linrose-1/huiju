@@ -9,6 +9,9 @@ import { mediaUrl } from '@/services/api/environment'
 import { circleTime, useCircleList } from '@/services/circle'
 import { useSessionStore } from '@/stores/session'
 
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const id = ref('')
 const list = useCircleList(async offset => {
   if (!id.value) throw new Error('帖子链接不完整，请从商友圈重新进入')
@@ -20,8 +23,8 @@ const session = useSessionStore()
 let visible = false
 watch(() => [session.token, session.epoch], () => { if (visible) void list.load() }, { flush: 'sync' })
 onLoad(query => { id.value = String(query?.id || '') })
-onShow(() => { visible = true; void list.load() })
-onHide(() => { visible = false; list.clear() })
+onShow(() => { visible = true; void list.refresh() })
+onHide(() => { visible = false; list.pause() })
 onUnload(() => { visible = false; list.clear() })
 onPullDownRefresh(() => list.load())
 onReachBottom(() => list.load(true))
@@ -48,12 +51,14 @@ onReachBottom(() => list.load(true))
         <image
           v-if="reader.avatarUrl"
           class="portrait"
+          @click="openAvatar(reader)"
           :src="mediaUrl(reader.avatarUrl)"
           mode="aspectFill"
         />
         <text
           v-else
           class="portrait placeholder"
+          @click="openAvatar(reader)"
         >
           {{ reader.displayName?.slice(0, 1) || '友' }}
         </text>
@@ -75,6 +80,7 @@ onReachBottom(() => list.load(true))
       :has-items="!!items.length"
       @retry="list.retryMore"
     />
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>

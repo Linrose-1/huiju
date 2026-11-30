@@ -14,6 +14,9 @@ import { useSessionStore } from '@/stores/session'
 import { scanActivityCode } from '@/services/wechat'
 import { activityCodeTarget, activityPosterScene } from '@/services/activity-code'
 import RequestState from '@/components/base/RequestState.vue'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const adActive = ref(false), adRefresh = ref(0)
 const brand = usePlatformBrand()
 onShow(() => { adActive.value = true }); onHide(() => { adActive.value = false }); onUnload(() => { adActive.value = false })
@@ -293,6 +296,7 @@ onShareTimeline(shareTimeline)
                   v-for="person in activity.registeredMembers || []"
                   :key="person.memberId"
                   class="member-avatar"
+                  @click.stop="openAvatar(person)"
                 >
                   <image
                     v-if="person.avatarUrl"
@@ -340,6 +344,7 @@ onShareTimeline(shareTimeline)
         <view v-else-if="!hasMore && !loading">没有更多了</view>
       </view>
     </view>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 

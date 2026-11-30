@@ -22,7 +22,7 @@ export async function chooseWechatQr() {
 
 export async function downloadWechatQr(path: string): Promise<string> {
   // Never forward the session credential to an arbitrary URL supplied as image data.
-  if (!/^\/api\/v1\/members\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\/wechat-qr$/.test(path)) throw new Error('二维码链接无效')
+  if (!/^\/api\/v1\/members\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\/wechat-qr(?:\?mode=full)?$/.test(path)) throw new Error('二维码链接无效')
   const session = useSessionStore(), token = session.token, epoch = session.epoch
   if (!token) throw new Error('请先登录后查看二维码')
   const result = await new Promise<UniApp.DownloadSuccessData>((resolve, reject) => {

@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -20,6 +21,7 @@ function harness(t, token = '', reading = {}, navigation = {}) {
   let unload, show, onLoadPage
   const scrolls = []
   const dependencies = {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app': { onHide() {}, onReachBottom() {}, onPullDownRefresh() {}, onLoad(fn) { onLoadPage = fn }, onShow(callback) { show = callback }, onUnload(callback) { unload = callback }, onShareAppMessage() {}, onShareTimeline() {} },
     '@/services/wechat/poster-entry': { resolvePosterEntry: () => { throw new Error('Unexpected poster entry in standard activity test') }, releasePosterEntry() {} },
     '@/services/reading': { createReadingVisit: reading.createVisit || (() => ({ record: async () => {} })) },
@@ -30,7 +32,7 @@ function harness(t, token = '', reading = {}, navigation = {}) {
   }
   const source = readFileSync(new URL('../src/pages/activity/detail.vue', import.meta.url), 'utf8')
     .match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
-  const code = ts.transpileModule(source + '\nexport {load,id,activity,registration,loading,error,readers,readersError,loadReaders,retryReaders,openMember,loadRegistration,registrationError,registrationKnown,registrationLoading,register,loadRoster,roster,rosterHasMore,rosterMoreError,openPeople};', {
+  const code = ts.transpileModule(source + '\nexport {load,id,activity,registration,loading,error,readers,readersError,loadReaders,retryReaders,openAvatar,avatarTarget,loadRegistration,registrationError,registrationKnown,registrationLoading,register,loadRoster,roster,rosterHasMore,rosterMoreError,openPeople};', {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText
   const page = {}, scope = effectScope()
@@ -214,29 +216,15 @@ test('reading pagination fetches the next offset without recording another view'
 })
 
 
-test('member card entry preserves target and coalesces taps until profile gate resolves', async t => {
-  let finishGate
-  const targets = [], navigated = []
+test('activity avatar opens the functionality area before gated navigation', t => {
+  const navigated = []
   const h = harness(t, 'member', {}, {
-    routes: { memberCard: '/pages/member/card' },
-    requireProfile: target => { targets.push(target); return new Promise(resolve => { finishGate = resolve }) },
+    requireProfile: () => assert.fail('Opening an avatar does not require a complete profile'),
     navigate: target => navigated.push(target),
   })
-  const first = h.page.openMember('person-a')
-  await h.page.openMember('person-b')
-  assert.deepEqual(targets, ['/pages/member/card?id=person-a'])
-  finishGate(true)
-  await first
-  assert.deepEqual(navigated, targets)
-  const second = h.page.openMember('person-b')
-  finishGate(false)
-  await second
-  assert.equal(navigated.length, 1)
-  const late = h.page.openMember('person-c')
-  h.unload()
-  finishGate(true)
-  await late
-  assert.equal(navigated.length, 1, 'unloaded page cannot navigate from late gate')
+  h.page.openAvatar({ memberId: 'person-a', displayName: '甲' })
+  assert.deepEqual(h.page.avatarTarget.value, { memberId: 'person-a', displayName: '甲' })
+  assert.deepEqual(navigated, [])
 })
 
 test('scope mismatch blocks a fresh registration but keeps the existing registration accessible', async t => {

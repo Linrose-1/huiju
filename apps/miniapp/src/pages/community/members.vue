@@ -10,6 +10,9 @@ import { mediaUrl } from '@/services/api/environment'
 import { requireProfile, routes } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const session = useSessionStore()
 const items = ref<CommunityRosterMember[]>([])
 const total = ref(0), hasMore = ref(false), ready = ref(false)
@@ -105,8 +108,8 @@ onReachBottom(() => { if (!moreError.value) void load(true) })
       <view class="card roster">
         <view v-if="!items.length" class="empty">暂无社群成员</view>
         <view v-for="row in items" :key="row.memberId" class="person">
-          <image v-if="row.avatarUrl" class="avatar" :src="mediaUrl(row.avatarUrl)" mode="aspectFill" />
-          <view v-else class="avatar fallback"><uni-icons type="person-filled" size="40rpx" color="#6b8779" /></view>
+          <image v-if="row.avatarUrl" class="avatar" :src="mediaUrl(row.avatarUrl)" mode="aspectFill" @click="openAvatar(row)" />
+          <view v-else class="avatar fallback" @click="openAvatar(row)"><uni-icons type="person-filled" size="40rpx" color="#6b8779" /></view>
           <view class="identity">
             <view class="name">{{ row.displayName || '未设置名称' }}</view>
             <view class="number">{{ row.userNumber }}</view>
@@ -119,6 +122,7 @@ onReachBottom(() => { if (!moreError.value) void load(true) })
       </view>
       <ListMore :loading="loadingMore" :error="moreError" :has-more="hasMore" :has-items="items.length > 0" @retry="load(true)" />
     </template>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 

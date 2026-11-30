@@ -99,7 +99,10 @@ export class FellowsService {
         attendanceCount: summary.canOpenCard ? row.attendanceCount : 0,
         organizedCount: summary.canOpenCard ? row.organizedCount : 0 }
     })
-    return { inviter: inviter.kind === 'platform_root' ? null : fellowSummary(inviter), items, total: Number(totals.total), hasMore: rows.length > query.limit }
+    const inviterSummary = inviter.kind === 'platform_root'
+      ? { memberId: null, displayName: '平台', avatarUrl: null, canOpenCard: false }
+      : fellowSummary(inviter)
+    return { inviter: inviterSummary, items, total: Number(totals.total), hasMore: rows.length > query.limit }
   }
 
   async path(id: string, query: ConnectionQuery, header?: string): Promise<ConnectionPathDto> {

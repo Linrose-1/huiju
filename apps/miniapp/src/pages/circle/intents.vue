@@ -12,6 +12,9 @@ import { useCircleList,categoryLabel,subtypeLabel,circleTime,circleImagePreview 
 import { markCircleNoticeRead } from '@/services/circle-inbox'
 import RequestState from '@/components/base/RequestState.vue'
 import ListMore from '@/components/base/ListMore.vue'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const id=ref(''),post=ref<CirclePost|null>(null),session=useSessionStore()
 const noticeId = ref(''), intentId = ref(''), focusedIntent = ref<CircleIntent | null>(null)
 let acknowledged = false
@@ -107,7 +110,9 @@ onShow(()=>{visible=true;void load(true)});onHide(()=>{visible=false;generation+
           class="circle-avatar"
           :src="mediaUrl(intent.member.avatarUrl)"
           mode="aspectFill"
-        /><view><view class="circle-title">{{ intent.member.displayName || '学友' }}</view><text class="circle-muted">{{ circleTime(intent.createdAt) }}</text></view>
+          @click.stop="openAvatar({ ...intent.member, memberId: intent.member.id })"
+        /><text v-else class="circle-avatar avatar-initial" @click.stop="openAvatar({ ...intent.member, memberId: intent.member.id })">{{ intent.member.displayName?.slice(0, 1) || '友' }}</text>
+        <view><view class="circle-title">{{ intent.member.displayName || '学友' }}</view><text class="circle-muted">{{ circleTime(intent.createdAt) }}</text></view>
       </view><view class="circle-intent-phone"><text class="circle-muted">联系电话</text><view>{{ intent.phone }}</view></view>
     </view>
     <ListMore
@@ -117,6 +122,7 @@ onShow(()=>{visible=true;void load(true)});onHide(()=>{visible=false;generation+
       :has-items="!!items.length"
       @retry="list.retryMore"
     />
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style lang="scss">@import './circle.scss';</style>

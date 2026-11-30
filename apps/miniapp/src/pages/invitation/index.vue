@@ -7,6 +7,9 @@ import { mediaUrl } from '@/services/api/environment'
 import { routes, loginPage } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 import RequestState from '@/components/base/RequestState.vue'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const session = useSessionStore()
 const loading = ref(false), error = ref(''), busy = ref(false)
 const currentCode = ref('')
@@ -63,7 +66,7 @@ onUnload(() => { generation++; stop() })
       <template v-if="!loading && !error && session.member && currentCode">
         <view class="card invitation-card">
           <view class="row member-row">
-            <view class="avatar">
+            <view class="avatar" @click="openAvatar({ memberId: session.member.id, displayName: session.member.displayName, avatarUrl: session.member.avatarUrl })">
               <image
                 v-if="session.member.avatarUrl"
                 :src="mediaUrl(session.member.avatarUrl)"
@@ -113,6 +116,7 @@ onUnload(() => { generation++; stop() })
     >
       去看看活动 →
     </button>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>

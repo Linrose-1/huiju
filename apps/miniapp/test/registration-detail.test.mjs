@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import { setImmediate } from 'node:timers'
 import { URL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -56,6 +57,7 @@ function harness(t) {
   const requests = [], modals = [], cancelled = [], navigated = [], calendars = [], maps = [], toasts = []
   let hide, unload, shareTarget
   const deps = {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app': { onShareAppMessage() {}, onLoad(fn) { fn({ id: 'activity-id' }) }, onShow() {}, onHide(fn) { hide = fn }, onUnload(fn) { unload = fn } },
     '@/services/api': { api: {
       activity: () => Promise.resolve(activity),
@@ -71,7 +73,7 @@ function harness(t) {
     '@/services/wechat/activity-tools': { defaultReminderIndex: 4, calendarReminders: [], addActivityCalendar: (...args) => new Promise((resolve, reject) => calendars.push({args, resolve, reject})), openActivityLocation: (...args) => new Promise((resolve, reject) => maps.push({args, resolve, reject})) }
   }
   const source = readFileSync(new URL('../src/pages/registration/detail.vue', import.meta.url), 'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
-  const code = ts.transpileModule(source + '\nexport {load,cancel,organizer,answer,activity,registration,error,busy,showCalendar,saveCalendar,calendarOpen,calendarBusy,reminderIndex,toolsError,openMap,viewRoster};', { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+  const code = ts.transpileModule(source + '\nexport {load,cancel,organizer,avatarTarget,answer,activity,registration,error,busy,showCalendar,saveCalendar,calendarOpen,calendarBusy,reminderIndex,toolsError,openMap,viewRoster};', { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   const page = {}, scope = effectScope()
   scope.run(() => new Function('require', 'exports', 'uni', code)(name => deps[name] || require(name), page, { showToast: value => toasts.push(value), showModal: () => new Promise(resolve => modals.push(resolve)) }))
   t.after(() => scope.stop())
@@ -110,7 +112,8 @@ test('cancel requires explicit confirmation and reloads the actual registration 
 test('unload rejects late private errors and answers remain dynamic', async t => {
   const h = harness(t); await h.loaded()
   assert.equal(h.page.answer('q1'), 'one、two'); assert.equal(h.page.answer('missing'), '未填写')
-  h.page.organizer(); assert.deepEqual(h.navigated, ['/pages/member/card?id=organizer-id'])
+  h.page.organizer(); assert.equal(h.page.avatarTarget.value.memberId, 'organizer-id')
+  assert.deepEqual(h.navigated, [])
   const pending = h.page.load(); h.unload(); h.requests.at(-1).reject(new Error('old failure')); await pending
   assert.equal(h.page.error.value, '')
   assert.equal(h.page.registration.value, null)

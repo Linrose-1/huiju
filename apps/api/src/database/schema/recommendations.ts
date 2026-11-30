@@ -3,9 +3,11 @@ import { char, datetime, foreignKey, index, json, mysqlEnum, mysqlTable, uniqueI
 import { members } from './members.js'
 import { activities } from './activities.js'
 import { registrationOperations } from './registrations.js'
+import type { ActivitySearchScope } from '../../recommendations/types.js'
 
 export interface SearchPayload {
   historical?: boolean
+  scope?: ActivitySearchScope
   conditions: string[]
   question: string | null
   results: { id: string; reason: string; differences: string[]; fingerprint: string }[]

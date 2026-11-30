@@ -1,3 +1,4 @@
+import * as avatarArea from './avatar-area-fixture.mjs'
 import activityImages from './activity-images-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -196,6 +197,7 @@ test('leaving and re-entering automatically restores unsent input without archiv
 test('editor applies explicit AI fields but requires a fee choice when unknown', t => {
   const session = reactive({ token: 'token-a', epoch: 1, member: { id: 'member-a' } })
   const deps = {
+    '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app': { onLoad(fn) { fn({ aiDraft: '1' }) }, onShow() {}, onHide() {}, onUnload() {} },
     '@/services/api': { api: {}, errorMessage: e => e.message, ApiError: class extends Error {} },
     '@/services/activity-images': activityImages,

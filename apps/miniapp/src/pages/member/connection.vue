@@ -4,12 +4,16 @@ import { ref, watch, computed } from 'vue'
 import { onLoad, onShow, onHide, onUnload, onReachBottom, onPullDownRefresh } from '@dcloudio/uni-app'
 import { api, ApiError, errorMessage } from '@/services/api'
 import type { FellowSummary, ConnectionNode, ConnectionEdge } from '@/services/api/types'
-import { navigate, routes, requireProfile, returnToMemberCard } from '@/services/navigation'
+import { backOrHome, routes, requireProfile, returnToMemberCard } from '@/services/navigation'
 import { validateConnectionSegment } from '@/services/connection-path'
 import { useSessionStore } from '@/stores/session'
 import FellowPerson from '@/components/business/FellowPerson.vue'
 import RequestState from '@/components/base/RequestState.vue'
+import AvatarActions from '@/components/business/AvatarActions.vue'
+import { useAvatarArea } from '@/services/avatar-area'
+const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const session = useSessionStore(), id = ref('')
+const fromAvatar = ref(false)
 const source = ref<FellowSummary | null>(null), target = ref<FellowSummary | null>(null)
 const nodes = ref<ConnectionNode[]>([]), edges = ref<ConnectionEdge[]>([]), total = ref(0), nextCursor = ref<number | null>(null)
 const loading = ref(false), loadingMore = ref(false), error = ref(''), moreError = ref(''), ready = ref(false), connected = ref(false)
@@ -45,7 +49,7 @@ async function more() {
   finally { if (current()) loadingMore.value = false }
 }
 function retryMore() { moreError.value = ''; void more() }
-function open(person: FellowSummary) { if (person.canOpenCard && person.memberId) navigate(routes.memberCard+'?id='+encodeURIComponent(person.memberId)) }
+function open(person: FellowSummary) { if (person.canOpenCard) openAvatar(person) }
 function edgeText(index: number) {
   const edge = edges.value.find(item => Math.max(item.fromIndex,item.toIndex) === index)
   if (!edge) return ''
@@ -55,10 +59,11 @@ function edgeText(index: number) {
 }
 function subtitle(index: number) { return index === 0 ? '起点 · 我' : index === total.value-1 ? '目标学友' : '中间连接人' }
 function returnToCard() {
-  returnToMemberCard(id.value)
+  if (fromAvatar.value) backOrHome()
+  else returnToMemberCard(id.value)
 }
 const stop = watch(() => [session.token,session.epoch], () => { clear(); if (visible) void load() }, {flush:'sync'})
-onLoad(options => { id.value = String(options?.id || '') })
+onLoad(options => { id.value = String(options?.id || ''); fromAvatar.value = options?.fromAvatar === '1' })
 onShow(() => { visible = true; if (!ready.value) void load() })
 onHide(() => { visible = false; generation++; loading.value = false; loadingMore.value = false })
 onUnload(() => { visible = false; clear(); stop() })
@@ -154,9 +159,10 @@ onPullDownRefresh(load)
         class="secondary return-card"
         @click="returnToCard"
       >
-        返回学友名片
+        {{ fromAvatar ? '返回头像功能区' : '返回学友名片' }}
       </button>
     </view>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style scoped>
