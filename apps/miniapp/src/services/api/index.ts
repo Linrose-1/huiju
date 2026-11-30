@@ -6,7 +6,7 @@ import type { CommunityAccess, CommunityRoster, CommunityRosterMember } from './
 import type { Leaderboard, LeaderboardPeriod, LeaderboardKind } from './types'
 import type { AdvertisingPublicAdList, AdvertisingIntroduction, AdvertisingBackground } from './types'
 import type { ActivityCreateInput, ActivityList, ActivitySearchResult, ActivityQuestionHistory, WechatQr } from './types'
-import type { CirclePost, CircleList, CircleWriteInput, CircleIntentList, CircleImage, Attendance, CommentList, ReviewList, FeedbackContext, ReviewStats, AiActivityDraftResult, DraftConversation, DraftReplyContext } from './types'
+import type { CircleComment, CirclePost, CircleList, CircleWriteInput, CircleIntentList, CircleImage, Attendance, CommentList, ReviewList, FeedbackContext, ReviewStats, AiActivityDraftResult, DraftConversation, DraftReplyContext } from './types'
 import type { Member, Activity, Session, Registration, RegistrationInput, ActivityWriteInput, ManagedActivity, ReadingList, ReadingStats, ProfileDetails, ProfileDetailsInput, CardSettings, MemberCard, ManagedActivityList, RegistrationList, PublicRoster, OrganizerRoster, NotificationList } from './types'
 export class ApiError extends Error {
   constructor(public code: string, message: string, public status = 0) { super(message) }
@@ -102,6 +102,9 @@ export const api = {
   searchImpressions: (id: string, activityIds: string[]) => request<{ ok: boolean }>(`/ai/activity-searches/${encodeURIComponent(id)}/impressions`, 'POST', { activityIds }, true),
   searchView: (id: string, activityId: string) => request<{ sourceToken: string | null }>(`/ai/activity-searches/${encodeURIComponent(id)}/views`, 'POST', { activityId }, true),
   circlePosts: (query: { offset?: number; category?: string } = {}, mine = false) => request<CircleList>(`/circle/${mine ? 'mine' : 'posts'}?offset=${query.offset ?? 0}&limit=20&category=${encodeURIComponent(query.category || 'all')}`, 'GET', undefined, mine ? true : 'none'),
+  readCircleInbox: (id: string) => request<{ ok: boolean }>(`/circle/inbox/${encodeURIComponent(id)}/read`, 'POST', {}, true),
+  circleComments: (id: string, offset = 0, commentId = '') => request<{ items: CircleComment[]; hasMore: boolean; nextOffset: number }>(`/circle/posts/${encodeURIComponent(id)}/comments?offset=${offset}&limit=20${commentId ? '&commentId='+encodeURIComponent(commentId) : ''}`, 'GET', undefined, 'none'),
+  createCircleComment: (id: string, input: { body: string; parentId?: string; requestId: string }) => request<CircleComment>(`/circle/posts/${encodeURIComponent(id)}/comments`, 'POST', input, true),
   circlePost: (id: string, manage = false) => request<CirclePost>(`/circle/posts/${encodeURIComponent(id)}${manage ? '/manage' : ''}`, 'GET', undefined, manage ? true : false),
   recordCircleView: (id: string, eventId: string) => request<{ ok: boolean }>(`/circle/posts/${encodeURIComponent(id)}/views`, 'POST', { eventId }, true),
   circleReaders: (id: string, offset = 0, limit = 20) => request<import('./types').CircleReadersList>(`/circle/posts/${encodeURIComponent(id)}/readers?offset=${offset}&limit=${limit}`),

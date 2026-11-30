@@ -11,7 +11,9 @@ import { mediaUrl } from '@/services/api/environment'
 import { categoryLabel, subtypeLabel, stateLabel, circleTime, newRequestId } from '@/services/circle'
 import CircleReadersEntry from '@/components/business/CircleReadersEntry.vue'
 import RequestState from '@/components/base/RequestState.vue'
+import CircleComments from '@/components/business/CircleComments.vue'
 const session = useSessionStore(), post = ref<CirclePost | null>(null), id = ref('')
+const commentId = ref(''), noticeId = ref(''), commentsVisible = ref(false)
 const loading = ref(false), error = ref(''), actionError = ref(''), sheet = ref(false), phone = ref(''), sending = ref(false)
 const galleryIndex = ref(0), readingError = ref(false)
 let visit = { eventId: newRequestId(), busy: false, saved: false }
@@ -99,13 +101,13 @@ async function submit() {
 }
 function goHome() { uni.switchTab({url:routes.circle}) }
 function preview(index: number) { if (post.value?.images.length) uni.previewImage({ current: index, urls: post.value.images.map(x => mediaUrl(x.url)) }) }
-onLoad(options => { id.value = String(options?.id || ''); pendingIntent = options?.intent === '1'; session.captureInvite(options?.inviteCode) })
-onShow(() => { visible = true; void load(true) })
+onLoad(options => { id.value = String(options?.id || ''); commentId.value = String(options?.commentId || ''); noticeId.value = String(options?.noticeId || ''); pendingIntent = options?.intent === '1'; session.captureInvite(options?.inviteCode) })
+onShow(() => { visible = true; commentsVisible.value = true; void load(true) })
 onPullDownRefresh(async () => {
   try { if (!sheet.value && !sending.value) await load() }
   finally { uni.stopPullDownRefresh() }
 })
-onHide(() => { visible = false; version++; loading.value = false; sheet.value = false; phone.value = ''; actionError.value = ''; sending.value = false; intentRequest = null })
+onHide(() => { visible = false; commentsVisible.value = false; version++; loading.value = false; sheet.value = false; phone.value = ''; actionError.value = ''; sending.value = false; intentRequest = null })
 onUnload(() => { visible = false; pendingIntent = false; clear() })
 const { shareReady, shareError, shareBusy, retryShare, shareMessage, shareTimeline } = usePageShare(() => post.value && post.value.state !== 'removed' ? {path: routes.circleDetail, id: id.value, title: post.value.title} : null, true)
 onShareAppMessage(shareMessage)
@@ -214,6 +216,7 @@ onShareTimeline(shareTimeline)
         >
           {{ actionError }}
         </view>
+        <CircleComments :post-id="id" :target="commentId" :notice-id="noticeId" :visible="commentsVisible" />
         <view class="circle-footer">
           <button
             class="btn-secondary detail-share"
