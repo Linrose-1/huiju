@@ -22,6 +22,90 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('admin session and transport', () => {
+  it('reads export options and downloads the requested columns with CSRF and a UTF-8 Excel filename', async () => {
+    authenticated()
+    network.mockResolvedValueOnce(response({ columns: [{ key: 'displayName', label: '用户名称' }] }))
+    expect(await admin.adminApi.activityRegistrationExportOptions('event-1')).toEqual({ columns: [{ key: 'displayName', label: '用户名称' }] })
+    const options = network.mock.calls[0]![0] as Request
+    expect(new URL(options.url).pathname).toBe('/api/v1/admin/activities/event-1/registrations/export-options')
+    expect(options.credentials).toBe('include')
+    network.mockResolvedValueOnce(new Response('xlsx payload', {
+      headers: { 'Content-Disposition': "attachment; filename=registrations.xlsx; filename*=UTF-8''%E6%8A%A5%E5%90%8D.xlsx" },
+    }))
+    const file = await admin.adminApi.exportActivityRegistrations('event-1', 'active', ['displayName', 'question:sample'])
+    const request = network.mock.calls[1]![0] as Request
+    expect(new URL(request.url).pathname).toBe('/api/v1/admin/activities/event-1/registrations/export')
+    expect(request.method).toBe('POST')
+    expect(request.credentials).toBe('include')
+    expect(request.headers.get('X-CSRF-Token')).toBe('test-csrf')
+    expect(await request.json()).toEqual({ status: 'active', columns: ['displayName', 'question:sample'] })
+    expect(file.filename).toBe('报名.xlsx')
+    expect(await file.blob.text()).toBe('xlsx payload')
+  })
+
+  it('falls back to a safe Excel filename and surfaces an export permission failure', async () => {
+    authenticated()
+    network.mockResolvedValueOnce(new Response('sample', { headers: { 'Content-Disposition': "attachment; filename=registrations.xlsx; filename*=UTF-8''%" } }))
+    expect((await admin.adminApi.exportActivityRegistrations('event-1', 'all', ['displayName'])).filename).toBe('registrations.xlsx')
+    network.mockResolvedValueOnce(new Response('sample', { headers: { 'Content-Disposition': 'attachment; filename=unsafe.csv' } }))
+    expect((await admin.adminApi.exportActivityRegistrations('event-1', 'all', ['displayName'])).filename).toBe('报名名单.xlsx')
+    network.mockResolvedValueOnce(response({ code: 'ADMIN_FORBIDDEN' }, 403))
+    await expect(admin.adminApi.exportActivityRegistrations('event-1', 'all', ['displayName'])).rejects.toThrow('没有执行此操作')
+    network.mockResolvedValueOnce(response({ code: 'INVALID_REGISTRATION_EXPORT_COLUMN' }, 400))
+    await expect(admin.adminApi.exportActivityRegistrations('event-1', 'all', ['question:old'])).rejects.toThrow('请关闭导出窗口后重新选列')
+  })
+
+  it('fetches registration export image data with CSRF and surfaces permission or column errors', async () => {
+    authenticated()
+    const payload = {
+      filenameStem: '春季沙龙-有效报名',
+      headers: ['用户名称', '公司或组织'],
+      rows: [['张三', '有聚科技'], ['李四', null]],
+    }
+    network.mockResolvedValueOnce(response(payload))
+    expect(await admin.adminApi.exportActivityRegistrationsImageData('event-1', 'active', ['displayName', 'question:company'])).toEqual(payload)
+    const request = network.mock.calls[0]![0] as Request
+    expect(new URL(request.url).pathname).toBe('/api/v1/admin/activities/event-1/registrations/export-image-data')
+    expect(request.method).toBe('POST')
+    expect(request.credentials).toBe('include')
+    expect(request.headers.get('X-CSRF-Token')).toBe('test-csrf')
+    expect(await request.json()).toEqual({ status: 'active', columns: ['displayName', 'question:company'] })
+    network.mockResolvedValueOnce(response({ code: 'ADMIN_FORBIDDEN' }, 403))
+    await expect(admin.adminApi.exportActivityRegistrationsImageData('event-1', 'all', ['displayName'])).rejects.toThrow('没有执行此操作')
+    network.mockResolvedValueOnce(response({ code: 'INVALID_REGISTRATION_EXPORT_COLUMN' }, 400))
+    await expect(admin.adminApi.exportActivityRegistrationsImageData('event-1', 'all', ['question:old'])).rejects.toThrow('请关闭导出窗口后重新选列')
+  })
+
+  it('requests only the paginated read-only summary for a basic account and skips review capability', async () => {
+    authenticated()
+    admin.session.account = { ...account, role: 'basic' }
+    expect(await admin.refreshMembershipReviewAccess()).toBe(false)
+    expect(network).not.toHaveBeenCalled()
+    network.mockResolvedValueOnce(response({ items: [], hasMore: false }))
+    await admin.adminApi.activitySummary(20, 20)
+    expect(network).toHaveBeenCalledTimes(1)
+    const request = network.mock.calls[0]![0] as Request
+    expect(request.method).toBe('GET')
+    expect(request.credentials).toBe('include')
+    expect(new URL(request.url).pathname).toBe('/api/v1/admin/activities/summary')
+    expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({ offset: '20', limit: '20' })
+  })
+
+  it('creates the selected role and changes a role through its dedicated CSRF-protected endpoint', async () => {
+    authenticated()
+    admin.session.account = { ...account, role: 'super_admin' }
+    network.mockImplementation(async () => response({ ...account, role: 'basic' }))
+    await admin.adminApi.createAccount('demo', '测试', 'Example12345', 'basic')
+    await admin.adminApi.accountRole('admin-two', 'operator')
+    const [create, change] = network.mock.calls.map(([request]) => request as Request)
+    expect(create!.method).toBe('POST')
+    expect(await create!.json()).toMatchObject({ role: 'basic' })
+    expect(change!.method).toBe('PUT')
+    expect(new URL(change!.url).pathname).toBe('/api/v1/admin/accounts/admin-two/role')
+    expect(change!.headers.get('X-CSRF-Token')).toBe('test-csrf')
+    expect(await change!.json()).toEqual({ role: 'operator' })
+  })
+
   it('requests explicit account pagination and exposes the login-rate-limit message', async () => {
     authenticated()
     network.mockResolvedValueOnce(response({ items: [], hasMore: false }))

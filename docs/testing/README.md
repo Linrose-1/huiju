@@ -30,7 +30,7 @@
 
 2026-09-30 收口验证：`pagination.spec.ts` 覆盖五类列表的分页、完整范围筛选与全量统计；`activity-moderation.spec.ts` 以真实服务/HTTP 装配和数据库替身覆盖后台角色、CSRF、原因校验、下架/恢复幂等、通知失败传播和分页。`modules.spec.ts` 不监听端口、不访问数据库，检查模块单实例、路由以及 local-test override。小程序 `remaining-pagination.test.mjs`（及既有页面测试）覆盖多页、失败保留/重试、筛选重置、全量统计、换身份与迟到响应；以上均属 L1。
 
-AI `ai-draft-reservation.spec.ts` 验证调用模型时没有活动事务、跨服务实例竞争、五次成功上限、失败释放、租期与跨日。`ai-draft-database.spec.ts` 默认跳过；只有单独授权的已迁移隔离库 `127.0.0.1:3306/huiju_ai_test` 才接受 `HUIJU_DB_TEST=ai-concurrency` 与显式 `TEST_DATABASE_URL`，不读取开发 `.env`、不建库或迁移、不调用真实模型。2026-09-30 已获授权创建该隔离库并应用 `0000–0007`，显式运行此多连接测试 1 项通过，夹具无残留；不代表真实模型或其他环境通过。后台活动下架/恢复已在该库完成本地浏览器、API 与数据库链路验收；小程序多页/弱网和旧分享页面仍需微信工具验收。
+AI `ai-draft-reservation.spec.ts` 验证调用模型时没有活动事务、跨服务实例竞争、五次成功上限、失败释放、租期与跨日。`ai-draft-database.spec.ts` 默认跳过。显式使用 `HUIJU_DB_TEST=ai-concurrency` 和指向 `127.0.0.1:3306/huiju_isolated_test` 的 `TEST_DATABASE_URL` 才运行。测试直接使用传入的连接配置，运行时不建库、不迁移、不调用真实模型。原 `huiju_ai_test` 的 2026-09-30 验收是历史记录。
 
 | 改动 | 推荐检查 | 不能据此证明 |
 | --- | --- | --- |
@@ -145,8 +145,8 @@ AI `ai-draft-reservation.spec.ts` 验证调用模型时没有活动事务、跨�
 ## 学友圈验证
 
 - circle.spec.ts/circle-http.spec.ts：普通29项，覆盖字段、资料门槛、作者权限、电话白名单、图片ID、分页、状态、幂等和HTTP DTO/后台匿名拒绝；数据库替身不证明SQL。
-- circle-database.spec.ts：仅 HUIJU_DB_TEST=circle-isolated 且 TEST_DATABASE_URL 严格为本机127.0.0.1:3306/huiju_circle_test_20260930时运行。使用真实会话夹具和数据库，临时回环HTTP实例，无微信/模型外部调用；测试清理仅本次UUID记录与本次临时图片目录，不建库或迁移。普通test跳过，跳过不计通过。
-- apps/api/scripts/circle-isolated-test.mjs --prepare-and-run：仅在明确授权下从核对过的本机开发库凭据新建上述不存在的隔离库并迁移，然后显式运行测试。已有同名库时拒绝自动替换或复用；开发库只读比较表数量/校验和，不执行0008。2026-09-30运行1项通过，夹具清理后学友圈业务记录0，隔离库保留。
+- `circle-database.spec.ts` 仅在 `HUIJU_DB_TEST=circle-isolated` 且 `TEST_DATABASE_URL` 指向本机 `127.0.0.1:3306/huiju_isolated_test` 时运行。使用真实数据库和临时回环 HTTP 实例，清理本次创建的记录及临时图片目录。普通测试默认跳过。
+- `apps/api/scripts/circle-isolated-test.mjs --prepare-and-run` 保留现有命令入口，运行既有隔离库的学友圈集成测试。此命令不创建或迁移数据库。
 - 页面、微信分享/资料返回、选图、键盘、安全区和真机尚未验收；随前端接入后更新实际证据。
 
 

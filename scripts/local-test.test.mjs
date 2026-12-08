@@ -4,12 +4,13 @@ import { test } from 'node:test'
 import { assertLocalTestTarget, localWechat, localCode, localAppId, localActors, localIdentityClass } from '../apps/api/scripts/local-test-support.mjs'
 
 test('local test runner refuses production, implicit enablement and non-local databases', () => {
-  const env = { NODE_ENV: 'development', DATABASE_URL: 'mysql://test@127.0.0.1:3306/huiju' }
+  const env = { NODE_ENV: 'development', TEST_DATABASE_URL: 'mysql://test@127.0.0.1:3306/huiju_isolated_test' }
   assert.doesNotThrow(() => assertLocalTestTarget(env, ['--local-test']))
   for (const override of [{ NODE_ENV: 'production' }, { NODE_ENV: 'test' },
-    { DATABASE_URL: 'mysql://test@remote.invalid/huiju' },
-    { DATABASE_URL: 'mysql://test@127.0.0.1:3307/huiju' },
-    { DATABASE_URL: 'mysql://test@127.0.0.1:3306/other' }]) {
+    { TEST_DATABASE_URL: 'mysql://test@remote.invalid/huiju_isolated_test' },
+    { TEST_DATABASE_URL: 'mysql://test@127.0.0.1:3307/huiju_isolated_test' },
+    { TEST_DATABASE_URL: 'mysql://test@127.0.0.1:3306/huiju_preview_server_20261208' },
+    { TEST_DATABASE_URL: undefined, DATABASE_URL: env.TEST_DATABASE_URL }]) {
     assert.throws(() => assertLocalTestTarget({ ...env, ...override }, ['--local-test']))
   }
   assert.throws(() => assertLocalTestTarget(env, []))

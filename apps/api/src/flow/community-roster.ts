@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common'
+import { readPaymentQr } from './community-payment-qr.js'
 import { and, asc, count, eq } from 'drizzle-orm'
-import { communities, communityMembers, rosterPermissionAudit } from '../database/schema/communities.js'
+import { communities, communityMembers, communityMembershipFees, rosterPermissionAudit } from '../database/schema/communities.js'
 import { randomUUID } from 'node:crypto'
 import type { RegistrationScope } from '../database/schema/activities.js'
 import { members } from '../database/schema/members.js'
@@ -9,6 +10,7 @@ import { complete, IdentityService } from './identity.js'
 import { DEFAULT_COMMUNITY_ID } from './member-number.js'
 import type { CommunityAccessDto, CommunityPermissionListDto, CommunityPermissionsInput, CommunityRosterDto, CommunityRosterMemberDto } from './community-roster-dto.js'
 import type { PageQuery } from './pagination.js'
+import type { ApplicationOrganizationDetailDto, ApplicationOrganizationListDto } from './community-roster-dto.js'
 
 const membership = (id: string, communityId = DEFAULT_COMMUNITY_ID) =>
   and(eq(communityMembers.communityId, communityId), eq(communityMembers.memberId, id))
@@ -65,6 +67,45 @@ export class CommunityRosterService {
     const [relation] = await this.database.db.select({ ...grantFields, isRegistered: communityMembers.isRegistered })
       .from(communityMembers).where(membership(callerId, communityId)).limit(1)
     return { ...permissions(relation), isAdmin: relation?.isAdmin ?? false, isRegistered: relation?.isRegistered ?? false }
+  }
+
+  private applicationTargets(memberId: string, communityId?: string) {
+    return this.database.db.select(communityFields).from(communityMembers)
+      .innerJoin(communities, eq(communities.id, communityMembers.communityId))
+      .where(and(eq(communityMembers.memberId, memberId), eq(communityMembers.isRegistered, false),
+        communityId === undefined ? undefined : eq(communities.id, communityId)))
+  }
+
+  async applicationOrganizations(page: PageQuery, header?: string): Promise<ApplicationOrganizationListDto> {
+    const caller = (await this.identity.require(header))!
+    const rows = await this.applicationTargets(caller.id)
+      .orderBy(asc(communities.id)).limit(page.limit + 1).offset(page.offset)
+    return { items: rows.slice(0, page.limit), hasMore: rows.length > page.limit }
+  }
+
+  async applicationOrganization(communityId: string, header?: string): Promise<ApplicationOrganizationDetailDto> {
+    const caller = (await this.identity.require(header))!
+    const [row] = await this.applicationTargets(caller.id, communityId).limit(1)
+    if (!row) fail('APPLICATION_ORGANIZATION_UNAVAILABLE', '当前无法申请该组织', 404)
+    const [fee] = await this.database.db.select().from(communityMembershipFees)
+      .where(eq(communityMembershipFees.communityId, communityId)).limit(1)
+    return { ...row, fee: fee ? {
+      mode: fee.mode, amountCents: fee.amountCents ?? 0, offlineInstructions: fee.offlineInstructions,
+      paymentQrUrl: fee.mode === 'paid' && await readPaymentQr(fee.paymentQrFile)
+        ? `/api/v1/membership-application/organizations/${communityId}/payment-qr` : null,
+    } : null }
+  }
+
+  async applicationPaymentQr(communityId: string, header?: string) {
+    const caller = (await this.identity.require(header))!
+    if (!await this.applicationTargets(caller.id, communityId).limit(1).then(rows => rows.length)) {
+      fail('APPLICATION_ORGANIZATION_UNAVAILABLE', '当前无法申请该组织', 404)
+    }
+    const [fee] = await this.database.db.select().from(communityMembershipFees)
+      .where(eq(communityMembershipFees.communityId, communityId)).limit(1)
+    const image = fee?.mode === 'paid' ? await readPaymentQr(fee.paymentQrFile) : null
+    if (!image) fail('NOT_FOUND', '组织收款二维码不可用', 404)
+    return image
   }
 
   async list(query: PageQuery, header?: string, communityId = DEFAULT_COMMUNITY_ID): Promise<CommunityRosterDto> {

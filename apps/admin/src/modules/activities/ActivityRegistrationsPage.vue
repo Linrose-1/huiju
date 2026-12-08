@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { adminApi, errorMessage, formatDate, type AdminActivity, type ActivityRegistration, type ActivityReport } from '../../services/admin'
+import { ElMessage } from 'element-plus'
+import { adminApi, errorMessage, formatDate, type AdminActivity, type ActivityRegistration, type ActivityRegistrationStatusFilter, type ActivityReport } from '../../services/admin'
 import { useRequestScope } from '../../services/request-scope'
 import ActivityStatus from './ActivityStatus.vue'
+import { renderRegistrationTableExport } from './registration-image-export'
 
 const route = useRoute()
 const id = String(route.params.id)
@@ -14,7 +16,8 @@ const reportLoading = ref(false), reportError = ref('')
 const registrations = ref<ActivityRegistration[]>([])
 const registrationOffset = ref(0), registrationTotal = ref(0), registrationMore = ref(false)
 const registrationLoading = ref(false), registrationError = ref('')
-const registrationStatus = ref<'all' | 'active' | 'cancelled'>('all')
+const registrationStatus = ref<ActivityRegistrationStatusFilter>('all')
+const appliedRegistrationStatus = ref<ActivityRegistrationStatusFilter>()
 const registrationCounts = ref<Partial<Record<typeof registrationStatus.value, number>>>({})
 const activeCount = computed(() => registrationCounts.value.active ?? report.value?.activeRegistrations)
 const cancelledCount = computed(() => {
@@ -27,6 +30,24 @@ let requestedRegistrationOffset = 0
 const selected = ref<ActivityRegistration | null>(null)
 const answersOpen = ref(false)
 const beginDetail = useRequestScope(), beginReport = useRequestScope(), beginRegistrations = useRequestScope()
+const beginExportOptions = useRequestScope(), beginExport = useRequestScope()
+const exportOpen = ref(false)
+const exportFormat = ref<'excel' | 'image'>('excel')
+const imageExportAvailable = ref(false)
+const exportStatus = ref<ActivityRegistrationStatusFilter>('all')
+const exportStatusLabels: Record<ActivityRegistrationStatusFilter, string> = { all: '全部', active: '有效报名', cancelled: '已取消' }
+const exportOptions = ref<Awaited<ReturnType<typeof adminApi.activityRegistrationExportOptions>>['columns']>([])
+const selectedColumns = ref<string[]>([])
+const optionsLoading = ref(false)
+const optionsError = ref('')
+const exporting = ref(false)
+const exportError = ref('')
+const canOpenExport = computed(() => !registrationLoading.value && appliedRegistrationStatus.value === registrationStatus.value)
+const canExport = computed(() => {
+  const columns = selectedColumns.value
+  return columns.length > 0 && new Set(columns).size === columns.length &&
+    columns.every(key => exportOptions.value.some(option => option.key === key))
+})
 
 async function loadReport() {
   const current = beginReport()
@@ -45,6 +66,7 @@ async function loadReport() {
 async function loadRegistrations(reset = false) {
   if (reset) {
     requestedRegistrationOffset = 0
+    appliedRegistrationStatus.value = undefined
     registrationOffset.value = 0
     registrations.value = []
     registrationTotal.value = 0
@@ -63,6 +85,7 @@ async function loadRegistrations(reset = false) {
     registrationTotal.value = result.total
     registrationCounts.value[status] = result.total
     registrationMore.value = result.hasMore
+    appliedRegistrationStatus.value = status
   } catch (value) {
     if (current()) registrationError.value = errorMessage(value)
   } finally {
@@ -92,6 +115,86 @@ async function load() {
 function openAnswers(row: ActivityRegistration) {
   selected.value = row
   answersOpen.value = true
+}
+async function loadExportOptions() {
+  if (!exportOpen.value || optionsLoading.value) return
+  const current = beginExportOptions()
+  optionsLoading.value = true
+  optionsError.value = ''
+  try {
+    const result = await adminApi.activityRegistrationExportOptions(id)
+    if (current()) {
+      exportOptions.value = result.columns
+      imageExportAvailable.value = result.imageAvailable === true
+      if (!imageExportAvailable.value) exportFormat.value = 'excel'
+    }
+  } catch (value) {
+    if (current()) optionsError.value = errorMessage(value)
+  } finally {
+    if (current()) optionsLoading.value = false
+  }
+}
+function openExport() {
+  if (!canOpenExport.value || exportOpen.value || exporting.value || !appliedRegistrationStatus.value) return
+  exportFormat.value = 'excel'
+  imageExportAvailable.value = false
+  exportStatus.value = appliedRegistrationStatus.value
+  exportOptions.value = []
+  selectedColumns.value = []
+  exportError.value = ''
+  exportOpen.value = true
+  void loadExportOptions()
+}
+function closeExport() {
+  beginExportOptions()
+  optionsLoading.value = false
+}
+function downloadBlob(blob: globalThis.Blob, filename: string) {
+  const url = globalThis.URL.createObjectURL(blob)
+  const link = globalThis.document.createElement('a')
+  link.href = url
+  link.download = filename
+  globalThis.document.body.append(link)
+  try { link.click() }
+  finally {
+    link.remove()
+    globalThis.setTimeout(() => globalThis.URL.revokeObjectURL(url), 1000)
+  }
+}
+async function exportRows() {
+  if (!exportOpen.value || optionsLoading.value || exporting.value || !canExport.value) return
+  const current = beginExport()
+  const format = imageExportAvailable.value && exportFormat.value === 'image' ? 'image' : 'excel'
+  const keys = new Set(selectedColumns.value)
+  const columns = exportOptions.value.filter(option => keys.has(option.key)).map(option => option.key)
+  exporting.value = true
+  exportError.value = ''
+  try {
+    if (format === 'image') {
+      const data = await adminApi.exportActivityRegistrationsImageData(id, exportStatus.value, columns)
+      if (!current()) return
+      const rendered = await renderRegistrationTableExport(data, {
+        title: detail.value?.title,
+        statusLabel: exportStatusLabels[exportStatus.value],
+      })
+      if (!current()) return
+      if (!rendered.blob.size) throw new Error('导出文件为空，请重试。')
+      downloadBlob(rendered.blob, rendered.filename)
+      exportOpen.value = false
+      ElMessage.success(rendered.pageCount > 1 ? `已开始下载图片压缩包（共 ${rendered.pageCount} 页）` : '已开始下载图片')
+    } else {
+      const { blob, filename } = await adminApi.exportActivityRegistrations(id, exportStatus.value, columns)
+      if (!current()) return
+      if (!blob.size) throw new Error('导出文件为空，请重试。')
+      downloadBlob(blob, filename)
+      exportOpen.value = false
+      ElMessage.success('已开始下载 Excel')
+    }
+  } catch (value) {
+    if (current()) exportError.value = errorMessage(value)
+  } finally {
+    if (current()) exporting.value = false
+  }
 }
 onMounted(load)
 </script>
@@ -193,6 +296,9 @@ onMounted(load)
         class="panel activity-table-panel"
         aria-label="报名记录"
       >
+        <div class="registration-export-toolbar">
+          <el-button :disabled="!canOpenExport || exporting" @click="openExport">导出报名名单</el-button>
+        </div>
         <el-tabs
           v-model="registrationStatus"
           class="registration-tabs"
@@ -317,6 +423,48 @@ onMounted(load)
     </template>
 
     <el-dialog
+      v-model="exportOpen"
+      title="导出报名名单"
+      width="min(540px, calc(100vw - 32px))"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!exporting"
+      :show-close="!exporting"
+      destroy-on-close
+      @close="closeExport"
+    >
+      <p class="muted export-context">导出「{{ exportStatusLabels[exportStatus] }}」的全部匹配记录，{{ imageExportAvailable ? '请选择导出格式与需要的列。' : '请选择需要的列。' }}</p>
+      <div
+        v-if="imageExportAvailable"
+        class="export-format"
+      >
+        <span class="export-format-label">导出格式</span>
+        <el-radio-group
+          v-model="exportFormat"
+          aria-label="导出格式"
+          :disabled="exporting"
+          @change="exportError = ''"
+        >
+          <el-radio value="excel">Excel</el-radio>
+          <el-radio value="image">图片</el-radio>
+        </el-radio-group>
+      </div>
+      <p v-if="optionsLoading" role="status">正在读取可导出列…</p>
+      <template v-else-if="optionsError">
+        <el-alert class="form-error" :title="optionsError" type="error" :closable="false" />
+        <el-button @click="loadExportOptions">重试读取列</el-button>
+      </template>
+      <p v-else-if="!exportOptions.length" class="muted">暂无可导出的列。</p>
+      <el-checkbox-group v-else v-model="selectedColumns" aria-label="导出列" :disabled="exporting" class="export-columns">
+        <el-checkbox v-for="column in exportOptions" :key="column.key" :value="column.key">{{ column.label }}</el-checkbox>
+      </el-checkbox-group>
+      <el-alert v-if="exportError" class="form-error" :title="exportError" type="error" :closable="false" />
+      <template #footer>
+        <el-button :disabled="exporting" @click="exportOpen = false">取消</el-button>
+        <el-button type="primary" :disabled="!canExport || optionsLoading" :loading="exporting" @click="exportRows">{{ imageExportAvailable && exportFormat === 'image' ? '下载图片' : '下载 Excel' }}</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
       v-model="answersOpen"
       title="自定义报名答案"
       width="540px"
@@ -384,6 +532,13 @@ onMounted(load)
 .registration-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
 .registration-tabs :deep(.el-tabs__nav-wrap::after) { background: var(--huiju-border); height: 1px; }
 .registration-note { margin: 0; padding: 10px 16px; border-top: 1px solid var(--huiju-border); font-size: 13px; }
+.registration-export-toolbar { display: flex; justify-content: flex-end; padding: 12px 16px 0; }
+.export-context { margin-top: 0; }
+.export-format { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.export-format-label { font-size: 13px; color: var(--el-text-color-regular); }
+.export-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 4px 16px; max-height: 280px; overflow: auto; }
+.export-columns :deep(.el-checkbox) { height: auto; min-width: 0; margin-right: 0; }
+.export-columns :deep(.el-checkbox__label) { white-space: normal; overflow-wrap: anywhere; }
 .answer-identity { padding: 12px 0; font-size: 14px; }
 .answer-list, .answer-times { margin: 0; }
 .answer-list > div, .answer-times { padding: 12px 0; border-top: 1px solid var(--huiju-border); }

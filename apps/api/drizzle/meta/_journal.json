@@ -232,6 +232,48 @@
       "when": 1796020589533,
       "tag": "0032_friendships_and_follows",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1796656503277,
+      "tag": "0032_community_membership_fee",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "5",
+      "when": 1796709324319,
+      "tag": "0033_paid_membership_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "5",
+      "when": 1796712762769,
+      "tag": "0034_free_membership_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "5",
+      "when": 1796717438147,
+      "tag": "0035_membership_review_grant",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "5",
+      "when": 1796719283369,
+      "tag": "0036_basic_admin_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "5",
+      "when": 1796722627234,
+      "tag": "0037_registration_common_fields",
+      "breakpoints": true
     }
   ]
 }

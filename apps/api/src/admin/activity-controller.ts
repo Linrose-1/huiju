@@ -1,13 +1,15 @@
-import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common'
-import { ApiCookieAuth, ApiHeader, ApiOkResponse, ApiResponse, ApiTags } from '@nestjs/swagger'
+import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, StreamableFile } from '@nestjs/common'
+import { ApiCookieAuth, ApiHeader, ApiOkResponse, ApiProduces, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { ErrorDto, OkDto } from '../flow/dto.js'
 import { ActivityModerationService } from '../flow/activity-moderation.js'
 import { ActivityModerationHistoryDto, ActivityModerationInput, AdminActivityDto, AdminActivityListDto, AdminActivityQuery } from '../flow/activity-moderation-dto.js'
 import { AdminService } from './service.js'
 import { ActivityReportService } from './activity-report-service.js'
-import { ActivityRegistrationListDto, ActivityRegistrationQuery, ActivityReportDto } from './activity-report-dto.js'
+import { ActivityRegistrationExportImageDataDto, ActivityRegistrationExportInput, ActivityRegistrationExportOptionsDto, ActivityRegistrationListDto, ActivityRegistrationQuery, ActivityReportDto, BasicActivitySummaryListDto } from './activity-report-dto.js'
+import { PageQuery } from '../flow/pagination.js'
 
 type AdminRequest = { headers: { cookie?: string; origin?: string; 'x-csrf-token'?: string } }
+const excelMimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 @ApiTags('admin-activities') @ApiCookieAuth('admin_session')
 @ApiResponse({ status: 400, type: ErrorDto }) @ApiResponse({ status: 401, type: ErrorDto })
@@ -27,9 +29,45 @@ export class AdminActivityController {
     return this.admin.withSession({ cookie: request.headers.cookie }, tx => this.reports.registrations(tx, id, query))
   }
 
+  @Get(':id/registrations/export-options') @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: ActivityRegistrationExportOptionsDto })
+  registrationExportOptions(@Param('id', ParseUUIDPipe) id: string, @Req() request: AdminRequest) {
+    return this.admin.withSession({ cookie: request.headers.cookie }, tx => this.reports.registrationExportOptions(tx, id))
+  }
+
+  @Post(':id/registrations/export') @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store') @Header('X-Content-Type-Options', 'nosniff')
+  @ApiHeader({ name: 'X-CSRF-Token', required: true }) @ApiProduces(excelMimeType)
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' }, headers: { 'Content-Disposition': { schema: { type: 'string' } } } })
+  async registrationExport(@Param('id', ParseUUIDPipe) id: string, @Body() input: ActivityRegistrationExportInput, @Req() request: AdminRequest) {
+    const { filename, workbook } = await this.admin.withSession({
+      cookie: request.headers.cookie, origin: request.headers.origin, csrfToken: request.headers['x-csrf-token'],
+    }, tx => this.reports.registrationExport(tx, id, input), { write: true })
+    const bytes = Buffer.from(await workbook.xlsx.writeBuffer())
+    const encodedFilename = encodeURIComponent(filename).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+    return new StreamableFile(bytes, {
+      type: excelMimeType, length: bytes.length, disposition: `attachment; filename="registrations.xlsx"; filename*=UTF-8''${encodedFilename}`,
+    })
+  }
+
+  @Post(':id/registrations/export-image-data') @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store') @Header('X-Content-Type-Options', 'nosniff')
+  @ApiHeader({ name: 'X-CSRF-Token', required: true })
+  @ApiOkResponse({ type: ActivityRegistrationExportImageDataDto })
+  registrationExportImageData(@Param('id', ParseUUIDPipe) id: string, @Body() input: ActivityRegistrationExportInput, @Req() request: AdminRequest) {
+    return this.admin.withSession({
+      cookie: request.headers.cookie, origin: request.headers.origin, csrfToken: request.headers['x-csrf-token'],
+    }, tx => this.reports.registrationExportImageData(tx, id, input), { write: true })
+  }
+
   @Get() @Header('Cache-Control', 'no-store') @ApiOkResponse({ type: AdminActivityListDto })
   list(@Query() query: AdminActivityQuery, @Req() request: AdminRequest) {
     return this.admin.withSession({ cookie: request.headers.cookie }, tx => this.activities.list(tx, query))
+  }
+
+  @Get('summary') @Header('Cache-Control', 'private, no-store') @ApiOkResponse({ type: BasicActivitySummaryListDto })
+  summary(@Query() page: PageQuery, @Req() request: AdminRequest) {
+    return this.admin.withSession({ cookie: request.headers.cookie }, tx => this.reports.summary(tx, page), { allowBasic: true })
   }
 
   @Get(':id') @Header('Cache-Control', 'no-store') @ApiOkResponse({ type: AdminActivityDto })

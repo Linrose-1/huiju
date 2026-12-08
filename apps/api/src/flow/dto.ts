@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Transform, Type } from 'class-transformer'
 import type { DescriptionDelta } from './activity-description.js'
 import { DescriptionDeltaDto } from './activity-description-dto.js'
-import { audienceTypes, registrationScopes, type ActivityAudienceType, type RegistrationScope } from '../database/schema/activities.js'
+import { audienceTypes, registrationCommonFields, registrationScopes, type ActivityAudienceType, type RegistrationCommonField, type RegistrationScope } from '../database/schema/activities.js'
 import {
   Allow,
   ArrayMaxSize,
@@ -151,6 +151,8 @@ export class AnswersInput {
 
 export class QuestionDto {
   @ApiProperty() publicToParticipants!: boolean
+  @ApiPropertyOptional({ enum: registrationCommonFields, nullable: true })
+  commonField?: RegistrationCommonField | null
   @ApiProperty()
   id!: string
 
@@ -309,6 +311,14 @@ export class MyActivitySummaryDto {
   @ApiProperty() organizedCount!: number
   @ApiProperty({ type: NextRegisteredActivityDto, nullable: true }) nextRegistration!: NextRegisteredActivityDto | null
   @ApiProperty({ type: LatestOrganizedActivityDto, nullable: true }) latestOrganized!: LatestOrganizedActivityDto | null
+}
+
+export class RegistrationPrefillDto {
+  @ApiProperty({ description: '本人最近成功提交的报名联系手机号，首次报名使用当前绑定手机号' })
+  contactPhone!: string
+
+  @ApiProperty({ type: [AnswerInput], description: '本场可复用字段的预填值。无稳定字段标识的普通题目不会返回。' })
+  answers!: AnswerInput[]
 }
 
 export class RegistrationDto {

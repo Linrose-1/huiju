@@ -1,0 +1,2 @@
+ALTER TABLE `admin_account_audit` MODIFY COLUMN `action` enum('create','reset_password','change_password','disable','enable','bootstrap','recover','change_role') NOT NULL;--> statement-breakpoint
+ALTER TABLE `admin_credentials` MODIFY COLUMN `role` enum('super_admin','operator','basic') NOT NULL DEFAULT 'operator';

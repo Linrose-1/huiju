@@ -60,7 +60,7 @@ function harness({ loadOptions = {}, stagedDraft = null, storage = new Map(), sh
     },
     '@/stores/session': { useSessionStore: () => session },
   }
-  const code = ts.transpileModule(script + '\nexport { optionalOnly, locationCoordinates, applyAiDraft, toggleAudience, previewAudience, optionRows, writeOption, addOption, addImages, promoteImage, questionLocked, visibilityDisabled, changeVisibility, commonQuestions, closeQuestion, selectQuestionTemplate, loadQuestionHistory, retryQuestionHistory, clearQuestionHistory, historyItems, historyHasMore, historyError, historyLoading, historyOpen, selectLocation, locationError, selectingLocation, descriptionDelta, registrationNotice, updateDescription, richValid, changeImage, removeImage, extraImages, cropper, coverUrl, coverSourceUrl, coverError, load, submit, timestamp, dateParts, id, form, source, questions, locked, editable, started, payload, loading, busy, error, membershipRequired, showForm, submitError, beginQuestion, saveQuestion, editingQuestion, questionError, removeQuestion, moveQuestion, setCapacityLimited, capacityLimited, startQuestionDrag, moveQuestionDrag, endQuestionDrag, step, changeStep, openDate, confirmDate, clearDeadline, pickerDate, pickerTime, dateField, customDeadline, reviewed, confirmPublish, previewTime, previewQuestionTypes };', {
+  const code = ts.transpileModule(script + '\nexport { optionalOnly, locationCoordinates, applyAiDraft, toggleAudience, previewAudience, optionRows, writeOption, addOption, addImages, promoteImage, questionLocked, visibilityDisabled, changeVisibility, commonQuestions, selectCommonQuestion, flushManualDraft, closeQuestion, selectQuestionTemplate, loadQuestionHistory, retryQuestionHistory, clearQuestionHistory, historyItems, historyHasMore, historyError, historyLoading, historyOpen, selectLocation, locationError, selectingLocation, descriptionDelta, registrationNotice, updateDescription, richValid, changeImage, removeImage, extraImages, cropper, coverUrl, coverSourceUrl, coverError, load, submit, timestamp, dateParts, id, form, source, questions, locked, editable, started, payload, loading, busy, error, membershipRequired, showForm, submitError, beginQuestion, saveQuestion, editingQuestion, questionError, removeQuestion, moveQuestion, setCapacityLimited, capacityLimited, startQuestionDrag, moveQuestionDrag, endQuestionDrag, step, changeStep, openDate, confirmDate, clearDeadline, pickerDate, pickerTime, dateField, customDeadline, reviewed, confirmPublish, previewTime, previewQuestionTypes };', {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText
   const page = {}
@@ -380,7 +380,7 @@ test('first registration refresh restores locked questions and fee from the serv
   assert.equal(h.page.questions.value.length, 1)
   const input = h.page.payload()
   assert.equal(input.feeAmountCents, 1000)
-  assert.deepEqual(input.questions, [{ id: 'q1', type: 'single', prompt: '原问题', required: true, options: ['唯一选项'], publicToParticipants: false }])
+  assert.deepEqual(input.questions, [{ id: 'q1', type: 'single', commonField: null, prompt: '原问题', required: true, options: ['唯一选项'], publicToParticipants: false }])
   assert.equal(input.startsAt, '2099-10-01T01:00:12.123Z')
   h.unload()
 })
@@ -1068,4 +1068,134 @@ test('optional-only query does not affect the manual editor and a missing AI dra
   await missing.page.load()
   assert.equal(missing.page.optionalOnly.value,false)
   missing.unload()
+})
+
+test('common question presets set explicit commonField markers, reject duplicates, and clear markers on rename or type change without guessing', async () => {
+  const h = harness({ record: activity({ questions: [] }) })
+  h.page.id.value = 'activity-a'; await h.page.load()
+  assert.deepEqual(h.page.commonQuestions, ['姓名或昵称', '性别', '公司或组织', '职位'])
+
+  for (const [prompt, expected] of [['姓名或昵称', 'name'], ['公司或组织', 'company'], ['职位', 'position'], ['性别', null]]) {
+    h.page.beginQuestion()
+    h.page.selectCommonQuestion(prompt)
+    assert.equal(h.page.editingQuestion.value.commonField, expected)
+    assert.equal(h.page.editingQuestion.value.type, 'short_text')
+    h.page.editingQuestion.value.requirementConfirmed = true
+    h.page.saveQuestion()
+  }
+  assert.deepEqual(h.page.questions.value.map(q => [q.prompt, q.commonField]), [
+    ['姓名或昵称', 'name'],
+    ['公司或组织', 'company'],
+    ['职位', 'position'],
+    ['性别', null],
+  ])
+
+  // Duplicate commonField in the same activity is rejected
+  h.page.beginQuestion()
+  h.page.selectCommonQuestion('职位')
+  h.page.editingQuestion.value.requirementConfirmed = true
+  h.page.saveQuestion()
+  assert.match(h.page.questionError.value, /职位.*最多/)
+  assert.equal(h.page.questions.value.length, 4)
+  h.page.closeQuestion()
+
+  // Manual same-name input and historical template never guess commonField
+  h.page.beginQuestion()
+  h.page.editingQuestion.value.prompt = '职位'
+  h.page.editingQuestion.value.requirementConfirmed = true
+  h.page.saveQuestion()
+  assert.equal(h.page.questions.value[4].commonField, null)
+
+  h.page.beginQuestion()
+  h.page.selectQuestionTemplate({ prompt: '公司或组织', type: 'short_text', options: null })
+  assert.equal(h.page.editingQuestion.value.commonField, null)
+  h.page.editingQuestion.value.requirementConfirmed = true
+  h.page.saveQuestion()
+  assert.equal(h.page.questions.value[5].commonField, null)
+
+  // Renaming clears commonField and typing the original label back does not guess it back
+  h.page.beginQuestion(h.page.questions.value[0])
+  assert.equal(h.page.editingQuestion.value.commonField, 'name')
+  h.page.editingQuestion.value.prompt = '英文名'
+  assert.equal(h.page.editingQuestion.value.commonField, null)
+  h.page.editingQuestion.value.prompt = '姓名或昵称'
+  assert.equal(h.page.editingQuestion.value.commonField, null)
+  h.page.saveQuestion()
+  assert.equal(h.page.questions.value[0].commonField, null)
+
+  // Changing type away from short_text clears commonField
+  h.page.beginQuestion(h.page.questions.value[1])
+  assert.equal(h.page.editingQuestion.value.commonField, 'company')
+  h.page.editingQuestion.value.type = 'long_text'
+  assert.equal(h.page.editingQuestion.value.commonField, null)
+  h.page.saveQuestion()
+  assert.equal(h.page.questions.value[1].commonField, null)
+
+  // Keeping prompt and type while editing required preserves commonField
+  h.page.beginQuestion(h.page.questions.value[2])
+  h.page.editingQuestion.value.required = true
+  h.page.saveQuestion()
+  assert.equal(h.page.questions.value[2].commonField, 'position')
+
+  assert.deepEqual(h.page.payload().questions.map(q => q.commonField), [null, null, 'position', null, null, null])
+  h.unload()
+})
+
+test('commonField survives reopen, manual draft restore, repeat copy, and stays unset for AI drafts', async () => {
+  const savedQuestions = [
+    { id: 'q1', type: 'short_text', commonField: 'name', prompt: '姓名或昵称', required: true, options: null, publicToParticipants: false },
+    { id: 'q2', type: 'short_text', commonField: 'position', prompt: '职位', required: false, options: null, publicToParticipants: false },
+  ]
+
+  // Reopen existing activity
+  const reopen = harness({ record: activity({ questions: savedQuestions }) })
+  reopen.page.id.value = 'activity-a'; await reopen.page.load()
+  assert.deepEqual(reopen.page.payload().questions.map(q => q.commonField), ['name', 'position'])
+  reopen.unload()
+
+  // Repeat copy preserves commonField without copying question IDs
+  const repeat = harness({ loadOptions: { repeatOf: 'activity-a' }, record: activity({ questions: savedQuestions }) })
+  await repeat.page.load()
+  assert.deepEqual(repeat.page.questions.value.map(q => ({ id: q.id, commonField: q.commonField })), [
+    { id: undefined, commonField: 'name' },
+    { id: undefined, commonField: 'position' },
+  ])
+  repeat.unload()
+
+  // Manual draft save and restore preserves commonField
+  const storage = new Map()
+  const first = harness({ storage })
+  await first.page.load()
+  first.page.beginQuestion()
+  first.page.selectCommonQuestion('职位')
+  first.page.editingQuestion.value.requirementConfirmed = true
+  first.page.saveQuestion()
+  first.page.flushManualDraft()
+  first.unload()
+
+  const restored = harness({ storage })
+  await restored.page.load()
+  assert.equal(restored.page.questions.value[0].commonField, 'position')
+  restored.unload()
+
+  // AI draft never guesses commonField even for matching prompts
+  const ai = harness({
+    loadOptions: { aiDraft: '1' },
+    stagedDraft: {
+      consultationContact: '组织者微信',
+      draft: {
+        title: '茶话会', description: '自由交流', location: '深圳',
+        startsAt: '2099-11-20T14:00:00+08:00', endsAt: '2099-11-20T16:00:00+08:00',
+        registrationDeadline: null, capacity: null, feeType: 'free', feeAmountCents: null,
+        questions: [
+          { prompt: '姓名或昵称', type: 'short_text', required: true, options: null },
+          { prompt: '职位', type: 'short_text', required: false, options: null },
+        ],
+      },
+    },
+  })
+  await ai.page.load()
+  assert.deepEqual(ai.page.questions.value.map(q => q.commonField), [null, null])
+  assert.deepEqual(ai.page.payload().questions.map(q => q.commonField), [null, null])
+  ai.unload()
 })

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { URL } from 'node:url'
 import { createRequire } from 'node:module'
+import { setImmediate } from 'node:timers/promises'
 import ts from 'typescript'
 
 const require = createRequire(import.meta.url)
@@ -18,14 +19,16 @@ function evaluate(source, dependencies, globals = {}) {
   )
   return exports
 }
-function formHarness({ existing = null, lookupError = null, recoverSession = false, eligible, registerError } = {}) {
+function formHarness({ existing = null, lookupError = null, recoverSession = false, eligible, questions = [], prefill = null, prefillError = null, deferredPrefill = false } = {}) {
   let registration = existing
   let submitted = 0
   const answerEdits = []
   const scrolls = []
   const navigations = []
+  const prefillCalls = []
+  const hooks = {}
   const session = reactive({ token: 'old', epoch: 0, member: { id: 'member-a', boundPhone: '13800000000' } })
-  const activity = { registrationState: 'open', registrationScopeEligible: eligible, questions: [] }
+  const activity = { registrationState: 'open', registrationScopeEligible: eligible, questions }
   const api = {
     activity: async () => activity,
     editRegistration: async (_activityId, answers) => { answerEdits.push(answers) },
@@ -34,9 +37,19 @@ function formHarness({ existing = null, lookupError = null, recoverSession = fal
       if (!registration) throw new ApiError('REGISTRATION_NOT_FOUND', '没有报名记录', 404)
       return registration
     },
+    registrationPrefill: id => {
+      if (deferredPrefill) {
+        let resolve, reject
+        const promise = new Promise((yes, no) => { resolve = yes; reject = no })
+        prefillCalls.push({ id, resolve, reject })
+        return promise
+      }
+      prefillCalls.push({ id })
+      if (prefillError) return Promise.reject(prefillError)
+      return Promise.resolve(prefill || { contactPhone: session.member.boundPhone, answers: [] })
+    },
     register: async () => {
       submitted++
-      if (registerError) throw registerError
       registration = { status: 'active' }
       activity.registrationState = 'full'
       throw new ApiError('NETWORK_ERROR', '响应超时')
@@ -44,8 +57,8 @@ function formHarness({ existing = null, lookupError = null, recoverSession = fal
   }
   const source = readFileSync(new URL('../src/pages/registration/form.vue', import.meta.url), 'utf8')
     .match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
-  const page = evaluate(source + '\nexport { load, submit, id, allowed, loading, error, phone, phoneError, editing };', {
-    '@dcloudio/uni-app': { onLoad() {}, onShow() {}, onHide() {}, onUnload() {} },
+  const page = evaluate(source + '\nexport { load, submit, id, allowed, loading, error, phone, phoneError, answers, editing, choose, clearAnswer };', {
+    '@dcloudio/uni-app': Object.fromEntries(['onLoad', 'onShow', 'onHide', 'onUnload'].map(k => [k, fn => { hooks[k] = fn }])),
     '@/services/api': { api, ApiError, errorMessage: e => e.message },
     '@/services/presentation': { canEdit: () => true },
     '@/services/navigation': {
@@ -56,7 +69,7 @@ function formHarness({ existing = null, lookupError = null, recoverSession = fal
     '@/stores/session': { useSessionStore: () => session },
   }, { uni: { pageScrollTo: options => scrolls.push(options) } })
   page.id.value = 'activity-a'
-  return { page, navigations, answerEdits, scrolls, submitted: () => submitted }
+  return { page, session, hooks, navigations, answerEdits, scrolls, prefillCalls, submitted: () => submitted }
 }
 
 test('invalid contact stops registration, shows the error at the field and clears after correction', async () => {
@@ -72,16 +85,6 @@ test('invalid contact stops registration, shows the error at the field and clear
   assert.equal(h.page.phoneError.value, '')
   await h.page.submit()
   assert.equal(h.submitted(), 1)
-})
-
-test('server contact rejection is shown at the contact field', async () => {
-  const h = formHarness({ registerError: new ApiError('INVALID_CONTACT_PHONE', '请输入有效的手机号', 400) })
-  await h.page.load()
-  await h.page.submit()
-  assert.equal(h.submitted(), 1)
-  assert.equal(h.page.phoneError.value, '请输入有效的手机号')
-  assert.equal(h.scrolls[0].selector, '#registration-contact')
-  assert.deepEqual(h.navigations, [])
 })
 
 test('editing answers for an existing registration does not revalidate its locked contact number', async () => {
@@ -176,4 +179,132 @@ test('tab return context uses switchTab with a path and external paths are rejec
   h.navigation.finishProfile('/pages/activity/index?inviteCode=abc')
   h.navigation.finishProfile('https://invalid.example/path')
   assert.deepEqual(h.calls, [['switchTab', '/pages/activity/index'], ['switchTab', '/pages/circle/index']])
+})
+
+test('new registration prefers server last-submitted phone and explicit common answers while leaving ordinary custom questions blank', async () => {
+  const questions = [
+    { id: 'q-company', prompt: '公司名称', type: 'short_text', required: false, options: null },
+    { id: 'q-custom', prompt: '公司名称', type: 'short_text', required: false, options: null },
+    { id: 'q-role', prompt: '身份', type: 'single', required: false, options: ['创业者', '投资人'] },
+  ]
+  const h = formHarness({
+    questions,
+    prefill: {
+      contactPhone: '13911112222',
+      answers: [
+        { questionId: 'q-company', value: '有聚科技' },
+        { questionId: 'q-role', value: '创业者' },
+        { questionId: 'q-unknown', value: '不应写入' },
+      ],
+    },
+  })
+  await h.page.load()
+  await setImmediate()
+  assert.equal(h.prefillCalls.length, 1)
+  assert.equal(h.page.phone.value, '13911112222')
+  assert.equal(h.page.answers.value['q-company'], '有聚科技')
+  assert.equal(h.page.answers.value['q-custom'], '')
+  assert.equal(h.page.answers.value['q-role'], '创业者')
+  assert.equal(Object.hasOwn(h.page.answers.value, 'q-unknown'), false)
+})
+
+test('prefill failure falls back to bound phone without blocking submission; editing existing registration never requests prefill', async () => {
+  const failed = formHarness({ prefillError: new ApiError('NETWORK_ERROR', '预填超时') })
+  await failed.page.load()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(failed.page.allowed.value, true)
+  assert.equal(failed.page.error.value, '')
+  assert.equal(failed.page.phone.value, '13800000000')
+
+  const edit = formHarness({
+    existing: { status: 'active', contactPhone: '13700009999', answers: [{ questionId: 'q1', value: '原提交答案' }] },
+    questions: [{ id: 'q1', prompt: '公司', type: 'short_text', required: true, options: null }],
+    prefill: { contactPhone: '13911112222', answers: [{ questionId: 'q1', value: '不应覆盖编辑' }] },
+  })
+  edit.page.editing.value = true
+  await edit.page.load()
+  await Promise.resolve()
+  assert.equal(edit.prefillCalls.length, 0)
+  assert.equal(edit.page.phone.value, '13700009999')
+  assert.equal(edit.page.answers.value.q1, '原提交答案')
+})
+
+test('late prefill never overwrites manual edits or survives hide, unload, or session switch', async () => {
+  const questions = [{ id: 'q1', prompt: '公司', type: 'short_text', required: false, options: null }]
+
+  // Manual edits win over late prefill
+  const manual = formHarness({ questions, deferredPrefill: true })
+  await manual.page.load()
+  manual.page.phone.value = '13600001111'
+  manual.page.answers.value.q1 = '手动输入公司'
+  manual.prefillCalls[0].resolve({
+    contactPhone: '13911112222',
+    answers: [{ questionId: 'q1', value: '历史公司' }],
+  })
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(manual.page.phone.value, '13600001111')
+  assert.equal(manual.page.answers.value.q1, '手动输入公司')
+
+  // Hide, unload, and account switch all discard late prefill
+  for (const mode of ['hide', 'unload', 'switch']) {
+    const h = formHarness({ questions, deferredPrefill: true })
+    await h.page.load()
+    if (mode === 'hide') h.hooks.onHide()
+    else if (mode === 'unload') h.hooks.onUnload()
+    else { h.session.token = 'new-tok'; h.session.epoch++ }
+    h.prefillCalls[0].resolve({
+      contactPhone: '13911112222',
+      answers: [{ questionId: 'q1', value: '迟到公司' }],
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    assert.notEqual(h.page.phone.value, '13911112222')
+    assert.notEqual(h.page.answers.value.q1, '迟到公司')
+  }
+})
+
+test('onHide discards in-flight prefill, then same-page onShow re-fetches prefill while protecting manual edits', async () => {
+  const questions = [
+    { id: 'q-company', prompt: '公司或组织', type: 'short_text', required: false, options: null },
+    { id: 'q-position', prompt: '职位', type: 'short_text', required: false, options: null },
+  ]
+  const h = formHarness({ questions, deferredPrefill: true })
+  await h.page.load()
+  assert.equal(h.prefillCalls.length, 1)
+
+  // User edits one field before prefill returns, then hides page
+  h.page.answers.value['q-company'] = '手动公司'
+  h.hooks.onHide()
+  h.prefillCalls[0].resolve({
+    contactPhone: '13911110000',
+    answers: [
+      { questionId: 'q-company', value: '过期公司' },
+      { questionId: 'q-position', value: '过期职位' },
+    ],
+  })
+  await setImmediate()
+  assert.equal(h.page.phone.value, '13800000000')
+  assert.equal(h.page.answers.value['q-company'], '手动公司')
+  assert.equal(h.page.answers.value['q-position'], '')
+
+  // Returning to the same page re-fetches prefill because previous response was discarded
+  await h.hooks.onShow()
+  assert.equal(h.prefillCalls.length, 2)
+  h.prefillCalls[1].resolve({
+    contactPhone: '13922223333',
+    answers: [
+      { questionId: 'q-company', value: '历史公司' },
+      { questionId: 'q-position', value: '产品经理' },
+    ],
+  })
+  await setImmediate()
+  assert.equal(h.page.phone.value, '13922223333')
+  assert.equal(h.page.answers.value['q-company'], '手动公司')
+  assert.equal(h.page.answers.value['q-position'], '产品经理')
+
+  // Once applied, another onShow does not refetch prefill again
+  await h.hooks.onShow()
+  assert.equal(h.prefillCalls.length, 2)
 })

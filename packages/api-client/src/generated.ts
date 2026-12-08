@@ -84,6 +84,22 @@ export interface paths {
         patch: operations["FlowController_edit"];
         trace?: never;
     };
+    "/api/v1/activities/{id}/registrations/prefill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FlowController_registrationPrefill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/me/registrations": {
         parameters: {
             query?: never;
@@ -756,6 +772,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/membership-application/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ApplicationOrganizationController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/membership-application/organizations/{communityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ApplicationOrganizationController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/membership-application/organizations/{communityId}/payment-qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ApplicationOrganizationController_paymentQr"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/membership-application/organizations/{communityId}/application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaidMembershipController_status"];
+        put?: never;
+        post: operations["PaidMembershipController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/me/notifications": {
         parameters: {
             query?: never;
@@ -1012,6 +1092,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/{id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["AdminController_role"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounts/{id}/reset-password": {
         parameters: {
             query?: never;
@@ -1140,6 +1236,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/communities/{communityId}/membership/managers/{adminId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["CommunityMembershipController_grant"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/communities/{communityId}/membership/managers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CommunityMembershipController_managers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/communities/{communityId}/membership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CommunityMembershipController_get"];
+        put: operations["CommunityMembershipController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/communities/{communityId}/membership/payment-qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CommunityMembershipController_image"];
+        put?: never;
+        post: operations["CommunityMembershipController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/membership-fees/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MembershipOrganizationDirectoryController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/membership-applications/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaidMembershipReviewController_access"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/membership-applications/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaidMembershipReviewController_organizations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/membership-applications/organizations/{communityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaidMembershipReviewController_pending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/membership-applications/organizations/{communityId}/{applicationId}/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaidMembershipReviewController_proof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/membership-applications/organizations/{communityId}/{applicationId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaidMembershipReviewController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/activities/{id}/report": {
         parameters: {
             query?: never;
@@ -1172,6 +1428,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/activities/{id}/registrations/export-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminActivityController_registrationExportOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/activities/{id}/registrations/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminActivityController_registrationExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/activities/{id}/registrations/export-image-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminActivityController_registrationExportImageData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/activities": {
         parameters: {
             query?: never;
@@ -1180,6 +1484,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["AdminActivityController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/activities/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminActivityController_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2295,6 +2615,8 @@ export interface components {
         };
         QuestionDto: {
             publicToParticipants: boolean;
+            /** @enum {string|null} */
+            commonField?: "name" | "company" | "position" | null;
             id: string;
             /** @enum {string} */
             type: "short_text" | "long_text" | "single" | "multiple";
@@ -2419,6 +2741,12 @@ export interface components {
             currentRegisteredAt: string;
             cancelledAt: string | null;
         };
+        RegistrationPrefillDto: {
+            /** @description 本人最近成功提交的报名联系手机号，首次报名使用当前绑定手机号 */
+            contactPhone: string;
+            /** @description 本场可复用字段的预填值。无稳定字段标识的普通题目不会返回。 */
+            answers: components["schemas"]["AnswerInput"][];
+        };
         ActivityCountsDto: {
             all: number;
             ongoing: number;
@@ -2499,6 +2827,11 @@ export interface components {
             id?: string;
             /** @enum {string} */
             type: "short_text" | "long_text" | "single" | "multiple";
+            /**
+             * @description 短文本常用字段。省略时仅沿用题名和题型均未改变的原题标记；null 清除未锁定的标记。
+             * @enum {string|null}
+             */
+            commonField?: "name" | "company" | "position" | null;
             prompt: string;
             required: boolean;
             /**
@@ -2941,6 +3274,51 @@ export interface components {
         CommunityRecognitionInput: {
             isRegistered: boolean;
         };
+        ApplicationOrganizationDto: {
+            communityId: string;
+            communityName: string;
+        };
+        ApplicationOrganizationListDto: {
+            items: components["schemas"]["ApplicationOrganizationDto"][];
+            hasMore: boolean;
+        };
+        MembershipFeeDto: {
+            /** @enum {string} */
+            mode: "free" | "paid";
+            /** @description 人民币分，免费时为 0 */
+            amountCents: number;
+            /** @description 收费时展示的线下缴费说明 */
+            offlineInstructions: string | null;
+            /** @description 当前目标组织的收款二维码图片路径。免费或未配置收款码时为 null */
+            paymentQrUrl: string | null;
+        };
+        ApplicationOrganizationDetailDto: {
+            communityId: string;
+            communityName: string;
+            /** @description null 表示尚无入会费用配置 */
+            fee: components["schemas"]["MembershipFeeDto"] | null;
+        };
+        PaidMembershipApplicationDto: {
+            /** Format: uuid */
+            id: string;
+            communityId: string;
+            communityName: string;
+            /** @enum {string} */
+            status: "pending_review" | "approved";
+            /** @enum {string} */
+            mode: "free" | "paid";
+        };
+        PaidMembershipResultDto: {
+            application: components["schemas"]["PaidMembershipApplicationDto"] | null;
+        };
+        MembershipApplicationInput: {
+            /** @enum {string} */
+            mimeType?: "image/png" | "image/jpeg";
+            base64?: string;
+        };
+        PaidMembershipSubmittedDto: {
+            application: components["schemas"]["PaidMembershipApplicationDto"];
+        };
         NotificationDto: {
             id: string;
             activityId: string | null;
@@ -3014,7 +3392,7 @@ export interface components {
             username: string;
             displayName: string;
             /** @enum {string} */
-            role: "super_admin" | "operator";
+            role: "super_admin" | "operator" | "basic";
             active: boolean;
             mustChangePassword: boolean;
             createdAt: string;
@@ -3035,6 +3413,15 @@ export interface components {
             temporaryPassword: string;
             username: string;
             displayName: string;
+            /**
+             * @default operator
+             * @enum {string}
+             */
+            role: "operator" | "basic";
+        };
+        AdminRoleInput: {
+            /** @enum {string} */
+            role: "operator" | "basic";
         };
         AdminTemporaryPasswordInput: {
             temporaryPassword: string;
@@ -3118,6 +3505,50 @@ export interface components {
             canViewRoster: boolean;
             canRecognizeMembers: boolean;
         };
+        CommunityMembershipGrantInput: {
+            canManageMembership?: boolean;
+            canReviewMembershipApplications?: boolean;
+        };
+        CommunityMembershipManagerDto: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+            canManageMembership: boolean;
+            canReviewMembershipApplications: boolean;
+        };
+        CommunityMembershipManagersDto: {
+            items: components["schemas"]["CommunityMembershipManagerDto"][];
+        };
+        MembershipFeeInput: {
+            /** @enum {string} */
+            mode: "free" | "paid";
+            amountCents?: number;
+            offlineInstructions?: string | null;
+        };
+        MembershipReviewAccessDto: {
+            canReview: boolean;
+        };
+        ReviewOrganizationDto: {
+            id: string;
+            name: string;
+        };
+        ReviewOrganizationsDto: {
+            items: components["schemas"]["ReviewOrganizationDto"][];
+            hasMore: boolean;
+        };
+        PendingPaidApplicationDto: {
+            /** Format: uuid */
+            id: string;
+            displayName: string | null;
+            /** @description 提交时的应缴金额，单位为分 */
+            amountCents: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PendingPaidApplicationsDto: {
+            items: components["schemas"]["PendingPaidApplicationDto"][];
+            hasMore: boolean;
+        };
         ActivityReportDto: {
             id: string;
             title: string;
@@ -3154,6 +3585,25 @@ export interface components {
             total: number;
             hasMore: boolean;
         };
+        ActivityRegistrationExportColumnDto: {
+            key: string;
+            label: string;
+        };
+        ActivityRegistrationExportOptionsDto: {
+            columns: components["schemas"]["ActivityRegistrationExportColumnDto"][];
+            /** @description 当前 API 支持报名名单图片导出。缺省视为未启用。 */
+            imageAvailable?: boolean;
+        };
+        ActivityRegistrationExportInput: {
+            /** @enum {string} */
+            status: "all" | "active" | "cancelled";
+            columns: string[];
+        };
+        ActivityRegistrationExportImageDataDto: {
+            filenameStem: string;
+            headers: string[];
+            rows: (string | null)[][];
+        };
         AdminActivityDto: {
             id: string;
             title: string;
@@ -3174,6 +3624,23 @@ export interface components {
         AdminActivityListDto: {
             items: components["schemas"]["AdminActivityDto"][];
             total: number;
+            hasMore: boolean;
+        };
+        BasicActivitySummaryDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @enum {string} */
+            status: "published" | "cancelled" | "removed";
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            registrationCount: number;
+            attendanceCount: number;
+        };
+        BasicActivitySummaryListDto: {
+            items: components["schemas"]["BasicActivitySummaryDto"][];
             hasMore: boolean;
         };
         ActivityModerationOperationDto: {
@@ -4329,6 +4796,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistrationDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    FlowController_registrationPrefill: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationPrefillDto"];
                 };
             };
             400: {
@@ -6887,6 +7433,120 @@ export interface operations {
             };
         };
     };
+    ApplicationOrganizationController_list: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOrganizationListDto"];
+                };
+            };
+        };
+    };
+    ApplicationOrganizationController_detail: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                communityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOrganizationDetailDto"];
+                };
+            };
+        };
+    };
+    ApplicationOrganizationController_paymentQr: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                communityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaidMembershipController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                communityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaidMembershipResultDto"];
+                };
+            };
+        };
+    };
+    PaidMembershipController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                communityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MembershipApplicationInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaidMembershipSubmittedDto"];
+                };
+            };
+        };
+    };
     NotificationController_list: {
         parameters: {
             query?: {
@@ -8244,6 +8904,81 @@ export interface operations {
             };
         };
     };
+    AdminController_role: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRoleInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccountDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     AdminController_reset: {
         parameters: {
             query?: never;
@@ -8726,6 +9461,300 @@ export interface operations {
             };
         };
     };
+    CommunityMembershipController_grant: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                communityId: string;
+                adminId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommunityMembershipGrantInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    CommunityMembershipController_managers: {
+        parameters: {
+            query?: {
+                includeReview?: boolean;
+            };
+            header?: never;
+            path: {
+                communityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityMembershipManagersDto"];
+                };
+            };
+        };
+    };
+    CommunityMembershipController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                communityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        communityId?: string;
+                        communityName?: string;
+                        mode?: string | null;
+                        amountCents?: number | null;
+                        offlineInstructions?: string | null;
+                        paymentQrUrl?: string | null;
+                    };
+                };
+            };
+        };
+    };
+    CommunityMembershipController_save: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                communityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MembershipFeeInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    CommunityMembershipController_image: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                communityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CommunityMembershipController_upload: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                communityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvatarInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        paymentQrUrl?: string;
+                    };
+                };
+            };
+        };
+    };
+    MembershipOrganizationDirectoryController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            name: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    PaidMembershipReviewController_access: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipReviewAccessDto"];
+                };
+            };
+        };
+    };
+    PaidMembershipReviewController_organizations: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                mode?: "free" | "paid";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOrganizationsDto"];
+                };
+            };
+        };
+    };
+    PaidMembershipReviewController_pending: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                mode?: "free" | "paid";
+            };
+            header?: never;
+            path: {
+                communityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingPaidApplicationsDto"];
+                };
+            };
+        };
+    };
+    PaidMembershipReviewController_proof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                communityId: string;
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                };
+            };
+        };
+    };
+    PaidMembershipReviewController_approve: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                communityId: string;
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
     AdminActivityController_report: {
         parameters: {
             query?: never;
@@ -8867,6 +9896,226 @@ export interface operations {
             };
         };
     };
+    AdminActivityController_registrationExportOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityRegistrationExportOptionsDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    AdminActivityController_registrationExport: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityRegistrationExportInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    AdminActivityController_registrationExportImageData: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityRegistrationExportInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityRegistrationExportImageDataDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
     AdminActivityController_list: {
         parameters: {
             query?: {
@@ -8886,6 +10135,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminActivityListDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    AdminActivityController_summary: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BasicActivitySummaryListDto"];
                 };
             };
             400: {

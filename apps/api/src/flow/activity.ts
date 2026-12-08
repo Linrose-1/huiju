@@ -8,7 +8,9 @@ import {
   eq,
   gt,
   inArray,
+  isNotNull,
   lte,
+  ne,
   sql
 } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
@@ -19,7 +21,7 @@ import { registrations, registrationAnswers, registrationOperations } from '../d
 import { fail, FlowDatabase } from './common.js'
 import { complete, IdentityService } from './identity.js'
 import { registrationScopeEligible, requireRegistrationScope } from './community-roster.js'
-import { ActivityDto, ActivityListDto, AnswerInput, MyActivitySummaryDto, PublicMemberDto, RegistrationDto, RegistrationInput } from './dto.js'
+import { ActivityDto, ActivityListDto, AnswerInput, MyActivitySummaryDto, PublicMemberDto, RegistrationDto, RegistrationInput, RegistrationPrefillDto } from './dto.js'
 import { ActivityListQuery } from './activity-list-dto.js'
 import type { LeaderboardQuery } from './leaderboard-dto.js'
 import { readLeaderboard } from './leaderboard.js'
@@ -48,6 +50,15 @@ export function registrationState(activity: Activity, now = new Date()) {
     return 'full'
   }
   return 'open'
+}
+
+function requireRegistrationWindow(activity: Activity, now: Date, needsSeat: boolean) {
+  const state = registrationState(activity, now)
+  if (state === 'removed' || state === 'cancelled') {
+    fail('ACTIVITY_UNAVAILABLE', state === 'removed' ? '活动已下架' : '活动已取消', 409)
+  }
+  if (state === 'closed') fail('REGISTRATION_CLOSED', '报名已截止', 409)
+  if (needsSeat && state === 'full') fail('CAPACITY_FULL', '活动名额已满', 409)
 }
 
 export function validateAnswers(questions: Question[], answers: AnswerInput[]) {
@@ -102,6 +113,7 @@ export class ActivityService {
       .select({
         id: registrationQuestions.id,
         type: registrationQuestions.type,
+        commonField: registrationQuestions.commonField,
         prompt: registrationQuestions.prompt,
         required: registrationQuestions.required,
         publicToParticipants: registrationQuestions.publicToParticipants,
@@ -306,6 +318,37 @@ export class ActivityService {
     return this.registrationDto(row)
   }
 
+  async registrationPrefill(id: string, header?: string): Promise<RegistrationPrefillDto> {
+    const member = (await this.identity.require(header))!
+    const [activity] = await this.database.db.select().from(activities).where(eq(activities.id, id)).limit(1)
+    if (!activity || activity.lifecycle === 'draft') fail('NOT_FOUND', '活动不存在', 404)
+    if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
+    requireRegistrationWindow(activity, new Date(), true)
+    await requireRegistrationScope(this.database.db, activity, member.id)
+
+    // Cancellation and answer edits do not change the time of the last successful contact submission.
+    const db = this.database.db
+    const [lastRegistration] = await db.select({ contactPhone: registrations.contactPhone })
+      .from(registrations).where(eq(registrations.memberId, member.id))
+      .orderBy(desc(registrations.currentRegisteredAt), desc(registrations.id)).limit(1)
+    const targetQuestions = await db.select({ id: registrationQuestions.id, commonField: registrationQuestions.commonField })
+      .from(registrationQuestions).where(and(eq(registrationQuestions.activityId, id), isNotNull(registrationQuestions.commonField)))
+      .orderBy(asc(registrationQuestions.sortOrder), asc(registrationQuestions.id))
+    const answers: AnswerInput[] = []
+    const answerText = sql<string>`json_unquote(${registrationAnswers.answer})`
+    for (const { id: questionId, commonField } of targetQuestions) {
+      if (!commonField) continue
+      const [latest] = await db.select({ value: answerText }).from(registrationAnswers)
+        .innerJoin(registrations, eq(registrationAnswers.registrationId, registrations.id))
+        .innerJoin(registrationQuestions, and(eq(registrationAnswers.questionId, registrationQuestions.id), eq(registrations.activityId, registrationQuestions.activityId)))
+        .where(and(eq(registrations.memberId, member.id), ne(registrations.activityId, id), eq(registrationQuestions.commonField, commonField),
+          sql`json_type(${registrationAnswers.answer}) = 'STRING'`, sql`regexp_like(${answerText}, '[^[:space:]]')`))
+        .orderBy(desc(registrationAnswers.createdAt), desc(registrations.currentRegisteredAt), desc(registrationAnswers.id)).limit(1)
+      if (latest) answers.push({ questionId, value: latest.value })
+    }
+    return { contactPhone: lastRegistration?.contactPhone ?? member.boundPhone!, answers }
+  }
+
   async leaderboard(query: LeaderboardQuery, header?: string) {
     const member = (await this.identity.require(header))!
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先完善手机号、头像和用户名称', 403)
@@ -434,16 +477,7 @@ export class ActivityService {
         // An already accepted request must never occupy another seat.
         return
       }
-      const state = registrationState(activity, now)
-      if (state === 'removed' || state === 'cancelled') {
-        fail('ACTIVITY_UNAVAILABLE', state === 'removed' ? '活动已下架' : '活动已取消', 409)
-      }
-      if (state === 'closed') {
-        fail('REGISTRATION_CLOSED', '报名已截止', 409)
-      }
-      if (action === 'register' && state === 'full') {
-        fail('CAPACITY_FULL', '活动名额已满', 409)
-      }
+      requireRegistrationWindow(activity, now, action === 'register')
       if (action === 'register') await requireRegistrationScope(tx, activity, member.id, true)
       if (action === 'edit' && existing?.status !== 'active') {
         fail('REGISTRATION_NOT_FOUND', '没有可修改的有效报名', 404)

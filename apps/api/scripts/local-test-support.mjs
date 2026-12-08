@@ -1,4 +1,6 @@
 import { URL } from 'node:url'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 // Imported only by the explicit local test runner, never by the production app.
 export const localCode = 'huiju-local-test'
 export const localAppId = 'huiju-local-test-v1'
@@ -16,10 +18,21 @@ export function assertLocalTestTarget(env, args) {
   if (env.NODE_ENV !== 'development' || !args.includes('--local-test')) {
     throw new Error('Local test requires NODE_ENV=development and --local-test')
   }
-  const target = new URL(env.DATABASE_URL || 'invalid:')
+  return isolatedTestDatabaseUrl(env)
+}
+
+export function isolatedTestDatabaseUrl(env) {
+  const target = new URL(env.TEST_DATABASE_URL || 'invalid:')
   if (target.protocol !== 'mysql:' || target.hostname !== '127.0.0.1'
-    || (target.port && target.port !== '3306') || target.pathname !== '/huiju') {
-    throw new Error('Local test only supports the authorized 127.0.0.1:3306/huiju database')
+    || (target.port && target.port !== '3306') || target.pathname !== '/huiju_isolated_test' || target.search) {
+    throw new Error('TEST_DATABASE_URL must point to 127.0.0.1:3306/huiju_isolated_test')
+  }
+  return target.href
+}
+
+export function useIsolatedTestMedia(env) {
+  for (const purpose of ['ADVERTISING', 'AVATAR', 'CIRCLE', 'COMMUNITY_PAYMENT_QR', 'COVER', 'MEMBER_QR']) {
+    env[`LOCAL_${purpose}_DIRECTORY`] = join(tmpdir(), 'huiju-isolated-test-media', purpose.toLowerCase())
   }
 }
 

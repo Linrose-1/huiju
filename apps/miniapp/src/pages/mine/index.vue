@@ -1,11 +1,12 @@
 <script setup lang="ts">
+/* global getCurrentPages: readonly */
 import TabHeader from '@/components/base/TabHeader.vue'
 import { defaultBrandName, usePlatformBrand } from '@/services/platform-brand'
 import { computed, ref, watch } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { useSessionStore } from '@/stores/session'
 import { api, errorMessage } from '@/services/api'
-import type { MyActivitySummary } from '@/services/api/types'
+import type { MyActivitySummary, ApplicationOrganization } from '@/services/api/types'
 import { chinaParts } from '@/services/presentation'
 import { mediaUrl, LOCAL_TEST } from '@/services/api/environment'
 import { navigate, routes, loginPage, requireProfile } from '@/services/navigation'
@@ -24,6 +25,19 @@ const startLabel = computed(() => {
 const unreadCount = ref(0)
 const canEditContent = ref(false)
 const canViewRoster = ref(false)
+const contextCommunityId = ref('')
+const targetOrganization = ref<ApplicationOrganization | null>(null)
+function syncContextCommunity() {
+  if (typeof getCurrentPages !== 'function') return
+  const current = getCurrentPages().slice(-1)[0] as { options?: Record<string, unknown> } | undefined
+  contextCommunityId.value = typeof current?.options?.communityId === 'string' ? current.options.communityId.trim() : ''
+}
+const membershipSubtitle = computed(() => targetOrganization.value?.communityName || '查看组织会员认定说明')
+function openMembershipEntry() {
+  syncContextCommunity()
+  const targetId = contextCommunityId.value
+  navigate(targetId ? `${routes.membershipApply}?communityId=${encodeURIComponent(targetId)}` : routes.membershipOrganizations)
+}
 const backgroundUrl = ref(''), backgroundError = ref(''), backgroundFailed = ref(false)
 let backgroundGeneration = 0
 async function loadBackground() {
@@ -64,17 +78,24 @@ async function chooseTestActor() {
   } finally { switching.value = false }
 }
 async function load() {
+  syncContextCommunity()
   const current = ++generation
   let token = session.token, epoch = session.epoch
   const isCurrent = () => current === generation && token === session.token && epoch === session.epoch
   summary.value = null; unreadCount.value = 0; error.value = ''; loading.value = false
   canEditContent.value = false
   canViewRoster.value = false
+  targetOrganization.value = null
   loading.value = true
   try {
     await bootstrapIdentity()
     if (current !== generation) return
     token = session.token; epoch = session.epoch
+    if (contextCommunityId.value) {
+      void Promise.resolve().then(() => api.applicationOrganization(contextCommunityId.value)).then(detail => {
+        if (isCurrent()) targetOrganization.value = { communityId: detail.communityId, communityName: detail.communityName }
+      }).catch(() => undefined)
+    }
     if (!session.member?.profileComplete) return
     void Promise.resolve().then(() => api.communityAccess()).then(access => {
       if (isCurrent()) canViewRoster.value = access.canViewRoster
@@ -105,7 +126,7 @@ finally {
     session.clear()
     summary.value = null
 } }
-watch(() => [session.token, session.epoch], () => { summary.value = null; unreadCount.value = 0; loading.value = false; canEditContent.value = false; canViewRoster.value = false }, { flush: 'sync' })
+watch(() => [session.token, session.epoch], () => { summary.value = null; unreadCount.value = 0; loading.value = false; canEditContent.value = false; canViewRoster.value = false; targetOrganization.value = null }, { flush: 'sync' })
 onShow(() => { active = true; void load() })
 onHide(() => { active = false; generation++ })
 onUnload(() => { active = false; generation++ })
@@ -353,6 +374,11 @@ onUnload(() => { active = false; generation++ })
             {{ '>' }}
           </text>
         </view>
+        <button class="menu-row row membership-entry" hover-class="menu-pressed" @click="openMembershipEntry">
+          <view class="menu-icon"><uni-icons type="auth" size="48rpx" color="#17543d" /></view>
+          <view class="grow"><view class="tile-title">申请成为在册会员</view><view class="muted small">{{ membershipSubtitle }}</view></view>
+          <text class="entry-arrow" aria-hidden="true">›</text>
+        </button>
         <button v-if="brand.partners.length" class="menu-row row partner-entry" hover-class="menu-pressed" @click="navigate(routes.partners)">
           <view class="menu-icon"><uni-icons type="link" size="48rpx" color="#17543d" /></view>
           <view class="grow"><view class="tile-title">合作小程序</view><view class="muted small">查看合作入口</view></view>
@@ -451,8 +477,10 @@ onUnload(() => { active = false; generation++ })
 .menu-row + .menu-row { border-top: 1rpx solid #eaeeeb; }
 .menu-icon { width: 68rpx; flex-shrink: 0; display: flex; justify-content: center; align-items: center; }
 .menu-row .small { line-height: 1.55; }
-.partner-entry { width: 100%; margin: 0; border-radius: 0; text-align: left; background: #f0f6f2; line-height: inherit; }
-.partner-entry::after { border: 0; }
+.membership-entry, .partner-entry { width: 100%; margin: 0; border-radius: 0; text-align: left; line-height: inherit; }
+.membership-entry::after, .partner-entry::after { border: 0; }
+.membership-entry { background: transparent; }
+.partner-entry { background: #f0f6f2; }
 .tile-pressed, .menu-pressed { background: #f0f6f2; }
 .logout { min-height: 88rpx; margin: 26rpx auto 0; font-size: 24rpx; color: #7b8680; }
 @media (max-width: 350px) {

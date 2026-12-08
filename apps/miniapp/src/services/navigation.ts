@@ -13,6 +13,8 @@ export const routes = {
   fellows: '/pages/member/fellows', connection: '/pages/member/connection', friendRequests: '/pages/member/friend-requests',
   leaderboard: '/pages/leaderboard/index',
   communityMembers: '/pages/community/members',
+  membershipOrganizations: '/pages/community/organizations',
+  membershipApply: '/pages/community/apply',
   invitation: '/pages/invitation/index',
   partners: '/pages/mine/partners',
   activityDraft: '/pages/assistant/activity-draft',

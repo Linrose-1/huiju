@@ -22,7 +22,7 @@ function fixture(initial?: 'active' | 'cancelled', defaultRecords = false) {
       if (table === registrationQuestions || table === registrationAnswers) return []
       throw new Error('Ordinary registration must not access recommendation storage')
     }
-    const query = { where: () => query, limit: async () => result(), for: async () => result(), then: (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve) }
+    const query = { where: () => query, orderBy: () => query, limit: async () => result(), for: async () => result(), then: (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve) }
     return query
   } })
   const tx = { select,
@@ -77,4 +77,17 @@ describe('recommendation attribution joins the existing registration transaction
     expect(f.registration).toBeUndefined()
     expect(f.operations).toEqual([])
   })
+})
+
+it('a successful re-registration replaces the saved contact and submission timestamp used by prefill', async () => {
+  const f = fixture('cancelled')
+  const previousSubmission = new Date('2000-01-01')
+  f.registration!.currentRegisteredAt = previousSubmission
+  expect(await f.service.registrationPrefill('activity', 'session')).toEqual({ contactPhone: input.contactPhone, answers: [] })
+  const contactPhone = '+12025550123'
+  await expect(f.service.write('activity', 'session', 'register', { answers: [], contactPhone })).resolves.toMatchObject({ contactPhone })
+  expect(Number(f.registration!.currentRegisteredAt)).toBeGreaterThan(Number(previousSubmission))
+  expect(await f.service.registrationPrefill('activity', 'session')).toEqual({ contactPhone, answers: [] })
+  await f.service.write('activity', 'session', 'register', { answers: [], contactPhone: '+12025550124' })
+  expect(await f.service.registrationPrefill('activity', 'session')).toEqual({ contactPhone, answers: [] })
 })

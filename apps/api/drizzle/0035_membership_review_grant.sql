@@ -1,0 +1,1 @@
+ALTER TABLE `community_admin_grants` ADD `can_review_membership_applications` boolean DEFAULT false NOT NULL;

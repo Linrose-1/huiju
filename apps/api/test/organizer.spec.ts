@@ -23,6 +23,33 @@ const base = { ...activityValues(input), organizerMemberId: 'owner', lifecycle: 
 const now = new Date('2030-01-01T00:00:00Z')
 
 describe('organizer write boundaries', () => {
+  it('allows one short-text question for each common field and preserves existing markers on legacy edits', async () => {
+    const name = { id: randomUUID(), prompt: '称呼', type: 'short_text', required: false, options: null, commonField: 'name' } as const
+    const legacyInput = { ...input, questions: [{ id: name.id, prompt: name.prompt, type: name.type, required: false }] }
+    const stored = [name as Question]
+    const locked = { ...base, hasRegistrationEver: true }
+    expect(validateActivityEdit(locked, stored, legacyInput, now)).toMatchObject({ sameQuestions: true, nextQuestions: [{ commonField: 'name' }] })
+    const clear = { ...legacyInput, questions: [{ ...name, commonField: null }] }
+    expect(validateActivityEdit(base, stored, clear, now)).toMatchObject({ sameQuestions: false, nextQuestions: [{ commonField: null }] })
+    expect(() => validateActivityEdit(locked, stored, clear, now)).toThrow('不能修改或删除')
+    expect(() => validateActivityEdit(base, stored, { ...legacyInput, questions: [...legacyInput.questions, { ...name, id: undefined }] }, now)).toThrow('只能添加一次')
+    expect(() => activityValues({ ...input, questions: [{ ...name, type: 'long_text' }] })).toThrow('必须是短文本')
+    const invalid = plainToInstance(ActivityWriteInput, { ...input, questions: [{ ...name, commonField: 'unknown' }] })
+    expect((await validate(invalid))[0]?.children?.[0]?.children?.[0]?.property).toBe('commonField')
+  })
+
+  it('inherits omitted common fields only if an existing question keeps its prompt and type', () => {
+    const saved = { id: randomUUID(), prompt: '公司', type: 'short_text', required: false, options: null, commonField: 'company' } as Question
+    const previous = [saved]
+    const legacy = { id: saved.id, prompt: saved.prompt, type: saved.type, required: saved.required }
+    const edit = (question: typeof legacy) => ({ ...input, questions: [question] })
+    expect(validateActivityEdit(base, previous, edit({ ...legacy, prompt: ' 公司 ', required: true }), now).nextQuestions[0]?.commonField).toBe('company')
+    for (const changed of [{ ...legacy, prompt: '部门' }, { ...legacy, type: 'long_text' as const }]) {
+      expect(validateActivityEdit(base, previous, edit(changed), now).nextQuestions[0]?.commonField).toBeNull()
+      expect(() => validateActivityEdit({ ...base, hasRegistrationEver: true }, previous, edit(changed), now)).toThrow('已有报名记录')
+    }
+  })
+
   it.each([false, true])('returns the committed draft and original questions when a create response is lost (repeat=%s)', async repeat => {
     const member = { id: 'owner', boundPhone: 'test', displayName: '甲', avatarUrl: '/avatar', avatarSetByUser: true, nameSetByUser: true }
     const original = { ...base, id: randomUUID(), communityId: randomUUID() }

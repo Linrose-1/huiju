@@ -12,6 +12,7 @@ import {
   mysqlTable,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from 'drizzle-orm/mysql-core'
 import { adminAccounts, members } from './members.js'
@@ -21,6 +22,8 @@ import type { ActivityImageData } from '../../flow/activity-images.js'
 
 export const registrationScopes = ['all', 'registered', 'unregistered'] as const
 export type RegistrationScope = typeof registrationScopes[number]
+export const registrationCommonFields = ['name', 'company', 'position'] as const
+export type RegistrationCommonField = typeof registrationCommonFields[number]
 
 export const audienceTypes = ['member', 'friend', 'all', 'other'] as const
 export type ActivityAudienceType = typeof audienceTypes[number]
@@ -133,6 +136,7 @@ export const registrationQuestions = mysqlTable(
       }),
     type: mysqlEnum('type', ['short_text', 'long_text', 'single', 'multiple'])
       .notNull(),
+    commonField: mysqlEnum('common_field', registrationCommonFields),
     prompt: text('prompt').notNull(),
     required: boolean('required').notNull().default(false),
     publicToParticipants: boolean('public_to_participants').notNull().default(false),
@@ -151,6 +155,8 @@ export const registrationQuestions = mysqlTable(
       table.activityId,
       table.sortOrder,
     ),
+    uniqueIndex('registration_questions_activity_common_field_uq').on(table.activityId, table.commonField),
+    check('registration_questions_common_field_short_text_ck', sql`${table.commonField} is null or ${table.type} = 'short_text'`),
   ],
 )
 

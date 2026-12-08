@@ -1,13 +1,14 @@
 import { useSessionStore } from '@/stores/session'
 import { API_BASE_URL, NETWORK_DEBUG } from './environment'
 import type { SpecialInviteCode, SpecialInviteList, SpecialInviteVerified } from './types'
-import type { FellowList, ConnectionPath, MemberSocial, FriendRequest, CircleInbox } from './types'
-import type { CommunityAccess, CommunityRoster, CommunityRosterMember } from './types'
+import type { FellowList, ConnectionPath } from './types'
+import type { MemberSocial, FriendRequest, CircleInbox, CircleComment } from './types'
+import type { CommunityAccess, CommunityRoster, CommunityRosterMember, ApplicationOrganizationList, ApplicationOrganizationDetail, MembershipApplicationState, MembershipApplicationSubmitInput, MembershipApplicationSubmitResult } from './types'
 import type { Leaderboard, LeaderboardPeriod, LeaderboardKind } from './types'
 import type { AdvertisingPublicAdList, AdvertisingIntroduction, AdvertisingBackground } from './types'
 import type { ActivityCreateInput, ActivityList, ActivitySearchResult, ActivityQuestionHistory, WechatQr } from './types'
-import type { CircleComment, CirclePost, CircleList, CircleWriteInput, CircleIntentList, CircleImage, Attendance, CommentList, ReviewList, FeedbackContext, ReviewStats, AiActivityDraftResult, DraftConversation, DraftReplyContext } from './types'
-import type { Member, Activity, Session, Registration, RegistrationInput, ActivityWriteInput, ManagedActivity, ReadingList, ReadingStats, ProfileDetails, ProfileDetailsInput, CardSettings, MemberCard, ManagedActivityList, RegistrationList, PublicRoster, OrganizerRoster, NotificationList } from './types'
+import type { CirclePost, CircleList, CircleWriteInput, CircleIntentList, CircleImage, Attendance, CommentList, ReviewList, FeedbackContext, ReviewStats, AiActivityDraftResult, DraftConversation, DraftReplyContext } from './types'
+import type { Member, Activity, Session, Registration, RegistrationInput, RegistrationPrefill, ActivityWriteInput, ManagedActivity, ReadingList, ReadingStats, ProfileDetails, ProfileDetailsInput, CardSettings, MemberCard, ManagedActivityList, RegistrationList, PublicRoster, OrganizerRoster, NotificationList } from './types'
 export class ApiError extends Error {
   constructor(public code: string, message: string, public status = 0) { super(message) }
 }
@@ -76,6 +77,10 @@ async function memberMutation(path: string, method: 'POST', body: object) {
 }
 export const api = {
   communityAccess: () => request<CommunityAccess>('/communities/xuejia/me', 'GET', undefined, true),
+  applicationOrganizations: (query: ListQuery = {}) => request<ApplicationOrganizationList>(`/membership-application/organizations?${listQuery(query)}`, 'GET', undefined, true),
+  applicationOrganization: (communityId: string) => request<ApplicationOrganizationDetail>(`/membership-application/organizations/${encodeURIComponent(communityId)}`, 'GET', undefined, true),
+  membershipApplication: (communityId: string) => request<MembershipApplicationState>(`/membership-application/organizations/${encodeURIComponent(communityId)}/application`, 'GET', undefined, true),
+  submitMembershipApplication: (communityId: string, input: MembershipApplicationSubmitInput = {}) => request<MembershipApplicationSubmitResult>(`/membership-application/organizations/${encodeURIComponent(communityId)}/application`, 'POST', input, true),
   communityMembers: (offset: number) => request<CommunityRoster>(`/communities/xuejia/members?offset=${offset}&limit=20`, 'GET', undefined, true),
   setCommunityMembership: (memberId: string, isRegistered: boolean) => request<CommunityRosterMember>(`/communities/xuejia/members/${encodeURIComponent(memberId)}`, 'PUT', { isRegistered }, true),
   myActivitySummary: () => request<import('./types').MyActivitySummary>('/members/me/activity-summary', 'GET', undefined, true),
@@ -172,6 +177,7 @@ export const api = {
   activity: (id: string) => request<Activity>(`/activities/${encodeURIComponent(id)}`),
   roster: (id: string, query: ListQuery = {}) => request<PublicRoster>(`/activities/${encodeURIComponent(id)}/registrations?${listQuery(query)}`),
   register: (id: string, input: RegistrationInput) => request<Registration>(`/activities/${encodeURIComponent(id)}/registrations`, 'POST', input, true),
+  registrationPrefill: (id: string) => request<RegistrationPrefill>(`/activities/${encodeURIComponent(id)}/registrations/prefill`, 'GET', undefined, true),
   activityQuestionHistory: (offset = 0) => request<ActivityQuestionHistory>(`/members/me/activity-question-history?offset=${offset}&limit=20`, 'GET', undefined, true),
   myRegistration: async (id: string) => {
     const registration = await request<Registration | null>(`/activities/${encodeURIComponent(id)}/registrations/me`, 'GET', undefined, true)

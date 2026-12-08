@@ -1,30 +1,44 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { adminApi, AdminRequestError, errorMessage, isSuperAdmin, session } from './services/admin'
+import { adminApi, AdminRequestError, adminRoleLabels, canReviewMembershipApplications, errorMessage, isBasicAdmin, isSuperAdmin, refreshMembershipReviewAccess, session } from './services/admin'
 import { allowedRoute, router } from './router'
-import { brand, refreshBrand } from './services/brand'
+import { brand as platformBrand, refreshBrand } from './services/brand'
 
 const route = useRoute()
 const ready = ref(false)
 const startupError = ref('')
 const loggingOut = ref(false)
 const restoring = ref(false)
-const navigation = [
+const brand = computed(() => isBasicAdmin.value ? { displayName: '有聚点', visible: true, logoUrl: null } : platformBrand)
+const navigation: { title: string; superAdmin?: boolean; items: { path: string; label: string; review?: boolean }[] }[] = [
   { title: '概览', items: [{ path: '/analytics', label: '运营看板' }, { path: '/engagement', label: '会员活跃' }] },
   { title: '运营管理', items: [
     { path: '/activities', label: '活动管理' }, { path: '/members', label: '会员查询' },
     { path: '/circle', label: '学友圈管理' }, { path: '/feedback', label: '评论与点评' },
     { path: '/advertising', label: '首页广告' }, { path: '/content', label: '运营文案' },
+    { path: '/membership-applications', label: '入会申请审核', review: true },
   ] },
   { title: '系统设置', superAdmin: true, items: [
-    { path: '/brand', label: '品牌设置' }, { path: '/mcp-settings', label: 'MCP 接入设置' },
+    { path: '/brand', label: '品牌设置' }, { path: '/membership-fees', label: '组织会费' }, { path: '/mcp-settings', label: 'MCP 接入设置' },
     { path: '/accounts', label: '运营账号' },
   ] },
 ]
-const pageLabel = computed(() => route.meta?.title ?? (route.path === '/password' ? '修改密码'
-  : navigation.flatMap(group => group.items).find(item => item.path === route.path)?.label ?? '管理后台'))
+const basicNavigation = [{ title: '活动', superAdmin: false, items: [{ path: '/activities', label: '活动汇总' }] }]
+const visibleNavigation = computed(() => isBasicAdmin.value ? basicNavigation : navigation.map(group => ({
+  ...group,
+  items: group.items.filter(item => !item.review || canReviewMembershipApplications.value),
+})))
+const pageLabel = computed(() => {
+  if (isBasicAdmin.value) return route.path.replace(/\/$/, '').toLowerCase() === '/password' ? '修改密码' : '活动汇总'
+  return route.meta?.title ?? (route.path === '/password' ? '修改密码'
+    : navigation.flatMap(group => group.items).find(item => item.path === route.path)?.label ?? '管理后台')
+})
+
+function loadPlatformBrand() {
+  if (session.account && !isBasicAdmin.value) void refreshBrand().catch(() => {})
+}
 
 function accountAction(command: string) {
   if (command === 'password') void router.push('/password')
@@ -40,9 +54,14 @@ async function restore() {
   }
   if (!startupError.value) {
     await router.isReady()
+    if (session.account && !isBasicAdmin.value) {
+      if (route.meta?.membershipReview) await refreshMembershipReviewAccess()
+      else void refreshMembershipReviewAccess()
+    }
     session.initialized = true
     await router.replace(allowedRoute(route.path) ?? route.fullPath ?? route.path)
     ready.value = true
+    loadPlatformBrand()
   }
   restoring.value = false
 }
@@ -57,12 +76,23 @@ watch(() => session.epoch, () => {
   if (ready.value) {
     const redirect = allowedRoute(route.path)
     if (redirect) void router.replace(redirect)
+    if (session.account && !isBasicAdmin.value) {
+      void refreshMembershipReviewAccess()
+      loadPlatformBrand()
+    }
   }
 })
+watch(canReviewMembershipApplications, granted => {
+  if (ready.value && !granted && route.meta?.membershipReview) void router.replace(allowedRoute(route.path) ?? '/analytics')
+})
+function refreshReviewOnFocus() {
+  if (ready.value && session.account && !isBasicAdmin.value) void refreshMembershipReviewAccess()
+}
 onMounted(restore)
-onMounted(() => { void refreshBrand().catch(() => {}) })
-watch(() => [brand.displayName, brand.visible], () => {
-  if (globalThis.document) globalThis.document.title = `${brand.visible ? brand.displayName + ' ' : ''}管理后台`
+onMounted(() => globalThis.window.addEventListener('focus', refreshReviewOnFocus))
+onScopeDispose(() => globalThis.window?.removeEventListener('focus', refreshReviewOnFocus))
+watch(() => [brand.value.displayName, brand.value.visible], () => {
+  if (globalThis.document) globalThis.document.title = `${brand.value.visible ? brand.value.displayName + ' ' : ''}管理后台`
 }, { immediate: true })
 </script>
 
@@ -127,7 +157,7 @@ watch(() => [brand.displayName, brand.visible], () => {
             :loading="loggingOut"
           >
             <span class="identity-name">{{ session.account.displayName }}</span>
-            <span class="identity-role">{{ isSuperAdmin ? '超级管理员' : '普通运营' }}</span>
+            <span class="identity-role">{{ adminRoleLabels[session.account.role] }}</span>
             <span
               class="menu-chevron"
               aria-hidden="true"
@@ -156,7 +186,7 @@ watch(() => [brand.displayName, brand.visible], () => {
         aria-label="后台导航"
       >
         <template
-          v-for="group in navigation"
+          v-for="group in visibleNavigation"
           :key="group.title"
         >
           <div
@@ -180,7 +210,7 @@ watch(() => [brand.displayName, brand.visible], () => {
         </template>
       </nav>
       <main class="page-main">
-        <router-view :key="`${session.epoch}:${route.path}`" />
+        <router-view v-if="!isBasicAdmin || !allowedRoute(route.path)" :key="`${session.epoch}:${route.path}`" />
       </main>
     </div>
   </div>

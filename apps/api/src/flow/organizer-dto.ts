@@ -4,7 +4,7 @@ import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, 
 import { ActivityDto, ActivityCountsDto, PublicMemberDto, RegistrationDto } from './dto.js'
 import type { DescriptionDelta } from './activity-description.js'
 import { DescriptionDeltaDto } from './activity-description-dto.js'
-import { audienceTypes, registrationScopes, type ActivityAudienceType, type RegistrationScope } from '../database/schema/activities.js'
+import { audienceTypes, registrationCommonFields, registrationScopes, type ActivityAudienceType, type RegistrationCommonField, type RegistrationScope } from '../database/schema/activities.js'
 
 export class CoverUploadDto {
   @ApiProperty() coverUrl!: string
@@ -25,6 +25,8 @@ export class QuestionWriteInput {
   @ApiPropertyOptional() @IsOptional() @IsUUID() id?: string
   @ApiProperty({ enum: ['short_text', 'long_text', 'single', 'multiple'] })
   @IsIn(['short_text', 'long_text', 'single', 'multiple']) type!: 'short_text' | 'long_text' | 'single' | 'multiple'
+  @ApiPropertyOptional({ enum: registrationCommonFields, nullable: true, description: '短文本常用字段。省略时仅沿用题名和题型均未改变的原题标记；null 清除未锁定的标记。' })
+  @IsOptional() @IsIn(registrationCommonFields) commonField?: RegistrationCommonField | null
   @ApiProperty() @IsString() @Length(1, 1000) @Matches(/\S/) prompt!: string
   @ApiProperty() @IsBoolean() required!: boolean
   @ApiPropertyOptional({ default: false, description: '仅有效报名会员可见；已有报名后只能关闭' }) @ValidateIf((_object, value) => value !== undefined) @IsBoolean() publicToParticipants?: boolean

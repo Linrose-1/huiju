@@ -1,8 +1,14 @@
-import { computed, reactive } from 'vue'
+import { computed, reactive, shallowRef } from 'vue'
 import { createApiClient } from '../../../../packages/api-client/src/index'
 import type { components } from '../../../../packages/api-client/src/generated'
 
 export type AdminAccount = components['schemas']['AdminAccountDto']
+export type EditableAdminRole = 'operator' | 'basic'
+export const adminRoleLabels: Record<EditableAdminRole | 'super_admin', string> = {
+  super_admin: '超级管理员',
+  operator: '普通运营',
+  basic: '基本管理员',
+}
 export type MemberSummary = components['schemas']['AdminMemberSummaryDto']
 export type MemberDetail = components['schemas']['AdminMemberDetailDto']
 export type FeedbackItem = components['schemas']['ModerationItemDto']
@@ -13,6 +19,9 @@ export type AnalyticsEvent = components['schemas']['AnalyticsEventDto']
 export type AnalyticsMember = components['schemas']['AnalyticsMemberDto']
 export type ActivityReport = components['schemas']['ActivityReportDto']
 export type ActivityRegistration = components['schemas']['ActivityRegistrationDto']
+export type ActivityRegistrationStatusFilter = 'all' | 'active' | 'cancelled'
+export type ActivityRegistrationExportOptions = components['schemas']['ActivityRegistrationExportOptionsDto']
+export type ActivityRegistrationExportImageData = components['schemas']['ActivityRegistrationExportImageDataDto']
 export type ContentHistory = components['schemas']['AuditDto']
 export type ContentEditor = components['schemas']['EditorDto']
 export type CirclePost = components['schemas']['CirclePostDto']
@@ -24,6 +33,7 @@ type AdminSession = components['schemas']['AdminSessionDto']
 export const client = createApiClient('')
 export const session = reactive({ account: null as AdminAccount | null, csrfToken: '', epoch: 0, initialized: false })
 export const isSuperAdmin = computed(() => session.account?.role === 'super_admin')
+export const isBasicAdmin = computed(() => session.account?.role === 'basic')
 export function clearSession() {
   session.epoch += 1
   session.account = null
@@ -37,6 +47,8 @@ export class AdminRequestError extends Error {
 const messages: Record<string, string> = {
   BRAND_VERSION_CONFLICT: '品牌设置已被其他管理员更新，请点击“重新读取”后再保存。',
   INVALID_BRAND_NAME: '展示名称须为1至30字。',
+  INVALID_COMMUNITY_PAYMENT_QR: '未识别到二维码，请上传清晰的二维码图片。',
+  INVALID_REGISTRATION_EXPORT_COLUMN: '可导出的列已变更，请关闭导出窗口后重新选列。',
   ADMIN_LOGIN_LIMITED: '登录尝试过于频繁，请稍后再试。',
   ADMIN_LOGIN_FAILED: '账号或密码不正确，请重试。',
   ADMIN_SESSION_REQUIRED: '登录已失效，请重新登录。',
@@ -69,7 +81,42 @@ export async function unwrap<T>(request: Promise<Result<T>>, epoch = session.epo
   return result.data
 }
 export const options = () => ({ credentials: 'include' as const, headers: { 'X-CSRF-Token': session.csrfToken } })
+const reviewAccess = shallowRef<{ epoch: number; granted: boolean }>()
+let pendingReviewAccess: { epoch: number; result: Promise<boolean> } | undefined
+export const canReviewMembershipApplications = computed(() =>
+  Boolean(session.account && !isBasicAdmin.value && reviewAccess.value?.epoch === session.epoch && reviewAccess.value.granted),
+)
+
+export function refreshMembershipReviewAccess() {
+  if (!session.account || isBasicAdmin.value) return Promise.resolve(false)
+  const epoch = session.epoch
+  if (pendingReviewAccess?.epoch === epoch) return pendingReviewAccess.result
+  const result = unwrap(client.GET('/api/v1/admin/membership-applications/access', {
+    credentials: 'include', cache: 'no-store',
+  }), epoch).then(value => value.canReview === true).catch(() => false).then(granted => {
+    if (pendingReviewAccess?.epoch === epoch) pendingReviewAccess = undefined
+    if (session.epoch !== epoch) return false
+    reviewAccess.value = { epoch, granted }
+    return granted
+  })
+  pendingReviewAccess = { epoch, result }
+  return result
+}
+
 const csrfHeader = () => ({ 'X-CSRF-Token': session.csrfToken })
+function registrationExportFilename(disposition: string | null) {
+  const header = disposition ?? ''
+  const encoded = header.match(/(?:^|;)\s*filename\*\s*=\s*utf-8'[^']*'([^;]+)/i)?.[1]
+  const plain = header.match(/(?:^|;)\s*filename\s*=\s*(?:"([^"]*)"|([^;]*))/i)
+  let name = (plain?.[1] ?? plain?.[2] ?? '').trim()
+  if (encoded) {
+    try { name = decodeURIComponent(encoded.trim()) } catch { /* Fall back to filename. */ }
+  }
+  const basename = name.split(/[\\/]/).at(-1)?.trim() ?? ''
+  return basename.length > 5 && /\.xlsx$/i.test(basename) && [...basename].every(char => char.charCodeAt(0) >= 32 && char.charCodeAt(0) !== 127)
+    ? basename
+    : '报名名单.xlsx'
+}
 function acceptSession(value: AdminSession) {
   session.epoch += 1
   session.account = value.account
@@ -85,7 +132,22 @@ export const adminApi = {
   engagement: (query: EngagementQuery) => unwrap(client.GET('/api/v1/admin/analytics/members', { ...options(), params: { query } })),
   exportEngagement: (query: EngagementQuery) => unwrap(client.GET('/api/v1/admin/analytics/export', { ...options(), parseAs: 'text', params: { query } })),
   activityReport: (id: string) => unwrap(client.GET('/api/v1/admin/activities/{id}/report', { ...options(), params: { path: { id } } })),
-  activityRegistrations: (id: string, offset: number, status: 'all' | 'active' | 'cancelled') => unwrap(client.GET('/api/v1/admin/activities/{id}/registrations', { ...options(), params: { path: { id }, query: { offset, status } } })),
+  activityRegistrations: (id: string, offset: number, status: ActivityRegistrationStatusFilter) => unwrap(client.GET('/api/v1/admin/activities/{id}/registrations', { ...options(), params: { path: { id }, query: { offset, status } } })),
+  activityRegistrationExportOptions: (id: string): Promise<ActivityRegistrationExportOptions> => unwrap(client.GET('/api/v1/admin/activities/{id}/registrations/export-options', {
+    ...options(), params: { path: { id } },
+  })),
+  async exportActivityRegistrations(id: string, status: ActivityRegistrationStatusFilter, columns: string[]) {
+    const request = client.POST('/api/v1/admin/activities/{id}/registrations/export', {
+      ...options(), parseAs: 'blob' as const, params: { path: { id }, header: csrfHeader() }, body: { status, columns },
+    })
+    const blob = await unwrap<Blob>(request)
+    const { response } = await request
+    return { blob, filename: registrationExportFilename(response.headers.get('Content-Disposition')) }
+  },
+  exportActivityRegistrationsImageData: (id: string, status: ActivityRegistrationStatusFilter, columns: string[]) =>
+    unwrap(client.POST('/api/v1/admin/activities/{id}/registrations/export-image-data', {
+      ...options(), params: { path: { id }, header: csrfHeader() }, body: { status, columns },
+    })),
   content: () => unwrap(client.GET('/api/v1/admin/platform/content', options())),
   saveContent: (body: { activityText: string; assistantText: string }) => unwrap(client.PATCH('/api/v1/admin/platform/content', { ...options(), params: { header: csrfHeader() }, body })),
   contentHistory: (offset: number) => unwrap(client.GET('/api/v1/admin/platform/content/history', { ...options(), params: { query: { offset, limit: 20 } } })),
@@ -113,6 +175,9 @@ export const adminApi = {
     })),
   member: (id: string) => unwrap(client.GET('/api/v1/admin/members/{id}', { ...options(), params: { path: { id } } })),
   activities: (query: { status: 'all' | 'normal' | 'removed'; q?: string; offset: number }) => unwrap(client.GET('/api/v1/admin/activities', { ...options(), params: { query } })),
+  activitySummary: (offset: number, limit: number) => unwrap(client.GET('/api/v1/admin/activities/summary', {
+    ...options(), params: { query: { offset, limit } },
+  })),
   activityDetail: (id: string) => unwrap(client.GET('/api/v1/admin/activities/{id}', { ...options(), params: { path: { id } } })),
   activityOperations: (id: string, offset: number) => unwrap(client.GET('/api/v1/admin/activities/{id}/operations', { ...options(), params: { path: { id }, query: { offset } } })),
   removeActivity: (id: string, reason: string) => unwrap(client.POST('/api/v1/admin/activities/{id}/remove', {
@@ -122,8 +187,11 @@ export const adminApi = {
     ...options(), params: { path: { id }, header: csrfHeader() }, body: { reason },
   })),
   accounts: (offset = 0) => unwrap(client.GET('/api/v1/admin/accounts', { ...options(), params: { query: { offset, limit: 20 } } })),
-  createAccount: (username: string, displayName: string, temporaryPassword: string) => unwrap(client.POST('/api/v1/admin/accounts', {
-    ...options(), params: { header: csrfHeader() }, body: { username, displayName, temporaryPassword },
+  createAccount: (username: string, displayName: string, temporaryPassword: string, role: EditableAdminRole = 'operator') => unwrap(client.POST('/api/v1/admin/accounts', {
+    ...options(), params: { header: csrfHeader() }, body: { username, displayName, temporaryPassword, role },
+  })),
+  accountRole: (id: string, role: EditableAdminRole) => unwrap(client.PUT('/api/v1/admin/accounts/{id}/role', {
+    ...options(), params: { path: { id }, header: csrfHeader() }, body: { role },
   })),
   resetPassword: (id: string, temporaryPassword: string) => unwrap(client.POST('/api/v1/admin/accounts/{id}/reset-password', {
     ...options(), params: { path: { id }, header: csrfHeader() }, body: { temporaryPassword },

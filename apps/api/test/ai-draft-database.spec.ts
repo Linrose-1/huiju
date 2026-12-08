@@ -27,8 +27,8 @@ describe.skipIf(!enabled)('AI reservations on real MySQL connections', () => {
     const url = process.env.TEST_DATABASE_URL
     if (!url) throw new Error('TEST_DATABASE_URL is required')
     const target = new URL(url)
-    if (target.protocol !== 'mysql:' || target.hostname !== '127.0.0.1' || target.port !== '3306' || target.pathname !== '/huiju_ai_test') {
-      throw new Error('AI concurrency requires separately authorized 127.0.0.1:3306/huiju_ai_test')
+    if (target.protocol !== 'mysql:' || target.hostname !== '127.0.0.1' || (target.port && target.port !== '3306') || target.pathname !== '/huiju_isolated_test' || target.search) {
+      throw new Error('AI concurrency requires separately authorized 127.0.0.1:3306/huiju_isolated_test')
     }
     const connection = createDatabase(url)
     const db = connection.db

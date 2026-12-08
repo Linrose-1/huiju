@@ -28,7 +28,7 @@ describe.skipIf(!enabled)('circle isolated real MySQL and HTTP', () => {
     const url = process.env.TEST_DATABASE_URL
     if (!url) throw new Error('Explicit TEST_DATABASE_URL required')
     const target = new URL(url)
-    if (target.protocol !== 'mysql:' || target.hostname !== '127.0.0.1' || target.port !== '3306' || target.pathname !== '/huiju_circle_test_20260930' || target.search) throw new Error('Dedicated local circle test database required')
+    if (target.protocol !== 'mysql:' || target.hostname !== '127.0.0.1' || (target.port && target.port !== '3306') || target.pathname !== '/huiju_isolated_test' || target.search) throw new Error('Dedicated local circle test database required')
     const connection = createDatabase(url), db = connection.db
     const ids = [randomUUID(), randomUUID(), randomUUID()], adminId = randomUUID()
     const tokens = ids.map(() => randomBytes(32).toString('base64url')), headers = tokens.map(t => 'Bearer ' + t)

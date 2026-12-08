@@ -2,10 +2,11 @@ import 'reflect-metadata'
 import process from 'node:process'
 import console from 'node:console'
 import { Test } from '@nestjs/testing'
-import { assertLocalTestTarget, localWechat, localIdentityClass } from './local-test-support.mjs'
+import { assertLocalTestTarget, localWechat, localIdentityClass, useIsolatedTestMedia } from './local-test-support.mjs'
 
 process.env.NODE_ENV ??= 'development'
-assertLocalTestTarget(process.env, process.argv)
+process.env.DATABASE_URL = assertLocalTestTarget(process.env, process.argv)
+useIsolatedTestMedia(process.env)
 const { AppModule } = await import('../dist/app.module.js')
 const { WechatAdapter } = await import('../dist/flow/wechat.js')
 const { IdentityService, tokenHash } = await import('../dist/flow/identity.js')

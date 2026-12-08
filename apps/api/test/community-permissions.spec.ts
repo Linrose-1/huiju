@@ -24,7 +24,7 @@ function accountRows(role: string) {
     credential: { username: 'admin', role },
   }], [{ id: 'session' }]]
 }
-function fixture(results: unknown[][]) {
+function fixture(results: unknown[][], caller: Partial<typeof member> = member) {
   const query: Record<string, unknown> = {}
   const filters: unknown[][] = []
   for (const name of ['from', 'limit', 'orderBy', 'offset', 'innerJoin', 'for']) query[name] = vi.fn(() => query)
@@ -35,12 +35,23 @@ function fixture(results: unknown[][]) {
   const update = vi.fn(() => ({ set })), insert = vi.fn(() => ({ values }))
   const tx = { select: () => query, update, insert } as unknown as AdminTransaction
   const database = { db: { ...tx, transaction: (work: (tx: AdminTransaction) => unknown) => work(tx) } } as unknown as FlowDatabase
-  const roster = new CommunityRosterService(database, { require: async () => member } as unknown as IdentityService)
+  const roster = new CommunityRosterService(database, { require: async () => caller } as unknown as IdentityService)
   return { tx, roster, controller: new AdminCommunityPermissionsController(new AdminService(database), roster), update, set, insert, values, filters }
 }
 afterEach(() => vi.unstubAllEnvs())
 
 describe('community roster permissions', () => {
+  it('limits application targets to the caller’s unregistered relations and never infers a fee', async () => {
+    const first = { communityId: 'group-a', communityName: '甲社群' }
+    const second = { communityId: 'group-b', communityName: '乙社群' }
+    const f = fixture([[first, second], [second], [], []], { id: member.id })
+    expect(await f.roster.applicationOrganizations(page, 'session')).toEqual({ items: [first], hasMore: true })
+    expect(await f.roster.applicationOrganization(second.communityId, 'session')).toEqual({ ...second, fee: null })
+    await expect(f.roster.applicationOrganization('unavailable', 'session')).rejects.toMatchObject({
+      response: { code: 'APPLICATION_ORGANIZATION_UNAVAILABLE' },
+    })
+    expect(f.filters).toEqual([[member.id, false], [member.id, false, second.communityId], [second.communityId], [member.id, false, 'unavailable']])
+  })
   it('allows only the super administrator to inspect grants or change them, with CSRF required', async () => {
     vi.stubEnv('ADMIN_ORIGIN', headers.origin)
     const params = { communityId: 'group-a', memberId: member.id }

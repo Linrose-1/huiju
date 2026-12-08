@@ -1,6 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Type } from 'class-transformer'
-import { IsIn, IsInt, Max, Min } from 'class-validator'
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsString, Max, MaxLength, Min } from 'class-validator'
+
+const registrationStatuses = ['all', 'active', 'cancelled'] as const
+type RegistrationStatus = typeof registrationStatuses[number]
+const maxExportColumns = 108 // 100 activity questions plus eight fixed fields.
 export class ActivityReportDto {
   @ApiProperty() id!: string
   @ApiProperty() title!: string
@@ -15,8 +19,34 @@ export class ActivityReportDto {
 }
 export class ActivityRegistrationQuery {
   @ApiPropertyOptional({ type: Number, default: 0 }) @Type(()=>Number) @IsInt() @Min(0) @Max(1000000) offset: number = 0
-  @ApiPropertyOptional({ enum: ['all','active','cancelled'], default: 'all' }) @IsIn(['all','active','cancelled']) status = 'all'
+  @ApiPropertyOptional({ enum: registrationStatuses, default: 'all' }) @IsIn(registrationStatuses) status: RegistrationStatus = 'all'
 }
+
+export class ActivityRegistrationExportInput {
+  @ApiProperty({ enum: registrationStatuses }) @IsIn(registrationStatuses) status!: RegistrationStatus
+
+  @ApiProperty({ type: [String], minItems: 1, maxItems: maxExportColumns, uniqueItems: true })
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(maxExportColumns) @ArrayUnique() @IsString({ each: true }) @MaxLength(45, { each: true })
+  columns!: string[]
+}
+
+export class ActivityRegistrationExportColumnDto {
+  @ApiProperty() key!: string
+  @ApiProperty() label!: string
+}
+
+export class ActivityRegistrationExportOptionsDto {
+  @ApiProperty({ type: [ActivityRegistrationExportColumnDto] }) columns!: ActivityRegistrationExportColumnDto[]
+  @ApiPropertyOptional({ description: '当前 API 支持报名名单图片导出。缺省视为未启用。' }) imageAvailable?: boolean
+}
+
+export class ActivityRegistrationExportImageDataDto {
+  @ApiProperty() filenameStem!: string
+  @ApiProperty({ type: [String] }) headers!: string[]
+  @ApiProperty({ type: 'array', items: { type: 'array', items: { type: 'string', nullable: true } } })
+  rows!: (string | null)[][]
+}
+
 export class ActivityRegistrationAnswerDto {
   @ApiProperty() questionId!: string
   @ApiProperty() prompt!: string
@@ -39,5 +69,19 @@ export class ActivityRegistrationDto {
 export class ActivityRegistrationListDto {
   @ApiProperty({ type: [ActivityRegistrationDto] }) items!: ActivityRegistrationDto[]
   @ApiProperty() total!: number
+  @ApiProperty() hasMore!: boolean
+}
+export class BasicActivitySummaryDto {
+  @ApiProperty({ format: 'uuid' }) id!: string
+  @ApiProperty() title!: string
+  @ApiProperty({ enum: ['published', 'cancelled', 'removed'] }) status!: 'published' | 'cancelled' | 'removed'
+  @ApiProperty({ format: 'date-time' }) startsAt!: string
+  @ApiProperty({ format: 'date-time' }) endsAt!: string
+  @ApiProperty() registrationCount!: number
+  @ApiProperty() attendanceCount!: number
+}
+
+export class BasicActivitySummaryListDto {
+  @ApiProperty({ type: [BasicActivitySummaryDto] }) items!: BasicActivitySummaryDto[]
   @ApiProperty() hasMore!: boolean
 }

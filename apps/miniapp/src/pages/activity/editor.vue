@@ -2,7 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, ApiError, errorMessage } from '@/services/api'
-import type { ActivityWriteInput, ManagedActivity, ActivityQuestionHistoryItem } from '@/services/api/types'
+import type { ActivityWriteInput, CommonQuestionField, ManagedActivity, ActivityQuestionHistoryItem } from '@/services/api/types'
 import { loginPage, navigate, requireProfile, routes } from '@/services/navigation'
 import { API_BASE_URL, mediaUrl } from '@/services/api/environment'
 import { feeDisclaimer, activityTimeRangeWeekday, audienceOptions, audienceText, registrationScopeOptions, registrationScopeText, type RegistrationScope, type AudienceType } from '@/services/presentation'
@@ -24,7 +24,7 @@ import PageReturn from '@/components/base/PageReturn.vue'
 import GatherMembershipNote from '@/components/business/GatherMembershipNote.vue'
 
 type QuestionType = 'short_text' | 'long_text' | 'single' | 'multiple'
-type DraftQuestion = { key: number; id?: string; prompt: string; type: QuestionType; required: boolean; requirementConfirmed?: boolean; options: string; publicToParticipants?: boolean }
+type DraftQuestion = { key: number; id?: string; prompt: string; type: QuestionType; commonField?: CommonQuestionField | null; required: boolean; requirementConfirmed?: boolean; options: string; publicToParticipants?: boolean }
 const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const questionTypes: QuestionType[] = ['short_text', 'long_text', 'single', 'multiple']
 const questionLabels = ['简答', '长文本', '单选', '多选']
@@ -95,7 +95,34 @@ function addOption() {
   }
 }
 const questionError = ref('')
-const commonQuestions = ['姓名或昵称', '性别', '公司或组织']
+const commonQuestions = ['姓名或昵称', '性别', '公司或组织', '职位']
+const commonFieldPrompts: Record<CommonQuestionField, string> = {
+  name: '姓名或昵称',
+  company: '公司或组织',
+  position: '职位',
+}
+const commonQuestionFields: Partial<Record<string, CommonQuestionField>> = {
+  '姓名或昵称': 'name',
+  '公司或组织': 'company',
+  '职位': 'position',
+}
+function parseCommonField(value: unknown, type: QuestionType): CommonQuestionField | null {
+  if (type !== 'short_text') return null
+  return value === 'name' || value === 'company' || value === 'position' ? value : null
+}
+let editingCommonPrompt = '', updatingPreset = false
+watch(
+  () => editingQuestion.value ? [editingQuestion.value.prompt, editingQuestion.value.type] as const : null,
+  (next) => {
+    const current = editingQuestion.value
+    if (updatingPreset || !current || !next || !current.commonField) return
+    if (next[1] !== 'short_text' || next[0].trim() !== editingCommonPrompt) {
+      current.commonField = null
+      editingCommonPrompt = ''
+    }
+  },
+  { flush: 'sync' },
+)
 const historyOpen = ref(false), historyItems = ref<ActivityQuestionHistoryItem[]>([])
 const historyLoading = ref(false), historyError = ref(''), historyHasMore = ref(false)
 let historyGeneration = 0, historyOffset = 0
@@ -125,13 +152,31 @@ async function loadQuestionHistory(more = false) {
 }
 function showQuestionHistory() { if (!historyOpen.value) void loadQuestionHistory() }
 function retryQuestionHistory() { historyError.value = ''; void loadQuestionHistory(historyOffset > 0) }
+function selectCommonQuestion(prompt: string) {
+  if (!editingQuestion.value || busy.value || questionLocked(editingQuestion.value) || !editable.value) return
+  const commonField = commonQuestionFields[prompt] ?? null
+  editingCommonPrompt = commonField ? prompt : ''
+  updatingPreset = true
+  try {
+    Object.assign(editingQuestion.value, { prompt, type: 'short_text' as QuestionType, options: '', publicToParticipants: false, commonField })
+  } finally {
+    updatingPreset = false
+  }
+  questionError.value = ''; clearQuestionHistory()
+}
 function selectQuestionTemplate(item: ActivityQuestionHistoryItem) {
   if (!editingQuestion.value || busy.value || questionLocked(editingQuestion.value) || !editable.value) return
   // Preserve this activity's identity and required setting; copy only reusable configuration.
-  Object.assign(editingQuestion.value, { prompt: item.prompt, type: item.type, options: (item.options || []).join('\n'), publicToParticipants: false })
+  editingCommonPrompt = ''
+  updatingPreset = true
+  try {
+    Object.assign(editingQuestion.value, { prompt: item.prompt, type: item.type, options: (item.options || []).join('\n'), publicToParticipants: false, commonField: null })
+  } finally {
+    updatingPreset = false
+  }
   questionError.value = ''; clearQuestionHistory()
 }
-function closeQuestion() { editingQuestion.value = null; clearQuestionHistory() }
+function closeQuestion() { editingQuestion.value = null; editingCommonPrompt = ''; clearQuestionHistory() }
 
 const dragIndex = ref(-1), dragOffset = ref(0)
 let dragStartY = 0, dragRowHeight = 1, suppressSortMenu = false
@@ -196,8 +241,9 @@ async function restoreManualDraft(key: string, request: number) {
     restorePrompt = undefined
     if (!confirmed) return
     Object.assign(form, draft.form)
-    questions.value = draft.questions
-    editingQuestion.value = draft.editingQuestion
+    questions.value = draft.questions.map(question => ({ ...question, commonField: parseCommonField(question.commonField, question.type) }))
+    editingQuestion.value = draft.editingQuestion ? { ...draft.editingQuestion, commonField: parseCommonField(draft.editingQuestion.commonField, draft.editingQuestion.type) } : null
+    editingCommonPrompt = editingQuestion.value?.commonField ? editingQuestion.value.prompt.trim() : ''
     sequence = Math.max(sequence, editingQuestion.value?.key || 0, ...questions.value.map(q => q.key))
     coverUrl.value = draft.coverUrl
     coverSourceUrl.value = draft.coverSourceUrl
@@ -273,7 +319,7 @@ function applyAiDraft(draft: AiEditorDraft) {
   capacityLimited.value = draft.capacity !== null
   customDeadline.value = draft.registrationDeadline !== null
   questions.value = draft.questions.map(question => ({
-    key: ++sequence, prompt: question.prompt, type: question.type || 'short_text',
+    key: ++sequence, prompt: question.prompt, type: question.type || 'short_text', commonField: null,
     publicToParticipants: false, required: question.required ?? false, options: (question.options || []).join('\n')
   }))
   aiDraftApplied.value = true
@@ -326,7 +372,7 @@ async function load() {
       // 首个报名后，以服务端已锁定的问题和金额为准，防止保留的草稿覆盖它们。
       if (!initialized || activity.hasRegistrationEver) {
         const currentQuestions = questions.value
-        const refreshed = activity.questions.map(question => ({ key: ++sequence, id: copying ? undefined : question.id, prompt: question.prompt, type: question.type as QuestionType, publicToParticipants: question.publicToParticipants ?? false, required: question.required, options: (question.options || []).join('\n') }))
+        const refreshed = activity.questions.map(question => ({ key: ++sequence, id: copying ? undefined : question.id, prompt: question.prompt, type: question.type as QuestionType, commonField: parseCommonField(question.commonField, question.type as QuestionType), publicToParticipants: question.publicToParticipants ?? false, required: question.required, options: (question.options || []).join('\n') }))
         questions.value = initialized ? [...currentQuestions.map(question => question.id ? refreshed.find(item => item.id === question.id) : question).filter((question): question is DraftQuestion => !!question), ...refreshed.filter(question => !currentQuestions.some(item => item.id === question.id))] : refreshed
         form.feeType = activity.feeType
         form.amount = activity.feeAmountCents ? (activity.feeAmountCents / 100).toFixed(2) : ''
@@ -377,7 +423,7 @@ function payload(): ActivityWriteInput {
   if (source.value?.lifecycle === 'published' && Date.parse(source.value.startsAt) <= Date.now()) {
     if (!form.consultationContact.trim()) throw new ActivityFieldError('请填写咨询联系方式', 'activity-contact')
     const activity = source.value
-    return { registrationScope: activity.registrationScope ?? 'all', title: activity.title, description: activity.description, descriptionDelta: activity.descriptionDelta, registrationNotice: activity.registrationNotice, coverUrl: activity.coverUrl, coverSourceUrl: activity.coverSourceUrl || null, imageUrls: activityImages(activity), location: activity.location, locationLatitude: activity.locationLatitude ?? null, locationLongitude: activity.locationLongitude ?? null, consultationContact: form.consultationContact.trim(), startsAt: activity.startsAt, endsAt: activity.endsAt, registrationDeadline: activity.registrationDeadline, capacity: activity.capacity, feeType: activity.feeType as 'free' | 'paid', feeAmountCents: activity.feeAmountCents, questions: activity.questions.map(question => ({ ...question, type: question.type as QuestionType, publicToParticipants: !!questions.value.find(item => item.id === question.id)?.publicToParticipants })) }
+    return { registrationScope: activity.registrationScope ?? 'all', title: activity.title, description: activity.description, descriptionDelta: activity.descriptionDelta, registrationNotice: activity.registrationNotice, coverUrl: activity.coverUrl, coverSourceUrl: activity.coverSourceUrl || null, imageUrls: activityImages(activity), location: activity.location, locationLatitude: activity.locationLatitude ?? null, locationLongitude: activity.locationLongitude ?? null, consultationContact: form.consultationContact.trim(), startsAt: activity.startsAt, endsAt: activity.endsAt, registrationDeadline: activity.registrationDeadline, capacity: activity.capacity, feeType: activity.feeType as 'free' | 'paid', feeAmountCents: activity.feeAmountCents, questions: activity.questions.map(question => ({ ...question, commonField: parseCommonField(question.commonField, question.type as QuestionType), type: question.type as QuestionType, publicToParticipants: !!questions.value.find(item => item.id === question.id)?.publicToParticipants })) }
   }
   const amount = form.amount.trim(), feeAmountCents = form.feeType === 'paid' ? Math.round(Number(amount) * 100) : null
   if (!form.feeType) throw new ActivityFieldError('请选择免费活动或收费活动', 'activity-fee')
@@ -408,12 +454,18 @@ function payload(): ActivityWriteInput {
   for (const { key, label } of organizationFields) {
     if ([...form[key].trim()].length > 60) throw new ActivityFieldError(label + '最多 60 字', 'poster-credits')
   }
+  const seenCommonFields = new Set<CommonQuestionField>()
   const items = questions.value.map((question, index) => {
     const prompt = question.prompt.trim()
     if (!prompt) throw new ActivityFieldError(`请填写第 ${index + 1} 项的填写项名称`, 'activity-question-' + question.key, 1)
+    const commonField = parseCommonField(question.commonField, question.type)
+    if (commonField) {
+      if (seenCommonFields.has(commonField)) throw new ActivityFieldError(`每场活动最多设置一项「${commonFieldPrompts[commonField]}」常用填写项`, 'activity-question-' + question.key, 1)
+      seenCommonFields.add(commonField)
+    }
     const options = question.type === 'single' || question.type === 'multiple' ? question.options.split('\n').map(item => item.trim()).filter(Boolean) : null
     if (options && (options.length < 1 || options.length > 100 || options.some(option => option.length > 200) || new Set(options).size !== options.length)) throw new ActivityFieldError(`第 ${index + 1} 题需填写 1–100 个不同选项，每项不超过 200 字`, 'activity-question-' + question.key, 1)
-    return { ...(question.id ? { id: question.id } : {}), type: question.type, prompt, required: question.required, options, publicToParticipants: !!question.publicToParticipants && !privateContactQuestion(prompt) }
+    return { ...(question.id ? { id: question.id } : {}), type: question.type, commonField, prompt, required: question.required, options, publicToParticipants: !!question.publicToParticipants && !privateContactQuestion(prompt) }
   })
   if (registrationNotice.value.length > 500) throw new ActivityFieldError('报名须知最多 500 字', 'activity-registration-notice', 1)
   return { title: form.title.trim(), description: form.description.trim(), descriptionDelta: descriptionDelta.value, registrationNotice: registrationNotice.value.trim() || null, location: form.location.trim(), locationLatitude: locationCoordinates.value?.latitude ?? null, locationLongitude: locationCoordinates.value?.longitude ?? null, consultationContact: form.consultationContact.trim(),
@@ -548,13 +600,21 @@ function beginQuestion(question?: DraftQuestion) {
   if (busy.value || questionLocked(question) || !editable.value || (!question && questions.value.length >= 100)) return
   clearQuestionHistory()
   questionError.value = ''
-  editingQuestion.value = question ? { ...question, requirementConfirmed: true } : { key: ++sequence, prompt: '', type: 'short_text', required: false, requirementConfirmed: false, options: '', publicToParticipants: false }
+  const commonField = question ? parseCommonField(question.commonField, question.type) : null
+  editingCommonPrompt = commonField && question ? question.prompt.trim() : ''
+  editingQuestion.value = question ? { ...question, commonField, requirementConfirmed: true } : { key: ++sequence, prompt: '', type: 'short_text', commonField: null, required: false, requirementConfirmed: false, options: '', publicToParticipants: false }
 }
 function saveQuestion() {
   if (!editingQuestion.value || busy.value || questionLocked(editingQuestion.value) || !editable.value) return
   const draft = { ...editingQuestion.value, prompt: editingQuestion.value.prompt.trim() }
+  draft.commonField = parseCommonField(draft.commonField, draft.type)
+  if (draft.commonField && draft.prompt !== editingCommonPrompt) draft.commonField = null
   if (!draft.prompt) { questionError.value = '请填写填写项名称'; return }
   if (!draft.requirementConfirmed) { questionError.value = '请明确选择此项为必填或选填'; return }
+  if (draft.commonField && questions.value.some(question => question.key !== draft.key && question.commonField === draft.commonField)) {
+    questionError.value = `本场活动已包含「${commonFieldPrompts[draft.commonField]}」常用填写项，每场最多设置一项`
+    return
+  }
   if (draft.type === 'single' || draft.type === 'multiple') {
     const options = draft.options.split('\n').map(item => item.trim()).filter(Boolean)
     if (!options.length || options.length > 100 || options.some(item => item.length > 200) || new Set(options).size !== options.length) {
@@ -1648,8 +1708,9 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             {{ source?.lifecycle === 'published' ? '确认保存' : '确认发布' }}
           </button>
         </view>
-      </view>
-    </template>
+    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
+  </view>
+</template>
     <view
       v-if="editingQuestion"
       class="date-mask question-mask"
@@ -1674,7 +1735,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             v-for="prompt in commonQuestions"
             :key="prompt"
             class="preset-button"
-            @click="selectQuestionTemplate({ prompt, type: 'short_text', options: null })"
+            @click="selectCommonQuestion(prompt)"
           >
             {{ prompt }}
           </button>
@@ -1856,7 +1917,6 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
         </view>
       </view>
     </view>
-    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
   <ActivityCoverCropper ref="cropper" />
 </template>

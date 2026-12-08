@@ -30,7 +30,7 @@ describe('append questions after registration', () => {
     await service.edit('activity', body, 'Bearer session')
     expect(tx.delete).not.toHaveBeenCalled()
     expect(writes.filter(write => write.table !== activities)).toEqual([{ table: registrationQuestions, values: { sortOrder: 1, publicToParticipants: false } }])
-    expect(inserted).toEqual([{ id: expect.any(String), activityId: 'activity', type: 'long_text', prompt: '新增必填', required: true, publicToParticipants: false, options: null, sortOrder: 0 }])
+    expect(inserted).toEqual([{ id: expect.any(String), activityId: 'activity', type: 'long_text', prompt: '新增必填', required: true, publicToParticipants: false, commonField: null, options: null, sortOrder: 0 }])
     // Both new registrations and answer edits use the current question list.
     const current = [original, inserted[0]] as (typeof registrationQuestions.$inferSelect)[]
     const oldAnswers = [{ questionId: original.id, value: '原答案' }]

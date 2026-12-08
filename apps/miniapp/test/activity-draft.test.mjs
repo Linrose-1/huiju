@@ -81,9 +81,9 @@ test('non-roster members see the shared activity eligibility note and can return
   assert.match(noteSource,/@click="browseGatherings">返回浏览活动/)
 
   const note={}, tabs=[]
-  new Function('require','exports','uni',script('../src/components/business/GatherMembershipNote.vue','browseGatherings'))(
+  new Function('require','exports','uni','defineProps','withDefaults',script('../src/components/business/GatherMembershipNote.vue','browseGatherings'))(
     name=>name==='@/services/navigation'?{routes:{activity:'/pages/activity/index'}}:require(name),
-    note,{switchTab:input=>tabs.push(input)},
+    note,{switchTab:input=>tabs.push(input)},()=>({}),(props,defaults)=>({...defaults,...props}),
   )
   note.browseGatherings()
   assert.deepEqual(tabs,[{url:'/pages/activity/index'}])

@@ -1,5 +1,23 @@
 # API 契约
 
+## YJD-1 会员申请入口与组织说明
+
+两个入口共用以下只读接口，路径前缀为 `/api/v1`。使用小程序 Bearer 会话，静默识别后即可阅读本人已关联且尚未在册的社群说明。跨社群公开招募范围待确认。
+
+- 没有目标时，读取 `GET /membership-application/organizations?offset=0&limit=20`，返回 `{ items: [{ communityId, communityName }], hasMore }`，按社群 ID 稳定排序。空列表表示在上述范围内没有候选。
+- 已知目标或选定后，读取 `GET /membership-application/organizations/:communityId`，在「申请成为在册会员」页用返回的 `communityName` 展示申请组织。该组织不存在、不在本人范围内或本人已在册均返回 404 `APPLICATION_ORGANIZATION_UNAVAILABLE`。无有效会话返回 401 `SESSION_REQUIRED`。
+- 组织尚未配置会费时，详情的 `fee` 返回 `null`。有配置时返回 `mode`（`free` 或 `paid`）、`amountCents`（人民币分）和 `offlineInstructions`（线下缴费说明）。活动费用与社群会费独立。
+- 收费时，申请页通过 `fee.paymentQrUrl` 展示当前 `communityId` 的收款二维码。该路径按组织重新校验读取权限。免费、未上传、图片缺失或无法解码时，该字段为 `null`，直接请求不可用的图片返回 404。切换目标时清除上一组织的码。
+- 后台 `POST /admin/communities/:communityId/membership/payment-qr` 仅对已保存收费设置的组织开放，接收最大 2 MB 且可正常解码的 PNG 或 JPG。普通图片也可上传，图片内容由配置人员核对。
+
+### 免费入会审核与收费入会核对
+
+- 小程序以 Bearer 会话访问 `GET /membership-application/organizations/:communityId/application`。响应为 `{ application: null | { id, communityId, communityName, mode, status } }`。模式为 `free` 或 `paid`，状态为 `pending_review` 或 `approved`，历史收费记录为 `paid`。本人获批后的申请仍可在此恢复，即使原会费说明接口因已在册而返回 404。
+- 同路径 `POST` 以组织已保存的模式为准。免费提交空对象 `{}`，收费提交 `{ mimeType, base64 }`，仅一张可解码的 PNG/JPG，最多 2 MB。组织未配置入会费用时返回 409 `MEMBERSHIP_FEE_NOT_CONFIGURED`。新申请要求资料完整、与目标组织关联且尚未在册。成功响应 200，`application` 始终存在。本人对同一组织重试返回已有申请，保留首次模式、金额和凭证。
+- `GET /admin/membership-applications/access` 返回当前后台会话在审核入口的 `canReview`。超管可审核所有组织，普通管理员仅可审核被明确授予申请审核权限的组织。`GET /admin/membership-applications/organizations` 按授权筛选后再分页，按 `GET /admin/membership-applications/organizations/:communityId` 取待处理名单。两个列表均支持 `offset`、`limit` 和 `mode`，省略模式默认 `paid`。免费申请金额为 0，收费凭证通过同组织路径的 `/:applicationId/proof` 读取。
+- 同组织路径下的 `POST /:applicationId/approve` 校验后台会话、组织审核权限、来源及 CSRF。确认后在同一事务中记录审核人和时间，并置为本组织在册。重试保留首次审核信息。待处理名单、凭证和审核均按当前组织复核权限。
+- 超管通过 `PUT /admin/communities/:communityId/membership/managers/:adminId` 分别设置 `canManageMembership` 和 `canReviewMembershipApplications`，只更新请求中提交的权限。`GET /admin/communities/:communityId/membership/managers?includeReview=true` 列出该组织拥有任一项权限的账号，省略参数时仍只列会费配置账号。新审核权限默认关闭。
+
 ## 第 61、62 项　头像功能区与商友圈未读
 
 - `GET /members/:id/social` 读取当前关注和好友状态，`POST /members/:id/follow` 切换关注，`POST /members/:id/friend-request` 发起申请。收到的申请及处理使用 `/members/me/friend-requests`。
@@ -126,6 +144,7 @@
 | `GET /activities/:id/registrations` | 公开名单，仅返回会员名片定位 ID、当前头像和名称 |
 | `POST /activities/:id/registrations` | 提交 `contactPhone`、`answers: [{ questionId, value }]`，报名或重新报名 |
 | `GET /activities/:id/registrations/me` | 查看本人报名联系方式及答案；有记录返回200，本人尚未报名返回204（无响应体），鉴权等真实异常仍返回错误 |
+| `GET /activities/:id/registrations/prefill` | 新报名时读取本人联系手机号和可复用答案，不用于编辑已提交报名 |
 | `POST /activities/:id/registrations/me/answers` | 修改本人答案；保留等价 `PATCH /activities/:id/registrations/me` |
 | `POST /activities/:id/registrations/me/cancel` | 取消本人报名，重复取消不重复释放名额 |
 | `GET /members/me/registrations` | 查询本人报名及对应活动 |
@@ -135,6 +154,10 @@
 微信小程序请求使用上表 POST 修改入口，避免依赖不受 `uni.request` 微信端支持的 PATCH 方法。两种入口使用同一 DTO、认证和业务服务，不存在宽松的专用权限通道。
 
 活动 `registrationState` 为 `open`、`closed`、`full`、`cancelled`、`removed`；本人修改答案以报名截止为界，取消报名以活动开始为界。公开 `organizer` 仅含 `memberId`、`avatarUrl`、`displayName`，下架活动返回 `null`。活动咨询联系方式只返回给发起人或曾成功报名的会员，包括本人取消报名后的会员。公开活动列表每页10条；公开报名名单已支持 `offset/limit`，不再截断于前 200 条。
+
+新报名预填返回 `{ "contactPhone": "13800000000", "answers": [{ "questionId": "<本场题目 ID>", "value": "某单位" }] }`，使用 `Cache-Control: private, no-store`。服务端通过 Bearer 会话识别本人，并核对资料完整度、目标活动报名状态及报名范围。首次报名使用当前绑定手机号；已有报名则按最近成功提交（含重新报名）的时间取该次联系手机号，后续取消及编辑答案不会重新排序。常用填写项逐项取本人其他场次同标记最近提交的非空答案，以本场题目 ID 返回。普通题及迁移前的同名题保持空白。接口不返回历史报名标识或信息来源。客户端遇到请求失败可保留绑定手机号默认值及空答案，实际提交仍由报名接口校验。编辑本场原有答案继续使用 `/registrations/me`，预填只影响新表单初值。
+
+活动题目读写 DTO 可携带 `commonField: 'name' | 'company' | 'position' | null`。仅短文本题可以设置，每场每个标记至多一题。新题缺省为普通题。编辑旧题时省略该字段，题名和题型均未改变才保留标记；显式 `null` 可清除未锁定的标记。已经有报名的现有题目沿用报名后的锁定规则。历史问题快捷复用仍只返回普通题模板字段，不携带标记。
 
 ### 发起人与站内通知接口
 
@@ -160,9 +183,18 @@
 
 ### 后台活动下架与恢复
 
-两类后台角色均可调用，会员会话不可替代后台 Cookie。`GET /admin/activities?status=all|normal|removed&q=标题&offset=0` 每页 20 条，返回非草稿活动的内容、状态、总数和后续页标识。`GET /admin/activities/:id` 按 ID 返回同样的活动摘要，支持详情直达，草稿或不存在时返回 404。`GET /admin/activities/:id/operations?offset=0` 每页 20 条，返回活动操作及其原因、操作者和时间。
+超管和普通管理员可调用，会员会话不可替代后台 Cookie。`GET /admin/activities?status=all|normal|removed&q=标题&offset=0` 每页 20 条，返回非草稿活动的内容、状态、总数和后续页标识。`GET /admin/activities/:id` 按 ID 返回同样的活动摘要，支持详情直达，草稿或不存在时返回 404。`GET /admin/activities/:id/operations?offset=0` 每页 20 条，返回活动操作及其原因、操作者和时间。
+
+`GET /admin/activities/summary?offset=0&limit=20` 是基本管理员唯一可访问的业务读接口。仅返回非草稿条目的 `id`、`title`、`status`、`startsAt`、`endsAt`、`registrationCount`、`attendanceCount` 及分页 `hasMore`。报名人数沿用有效报名计数，到场仅统计有效且已标记到场的报名，取消活动到场为 0。
 
 `POST /admin/activities/:id/remove` 与 `/restore` 均提交 `{reason}`（去空白后 1–1000 字），要求 Cookie、正确 Origin 和 `X-CSRF-Token`。后台服务核对账号与会话，活动模块锁活动行后只修改 moderation 轴，同事务写操作记录及当前有效报名者的站内通知。重复目标状态不重复留痕/通知；草稿拒绝；恢复不修改生命周期、时间、名额或报名记录。后台不增加签到或代取消权限。接口/替身测试属于 L1，真实数据库及浏览器验收另行记录。
+
+### 后台场次报名导出（YJD-3）
+
+- `GET /admin/activities/:id/registrations/export-options` 返回 `columns: [{key,label}]` 和可选的 `imageAvailable`。服务端支持图片导出时返回 `true`，旧版本缺省时客户端仅提供 Excel。固定字段为 `displayName`、`memberNumber`、`contactPhone`、`status`、`attended`、`registeredAt`、`cancelledAt`、`attendedAt`，题目字段以 `question:<题目 ID>` 标识，按该场次题目顺序返回。
+- `POST /admin/activities/:id/registrations/export` 接收 `{status, columns}`，要求后台 Cookie、Origin 和 `X-CSRF-Token`。`status` 支持 `all`、`active`、`cancelled`。请求至少选择一列，未知字段、其他场次题目和重复列返回 400。超管与普通管理员沿用现有活动管理范围；草稿、匿名及基本管理员均不得导出。
+- 文件为 `.xlsx`，使用 `Content-Disposition` 下载，并设置 `private, no-store`。表头按请求列顺序写入，行按报名时间和 ID 倒序，覆盖全部匹配结果。手机号、编号、自定义答案以文本写入，日期文本采用北京时间。答案来自本场次各报名记录，未作答单元格为空。
+- `POST /admin/activities/:id/registrations/export-image-data` 使用同样的 `{status, columns}`、后台 Cookie、Origin 和 `X-CSRF-Token`，响应设置 `Cache-Control: private, no-store`。返回 `{filenameStem, headers, rows}`，其中 `filenameStem` 是经过文件名清洗的「活动名-报名名单」，无扩展名；`headers` 是所选表头；`rows` 是按相同规则生成的全部匹配行，单元格为字符串或 `null`。后台页面据此分页绘图，每张图重复表头。无匹配报名时 `rows` 为空，表头仍按所选列返回。
 
 ### 活动封面上传
 
@@ -229,9 +261,10 @@
 | `POST /auth/password` | currentPassword/newPassword，自改成功后全部会话失效，必须重新登录 |
 | `POST /auth/logout` | 撤销当前会话并清 Cookie |
 | `GET /accounts` | 超管读取账号列表，仅返回安全字段 |
-| `POST /accounts` | 超管开通运营，username/displayName/temporaryPassword，不接受角色参数 |
-| `POST /accounts/:id/reset-password` | 超管重置运营临时密码，撤销旧会话，不强制改密 |
-| `POST /accounts/:id/status` | 超管按 active 启停运营，撤销旧会话，不删除审计 |
+| `POST /accounts` | 超管创建普通或基本管理员，接收 username/displayName/temporaryPassword 及可选 role，省略 role 仍为 operator |
+| `PUT /accounts/:id/role` | 超管设置非超管角色 operator 或 basic；变更时撤销目标旧会话并记录审计 |
+| `POST /accounts/:id/reset-password` | 超管重置非超管临时密码，撤销旧会话 |
+| `POST /accounts/:id/status` | 超管按 active 启停非超管账号，撤销旧会话 |
 | `GET /feedback` | 两角色可读，kind=comment/review、status=visible/hidden/all、offset，40条分页 |
 | `POST /feedback/:kind/:id/hide` | 两角色可直接隐藏，reason 必填1–500字，原子记录操作人/原因/正文快照 |
 

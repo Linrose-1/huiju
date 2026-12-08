@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common'
+import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, Res } from '@nestjs/common'
 import { ApiCookieAuth, ApiHeader, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { ErrorDto, OkDto } from '../flow/dto.js'
-import { AdminAccountDto, AdminAccountListDto, AdminCreateInput, AdminLoginInput, AdminPasswordInput, AdminSessionDto, AdminStatusInput, AdminTemporaryPasswordInput } from './dto.js'
+import { AdminAccountDto, AdminAccountListDto, AdminCreateInput, AdminLoginInput, AdminPasswordInput, AdminRoleInput, AdminSessionDto, AdminStatusInput, AdminTemporaryPasswordInput } from './dto.js'
 import { AdminService } from './service.js'
 import { adminLoginSource, cookieHeader } from './security.js'
 import { PageQuery } from '../flow/pagination.js'
@@ -46,6 +46,10 @@ export class AdminController {
   @Post('accounts') @HttpCode(200) @ApiOkResponse({ type: AdminAccountDto })
   @ApiHeader({ name: 'X-CSRF-Token', required: true })
   create(@Body() input: AdminCreateInput, @Req() request: Request) { return this.admin.createAccount(context(request), input) }
+
+  @Put('accounts/:id/role') @ApiOkResponse({ type: AdminAccountDto })
+  @ApiHeader({ name: 'X-CSRF-Token', required: true })
+  role(@Param('id', ParseUUIDPipe) id: string, @Body() input: AdminRoleInput, @Req() request: Request) { return this.admin.setRole(context(request), id, input.role) }
 
   @Post('accounts/:id/reset-password') @HttpCode(200) @ApiOkResponse({ type: OkDto })
   @ApiHeader({ name: 'X-CSRF-Token', required: true })

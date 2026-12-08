@@ -51,6 +51,10 @@ export function activityValues(input: ActivityWriteInput) {
     && !(input.coverUrl.startsWith(coverPrefix) && coverName.test(input.coverUrl.slice(coverPrefix.length)))) fail('INVALID_COVER', '请选择有效的活动封面')
   const ids = input.questions.flatMap(q => q.id ? [q.id] : [])
   if (new Set(ids).size !== ids.length) fail('INVALID_QUESTIONS', '报名问题不能重复')
+  const commonFields = input.questions.flatMap(q => q.commonField ? [q.commonField] : [])
+  if (new Set(commonFields).size !== commonFields.length || input.questions.some(q => q.commonField && q.type !== 'short_text')) {
+    fail('INVALID_COMMON_QUESTION', '每种常用填写项只能添加一次，且必须是短文本')
+  }
   for (const q of input.questions) {
     validateQuestionVisibility(q)
     if (!q.prompt?.trim()) fail('INVALID_QUESTIONS', '请填写报名问题')
@@ -77,10 +81,18 @@ export function requireOrganizer(activity: Activity | undefined, memberId: strin
 }
 
 export function validateActivityEdit(activity: Activity, questions: Question[], input: ActivityWriteInput, now = new Date()) {
-  for (const question of input.questions) validateQuestionVisibility({ ...question, publicToParticipants: question.publicToParticipants ?? questions.find(old => old.id === question.id)?.publicToParticipants ?? false })
+  const nextQuestions = input.questions.map(question => {
+    const previous = questions.find(old => old.id === question.id)
+    const samePromptAndType = previous?.type === question.type && previous.prompt.trim() === question.prompt.trim()
+    const commonField = question.commonField === undefined && samePromptAndType ? previous.commonField : question.commonField
+    const resolved = { ...question, commonField: commonField ?? null }
+    validateQuestionVisibility({ ...resolved, publicToParticipants: question.publicToParticipants ?? previous?.publicToParticipants ?? false })
+    return resolved
+  })
   const preserveCoordinates = input.locationLatitude === undefined && input.locationLongitude === undefined && input.location.trim() === activity.location
   const nextCover = input.imageUrls !== undefined ? input.imageUrls[0] ?? null : input.coverUrl === undefined ? activity.coverUrl : input.coverUrl
   const values = activityValues({ ...input,
+    questions: nextQuestions,
     registrationScope: input.registrationScope ?? activity.registrationScope,
     audienceTypes: input.audienceTypes === undefined ? activity.audienceTypes ?? [] : input.audienceTypes,
     audienceOther: input.audienceOther === undefined ? activity.audienceOther : input.audienceOther,
@@ -97,14 +109,16 @@ export function validateActivityEdit(activity: Activity, questions: Question[], 
     registrationNotice: input.registrationNotice === undefined ? activity.registrationNotice : input.registrationNotice,
   })
   if (activity.lifecycle === 'cancelled' || activity.moderation === 'removed') fail('ACTIVITY_UNAVAILABLE', '活动已取消或下架，不能编辑', 409)
-  const sameQuestions = questions.length === input.questions.length && questions.every((q, index) => {
-    const other = input.questions[index]
+  const sameQuestions = questions.length === nextQuestions.length && questions.every((q, index) => {
+    const other = nextQuestions[index]
     return q.id === other.id && q.type === other.type && q.prompt === other.prompt.trim() && q.required === other.required
+      && (q.commonField ?? null) === other.commonField
       && JSON.stringify(q.options ?? []) === JSON.stringify(other.options ?? [])
   })
   const existingQuestionsUnchanged = questions.every(q => {
-    const other = input.questions.find(item => item.id === q.id)
+    const other = nextQuestions.find(item => item.id === q.id)
     return other && q.type === other.type && q.prompt === other.prompt.trim() && q.required === other.required
+      && (q.commonField ?? null) === other.commonField
       && JSON.stringify(q.options ?? []) === JSON.stringify(other.options ?? [])
   })
   if (activity.hasRegistrationEver && (!existingQuestionsUnchanged || activity.feeType !== values.feeType || activity.feeAmountCents !== values.feeAmountCents)) {
@@ -134,7 +148,7 @@ export function validateActivityEdit(activity: Activity, questions: Question[], 
   } else if (values.startsAt <= now) fail('INVALID_ACTIVITY_TIME', '开始时间须晚于当前时间')
   const known = new Set(questions.map(q => q.id))
   if (input.questions.some(q => q.id && !known.has(q.id))) fail('INVALID_QUESTIONS', '报名问题不属于此活动')
-  return { values, sameQuestions }
+  return { values, sameQuestions, nextQuestions }
 }
 
 @Injectable()
@@ -202,7 +216,7 @@ export class OrganizerService {
 
   private async present(activity: Activity): Promise<ManagedActivityDto> {
     const db = this.database.db
-    const questions = await db.select({ id: registrationQuestions.id, type: registrationQuestions.type, prompt: registrationQuestions.prompt, required: registrationQuestions.required, options: registrationQuestions.options, publicToParticipants: registrationQuestions.publicToParticipants })
+    const questions = await db.select({ id: registrationQuestions.id, type: registrationQuestions.type, commonField: registrationQuestions.commonField, prompt: registrationQuestions.prompt, required: registrationQuestions.required, options: registrationQuestions.options, publicToParticipants: registrationQuestions.publicToParticipants })
       .from(registrationQuestions).where(eq(registrationQuestions.activityId, activity.id)).orderBy(asc(registrationQuestions.sortOrder))
     const [organizer] = await db.select({ memberId: members.id, avatarUrl: members.avatarUrl, displayName: members.displayName }).from(members).where(eq(members.id, activity.organizerMemberId))
     return {
@@ -272,6 +286,7 @@ export class OrganizerService {
     if (input.questions.length) await tx.insert(registrationQuestions).values(input.questions.map((q, index) => ({
       id: q.id ?? randomUUID(), activityId: id, type: q.type, prompt: q.prompt.trim(), required: q.required,
       publicToParticipants: q.publicToParticipants ?? previous.find(old => old.id === q.id)?.publicToParticipants ?? false,
+      commonField: q.commonField ?? null,
       options: q.options?.length ? q.options : null, sortOrder: index
     })))
   }
@@ -326,21 +341,21 @@ export class OrganizerService {
       const activity = await this.owner(tx, id, member.id)
       if (activity.lifecycle === 'draft') await requireGatheringMembership(tx, member.id, activity.communityId)
       const questions = await tx.select().from(registrationQuestions).where(eq(registrationQuestions.activityId, id)).orderBy(asc(registrationQuestions.sortOrder))
-      const { values, sameQuestions } = validateActivityEdit(activity, questions, input)
+      const { values, sameQuestions, nextQuestions } = validateActivityEdit(activity, questions, input)
       await this.checkImages(values, member.id, activity)
       await tx.update(activities).set(values).where(eq(activities.id, id))
       if (!sameQuestions && activity.hasRegistrationEver) {
         // Preserve existing question IDs and answer references; only new questions are inserted.
-        for (const [sortOrder, question] of input.questions.entries()) {
+        for (const [sortOrder, question] of nextQuestions.entries()) {
           if (question.id) await tx.update(registrationQuestions).set({ sortOrder,
             publicToParticipants: question.publicToParticipants ?? questions.find(old => old.id === question.id)!.publicToParticipants,
           }).where(and(eq(registrationQuestions.activityId, id), eq(registrationQuestions.id, question.id)))
           else await tx.insert(registrationQuestions).values({ id: randomUUID(), activityId: id, type: question.type,
-            prompt: question.prompt.trim(), required: question.required, publicToParticipants: false,
+            prompt: question.prompt.trim(), required: question.required, publicToParticipants: false, commonField: question.commonField,
             options: question.options?.length ? question.options : null, sortOrder })
         }
       }
-      else if (!sameQuestions) await this.questions(tx, id, input, questions)
+      else if (!sameQuestions) await this.questions(tx, id, { ...input, questions: nextQuestions }, questions)
       else for (const question of input.questions) {
         if (question.publicToParticipants !== undefined && question.publicToParticipants !== questions.find(old => old.id === question.id)?.publicToParticipants) {
           await tx.update(registrationQuestions).set({ publicToParticipants: question.publicToParticipants })

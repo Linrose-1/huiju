@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { adminApi, errorMessage } from '../../services/admin'
+import { adminApi, errorMessage, isBasicAdmin } from '../../services/admin'
 import { router } from '../../router'
 
 const currentPassword = ref('')
@@ -81,7 +81,7 @@ async function submit() {
         </el-button>
         <el-button
           :disabled="submitting"
-          @click="router.push('/feedback')"
+          @click="router.push(isBasicAdmin ? '/activities' : '/feedback')"
         >
           取消
         </el-button>

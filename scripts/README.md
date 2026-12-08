@@ -4,7 +4,7 @@
 
 | 根目录命令 | 用途与副作用 |
 | --- | --- |
-| `corepack pnpm dev:api:local-test` | 构建后启动仅监听127.0.0.1:3001的测试API；只允许本机3306/huiju，使用独立模拟微信身份和手机号，业务操作会写本地开发库；不迁移 |
+| `corepack pnpm dev:api:local-test` | 构建后启动仅监听 127.0.0.1:3001 的测试 API。读取 `TEST_DATABASE_URL`，只允许本机 3306 上的 `huiju_isolated_test`，使用模拟微信身份、手机号和独立媒体目录。启动不迁移数据库 |
 | `corepack pnpm dev:miniapp:local-test` | 生成并监听微信开发产物，固定连接3001测试API；登录页提供测试头像和模拟手机号，正常build不启用；`build --mode local-test`拒绝执行 |
 | `corepack pnpm verify:plan <文件...>` | 按显式相对路径输出建议检查及人工验收项，不执行检查、不读环境文件、不连接外部服务；未知路径非零退出 |
 | `corepack pnpm api:check` | 构建 API、导出临时 OpenAPI、生成临时客户端文本并比较现有产物；漂移非零退出，不覆盖仓库产物 |

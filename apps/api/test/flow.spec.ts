@@ -84,14 +84,30 @@ describe('real HTTP validation without database or WeChat calls', () => {
   const list = vi.fn().mockResolvedValue({items:[],hasMore:false})
   const write = vi.fn().mockResolvedValue({status:'active'})
   const mine = vi.fn()
+  const registrationPrefill = vi.fn()
   beforeAll(async () => {
-    const module = await Test.createTestingModule({imports:[AppModule]}).overrideProvider(FlowDatabase).useValue({get db(){throw new Error('Database access forbidden in isolated test')}}).overrideProvider(ActivityService).useValue({list,write,mine}).compile()
+    const module = await Test.createTestingModule({imports:[AppModule]}).overrideProvider(FlowDatabase).useValue({get db(){throw new Error('Database access forbidden in isolated test')}}).overrideProvider(ActivityService).useValue({list,write,mine,registrationPrefill}).compile()
     app = module.createNestApplication({logger:false})
     app.setGlobalPrefix('api/v1')
     await app.listen(0,'127.0.0.1')
     url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/api/v1`
   })
   afterAll(async () => { await app?.close() })
+  it('routes private prefill through the target UUID and Bearer header only', async () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    const auth = 'Bearer member-session'
+    const expected = { contactPhone: '13800000000', answers: [] }
+    registrationPrefill.mockResolvedValueOnce(expected)
+    const route = `${url}/activities/${id}/registrations/prefill`
+    const response = await fetch(`${route}?memberId=other-member`, { headers: { authorization: auth } })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(await response.json()).toEqual(expected)
+    expect(registrationPrefill).toHaveBeenCalledExactlyOnceWith(id, auth)
+    expect((await fetch(`${url}/activities/invalid/registrations/prefill`)).status).toBe(400)
+    registrationPrefill.mockRejectedValueOnce(new HttpException({ code: 'SESSION_REQUIRED', message: '请先登录' }, 401))
+    expect((await fetch(route)).status).toBe(401)
+  })
   it('returns 204 only for absent own registration, preserving real errors and existing records', async () => {
     const endpoint = `${url}/activities/00000000-0000-4000-8000-000000000001/registrations/me`
     mine.mockRejectedValueOnce(new HttpException({code:'REGISTRATION_NOT_FOUND',message:'尚未报名'},404))

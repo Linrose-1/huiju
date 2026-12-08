@@ -1,6 +1,9 @@
-import { ApiProperty } from '@nestjs/swagger'
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Transform } from 'class-transformer'
-import { IsBoolean, IsString, Matches, MaxLength, MinLength } from 'class-validator'
+import { IsBoolean, IsIn, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator'
+import { adminRoles, assignableAdminRoles } from '../database/schema/admin.js'
+
+export type AssignableAdminRole = typeof assignableAdminRoles[number]
 
 export class AdminLoginInput {
   @ApiProperty({ minLength: 3, maxLength: 64 })
@@ -18,6 +21,11 @@ export class AdminCreateInput extends AdminTemporaryPasswordInput {
   @ApiProperty({ maxLength: 100 })
   @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
   @IsString() @MinLength(1) @MaxLength(100) displayName!: string
+  @ApiPropertyOptional({ enum: assignableAdminRoles, default: 'operator' })
+  @ValidateIf((_object, value) => value !== undefined) @IsIn(assignableAdminRoles) role?: AssignableAdminRole
+}
+export class AdminRoleInput {
+  @ApiProperty({ enum: assignableAdminRoles }) @IsIn(assignableAdminRoles) role!: AssignableAdminRole
 }
 export class AdminPasswordInput {
   @ApiProperty({ maxLength: 128 }) @IsString() @MinLength(1) @MaxLength(128) currentPassword!: string
@@ -30,7 +38,7 @@ export class AdminAccountDto {
   @ApiProperty() id!: string
   @ApiProperty() username!: string
   @ApiProperty() displayName!: string
-  @ApiProperty({ enum: ['super_admin', 'operator'] }) role!: 'super_admin' | 'operator'
+  @ApiProperty({ enum: adminRoles }) role!: typeof adminRoles[number]
   @ApiProperty() active!: boolean
   @ApiProperty() mustChangePassword!: boolean
   @ApiProperty() createdAt!: string

@@ -220,7 +220,14 @@
     }
   ],
   "subPackages": [
-    { "root": "pages/community", "pages": [{ "path": "members", "style": { "navigationBarTitleText": "社群成员管理", "enablePullDownRefresh": true } }] },
+    {
+      "root": "pages/community",
+      "pages": [
+        { "path": "members", "style": { "navigationBarTitleText": "社群成员管理", "enablePullDownRefresh": true } },
+        { "path": "organizations", "style": { "navigationBarTitleText": "选择组织", "enablePullDownRefresh": true } },
+        { "path": "apply", "style": { "navigationBarTitleText": "会员认定", "enablePullDownRefresh": true } }
+      ]
+    },
     { "root": "pages/post-readers", "pages": [{ "path": "index", "style": { "navigationBarTitleText": "阅读留痕", "enablePullDownRefresh": true } }] },
     {
       "root": "pages/leaderboard",

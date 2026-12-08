@@ -4,7 +4,7 @@ import { ActivityService } from './activity.js'
 import { ActivityListQuery } from './activity-list-dto.js'
 import { LeaderboardDto, LeaderboardQuery } from './leaderboard-dto.js'
 import { MyRegistrationQuery, PageQuery } from './pagination.js'
-import { ActivityDto, ActivityListDto, AnswersInput, ErrorDto, MyActivitySummaryDto, PublicRosterDto, RegistrationDto, RegistrationInput, RegistrationListDto } from './dto.js'
+import { ActivityDto, ActivityListDto, AnswersInput, ErrorDto, MyActivitySummaryDto, PublicRosterDto, RegistrationDto, RegistrationInput, RegistrationListDto, RegistrationPrefillDto } from './dto.js'
 
 @ApiTags('activities')
 @ApiResponse({
@@ -80,6 +80,13 @@ export class FlowController {
       }
       throw error
     }
+  }
+
+  @Get('activities/:id/registrations/prefill')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: RegistrationPrefillDto })
+  registrationPrefill(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') header?: string) {
+    return this.activity.registrationPrefill(id, header)
   }
 
   @Get('members/me/registrations')

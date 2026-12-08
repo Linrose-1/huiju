@@ -26,17 +26,17 @@ function pageScript(path: string, exported: string, dependencies: Record<string,
   ))
   return result
 }
-function app() {
-  return pageScript('../src/App.vue', 'restore, ready, startupError', {
+function app(refreshBrand = async () => {}) {
+  return pageScript('../src/App.vue', 'restore, ready, startupError, visibleNavigation', {
     './services/admin': admin,
-    './services/brand': { brand: vue.reactive({ displayName: '有聚点', visible: true }), refreshBrand: async () => {} },
+    './services/brand': { brand: vue.reactive({ displayName: '有聚点', visible: true }), refreshBrand },
     './router': { router, allowedRoute },
     'vue-router': { useRoute: () => ({
       get path() { return router.currentRoute.value.path },
       get fullPath() { return router.currentRoute.value.fullPath },
     }) },
     'element-plus': { ElMessage: { error: vi.fn() } },
-  }) as { restore(): Promise<void>; ready: vue.Ref<boolean>; startupError: vue.Ref<string> }
+  }) as { restore(): Promise<void>; ready: vue.Ref<boolean>; startupError: vue.Ref<string>; visibleNavigation: vue.Ref<{ items: { path: string }[] }[]> }
 }
 beforeEach(() => {
   clearSession()
@@ -54,6 +54,117 @@ describe('admin page navigation and filtering', () => {
     expect(root.ready.value).toBe(true)
     expect(router.currentRoute.value.path).toBe('/members')
   })
+
+  it('allows a basic administrator to open only the summary and own password routes without startup extras', async () => {
+    await router.push('/activities/example/registrations')
+    const nonActivityRequest = vi.spyOn(admin.client, 'GET')
+    const refreshBrand = vi.fn().mockResolvedValue(undefined)
+    const root = app(refreshBrand)
+    vi.spyOn(adminApi, 'restore').mockImplementation(async () => { session.account = { ...account, role: 'basic' } })
+    await root.restore()
+    expect(router.currentRoute.value.path).toBe('/activities')
+    expect(root.visibleNavigation.value.flatMap(group => group.items).map(item => item.path)).toEqual(['/activities'])
+    for (const route of ['/analytics', '/activities/example', '/activities/example/registrations', '/membership-applications', '/members', '/accounts']) {
+      await router.push(route)
+      expect(router.currentRoute.value.path).toBe('/activities')
+    }
+    await router.push('/password')
+    expect(router.currentRoute.value.path).toBe('/password')
+    await router.push('/login')
+    expect(router.currentRoute.value.path).toBe('/activities')
+    expect(refreshBrand).not.toHaveBeenCalled()
+    expect(nonActivityRequest).not.toHaveBeenCalled()
+  })
+
+  it('redirects a privileged page on a switch to basic without retaining its navigation', async () => {
+    await router.push('/activities/example/registrations')
+    const root = app()
+    vi.spyOn(adminApi, 'restore').mockImplementation(async () => { session.account = { ...account } })
+    await root.restore()
+    expect(router.currentRoute.value.path).toBe('/activities/example/registrations')
+    const switched = new Promise<void>(resolve => {
+      const stop = router.afterEach(to => { if (to.path === '/activities') { stop(); resolve() } })
+    })
+    session.epoch += 1
+    session.account = { ...account, role: 'basic' }
+    await switched
+    expect(root.visibleNavigation.value.flatMap(group => group.items).map(item => item.path)).toEqual(['/activities'])
+  })
+
+  it('loads only aggregate activity data, retains the previous page after failure and retries its target', async () => {
+    const first = { id: 'one', title: '测试活动', status: 'published', startsAt: '2026-12-08T08:00:00Z', endsAt: '2026-12-08T10:00:00Z', registrationCount: 4, attendanceCount: 2 }
+    const second = { ...first, id: 'two' }
+    const activitySummary = vi.fn().mockResolvedValueOnce({ items: [first], hasMore: true })
+      .mockRejectedValueOnce(new Error('读取失败')).mockResolvedValueOnce({ items: [second], hasMore: false })
+    const page = pageScript('../src/modules/activities/BasicActivitiesPage.vue', 'load, activities, offset, error', {
+      '../../services/admin': { ...admin, adminApi: { activitySummary } }, '../../services/request-scope': { useRequestScope },
+    }) as { load(offset?: number): Promise<void>; activities: vue.Ref<unknown[]>; offset: vue.Ref<number>; error: vue.Ref<string> }
+    session.account = { ...account }
+    await page.load()
+    expect(activitySummary).not.toHaveBeenCalled()
+    session.account = { ...account, role: 'basic' }
+    await page.load()
+    await page.load(20)
+    expect(page.activities.value).toEqual([first])
+    expect(page.offset.value).toBe(0)
+    expect(page.error.value).toBe('读取失败')
+    await page.load()
+    expect(page.activities.value).toEqual([second])
+    expect(page.offset.value).toBe(20)
+    expect(activitySummary.mock.calls).toEqual([[0, 20], [20, 20], [20, 20]])
+    let finish!: (value: unknown) => void
+    activitySummary.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const pending = page.load(40)
+    session.epoch += 1
+    session.account = { ...account }
+    finish({ items: [first], hasMore: false })
+    await pending
+    expect(page.activities.value).toEqual([second])
+  })
+
+  it('allows only the super administrator to select and submit a changed non-super role', async () => {
+    const accountRole = vi.fn().mockResolvedValue(undefined)
+    const createAccount = vi.fn().mockResolvedValue(undefined)
+    const target = { ...account, id: 'basic-account', role: 'basic' as const }
+    const superAccount = { ...account, role: 'super_admin' as const }
+    const page = pageScript('../src/modules/accounts/AccountsPage.vue', 'open, submit, role, dialogOpen, username, displayName, password', {
+      '../../services/admin': { ...admin, adminApi: { accountRole, createAccount, accounts: async () => ({ items: [], hasMore: false }) } },
+      '../../services/request-scope': { useRequestScope }, 'element-plus': { ElMessage: { success() {} } },
+    }) as {
+      open(action: 'role' | 'create', target?: admin.AdminAccount): void
+      submit(): Promise<void>
+      role: vue.Ref<admin.EditableAdminRole>
+      dialogOpen: vue.Ref<boolean>
+      username: vue.Ref<string>
+      displayName: vue.Ref<string>
+      password: vue.Ref<string>
+    }
+    session.account = { ...account }
+    page.open('role', target)
+    expect(page.dialogOpen.value).toBe(false)
+    await page.submit()
+    expect(accountRole).not.toHaveBeenCalled()
+    session.account = superAccount
+    page.open('role', superAccount)
+    expect(page.dialogOpen.value).toBe(false)
+    page.open('role', target)
+    expect(page.role.value).toBe('basic')
+    await page.submit()
+    expect(accountRole).not.toHaveBeenCalled()
+    page.role.value = 'operator'
+    await page.submit()
+    expect(accountRole).toHaveBeenCalledWith(target.id, 'operator')
+    expect(page.dialogOpen.value).toBe(false)
+    page.open('create')
+    expect(page.role.value).toBe('operator')
+    page.username.value = 'test-basic'
+    page.displayName.value = '测试账号'
+    page.password.value = 'Example12345'
+    page.role.value = 'basic'
+    await page.submit()
+    expect(createAccount).toHaveBeenCalledWith('test-basic', '测试账号', 'Example12345', 'basic')
+  })
+
   it.each(['/members', '/activities', '/activities/example?status=removed&page=2', '/activities/example/registrations', '/circle', '/password', '/analytics', '/engagement', '/content'])('preserves direct %s while restoring a valid cookie', async path => {
     await router.push(path)
     const root = app()
@@ -342,6 +453,62 @@ describe('pagination and authorization regression coverage', () => {
     }) as T
   }
   const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+  it('exports the successfully applied registration filter and selected columns without changing the displayed page', async () => {
+    const activityRegistrations = vi.fn().mockResolvedValue({ items: [], total: 80, hasMore: true })
+    const activityRegistrationExportOptions = vi.fn().mockRejectedValueOnce(new Error('列读取失败'))
+      .mockResolvedValueOnce({ columns: [{ key: 'displayName', label: '用户名称' }, { key: 'status', label: '报名状态' }] })
+    const exportActivityRegistrations = vi.fn().mockRejectedValueOnce(new Error('导出失败'))
+    const page = view<{
+      loadRegistrations(reset?: boolean): Promise<void>; registrationPage(back: boolean): void
+      openExport(): void; loadExportOptions(): Promise<void>; exportRows(): Promise<void>
+      registrationStatus: vue.Ref<admin.ActivityRegistrationStatusFilter>; registrationOffset: vue.Ref<number>
+      selectedColumns: vue.Ref<string[]>; optionsError: vue.Ref<string>; exportError: vue.Ref<string>; exportOpen: vue.Ref<boolean>
+    }>('activities/ActivityRegistrationsPage',
+      'loadRegistrations,registrationPage,openExport,loadExportOptions,exportRows,registrationStatus,registrationOffset,selectedColumns,optionsError,exportError,exportOpen',
+      { activityRegistrations, activityRegistrationExportOptions, exportActivityRegistrations },
+    )
+    page.openExport()
+    expect(activityRegistrationExportOptions).not.toHaveBeenCalled()
+    page.registrationStatus.value = 'active'
+    await page.loadRegistrations(true)
+    page.registrationPage(false)
+    await tick()
+    expect(page.registrationOffset.value).toBe(40)
+    page.openExport()
+    await tick()
+    expect(page.optionsError.value).toBe('列读取失败')
+    await page.loadExportOptions()
+    await page.exportRows()
+    page.selectedColumns.value = ['status', 'status']
+    await page.exportRows()
+    expect(exportActivityRegistrations).not.toHaveBeenCalled()
+    page.selectedColumns.value = ['status', 'displayName']
+    await page.exportRows()
+    expect(page.exportError.value).toBe('导出失败')
+    expect(page.exportOpen.value).toBe(true)
+    expect(page.selectedColumns.value).toEqual(['status', 'displayName'])
+    let finish!: (file: unknown) => void
+    exportActivityRegistrations.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const link = { href: '', download: '', click: vi.fn(), remove: vi.fn() }
+    vi.stubGlobal('document', { createElement: () => link, body: { append: vi.fn() } })
+    vi.useFakeTimers()
+    try {
+      const pending = page.exportRows()
+      await page.exportRows()
+      finish({ blob: new Blob(['xlsx payload']), filename: '报名.xlsx' })
+      await pending
+      vi.advanceTimersByTime(1000)
+      expect(exportActivityRegistrations.mock.calls).toEqual([
+        ['activity', 'active', ['displayName', 'status']], ['activity', 'active', ['displayName', 'status']],
+      ])
+      expect(link.download).toBe('报名.xlsx')
+      expect(link.click).toHaveBeenCalledTimes(1)
+      expect(page.exportOpen.value).toBe(false)
+      expect(page.registrationOffset.value).toBe(40)
+      expect(activityRegistrations).toHaveBeenCalledTimes(2)
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals() }
+  })
+
   it.each([
     ['activities/ActivitiesPage', 'activities', 20],
     ['feedback/FeedbackPage', 'feedback', 40],

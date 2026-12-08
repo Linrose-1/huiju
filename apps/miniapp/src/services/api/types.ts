@@ -7,15 +7,45 @@ export type ActivitySearchResult = components['schemas']['ActivitySearchResultDt
 export type ActivityRecommendation = components['schemas']['ActivityRecommendationDto']
 export type Member = components['schemas']['MemberDto']
 export type Session = components['schemas']['SessionDto']
-export type Activity = components['schemas']['ActivityDto']
+export type CommonQuestionField = 'name' | 'company' | 'position'
+type QuestionWithCommonField<T> = T & { commonField?: CommonQuestionField | null }
+export type Activity = Omit<components['schemas']['ActivityDto'], 'questions'> & {
+  questions: QuestionWithCommonField<components['schemas']['ActivityDto']['questions'][number]>[]
+}
 export type ActivityList = components['schemas']['ActivityListDto']
 export type Registration = components['schemas']['RegistrationDto']
 export type MyActivitySummary = components['schemas']['MyActivitySummaryDto']
 export type CommunityAccess = components['schemas']['CommunityAccessDto']
 export type CommunityRoster = components['schemas']['CommunityRosterDto']
 export type CommunityRosterMember = components['schemas']['CommunityRosterMemberDto']
+export type ApplicationOrganization = components['schemas']['ApplicationOrganizationDto']
+export type ApplicationOrganizationList = components['schemas']['ApplicationOrganizationListDto']
+export type MembershipFee = components['schemas']['MembershipFeeDto']
+export type ApplicationOrganizationDetail = components['schemas']['ApplicationOrganizationDetailDto']
+export type MembershipApplicationStatus = 'pending_review' | 'approved'
+export type MembershipApplicationMode = 'free' | 'paid'
+export interface MembershipApplicationRecord {
+  id: string
+  communityId: string
+  communityName: string
+  mode?: MembershipApplicationMode
+  status: MembershipApplicationStatus
+}
+export interface MembershipApplicationState {
+  application: MembershipApplicationRecord | null
+}
+export type MembershipApplicationSubmitInput =
+  | { mimeType?: undefined; base64?: undefined }
+  | {
+    mimeType: 'image/png' | 'image/jpeg'
+    base64: string
+  }
+export interface MembershipApplicationSubmitResult {
+  application: MembershipApplicationRecord
+}
 export type MyRegistration = components['schemas']['MyRegistrationDto']
 export type RegistrationInput = components['schemas']['RegistrationInput']
+export type RegistrationPrefill = components['schemas']['RegistrationPrefillDto']
 export type SpecialInviteCode = components['schemas']['SpecialInviteCodeDto']
 export type SpecialInviteList = components['schemas']['SpecialInviteListDto']
 export type SpecialInviteVerified = components['schemas']['SpecialInviteVerifiedDto']
@@ -28,9 +58,15 @@ export type ConnectionPath = components['schemas']['ConnectionPathDto']
 export type ConnectionNode = components['schemas']['ConnectionNodeDto']
 export type ConnectionEdge = components['schemas']['ConnectionEdgeDto']
 export type PublicMember = components['schemas']['PublicMemberDto']
-export type ActivityWriteInput = components['schemas']['ActivityWriteInput']
-export type ActivityCreateInput = components['schemas']['ActivityCreateInput']
-export type ManagedActivity = components['schemas']['ManagedActivityDto']
+export type ActivityWriteInput = Omit<components['schemas']['ActivityWriteInput'], 'questions'> & {
+  questions: QuestionWithCommonField<components['schemas']['ActivityWriteInput']['questions'][number]>[]
+}
+export type ActivityCreateInput = Omit<components['schemas']['ActivityCreateInput'], 'questions'> & {
+  questions: QuestionWithCommonField<components['schemas']['ActivityCreateInput']['questions'][number]>[]
+}
+export type ManagedActivity = Omit<components['schemas']['ManagedActivityDto'], 'questions'> & {
+  questions: QuestionWithCommonField<components['schemas']['ManagedActivityDto']['questions'][number]>[]
+}
 export type OrganizerRegistration = components['schemas']['OrganizerRegistrationDto']
 export type ActivityNotification = components['schemas']['NotificationDto']
 export type ReadingList = components['schemas']['ReadingListDto']

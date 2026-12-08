@@ -1,16 +1,17 @@
 import { Injectable } from '@nestjs/common'
 import { and, eq, gt, isNull } from 'drizzle-orm'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { adminAccountAudit, adminCredentials } from '../database/schema/admin.js'
+import { adminAccountAudit, adminCredentials, assignableAdminRoles } from '../database/schema/admin.js'
 import { adminAccounts, adminSessions } from '../database/schema/members.js'
 import { fail, FlowDatabase } from '../flow/common.js'
-import { AdminAccountDto, AdminCreateInput, AdminPasswordInput } from './dto.js'
+import { AdminAccountDto, AdminCreateInput, AdminPasswordInput, type AssignableAdminRole } from './dto.js'
 import { checkOrigin, checkPassword, csrfFor, digest, hashPassword, readToken, verifyPassword } from './security.js'
 import { PageQuery } from '../flow/pagination.js'
 
 export interface AdminRequestContext { cookie?: string; origin?: string; csrfToken?: string }
 export type AdminTransaction = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
 type AccountRow = { account: typeof adminAccounts.$inferSelect; credential: typeof adminCredentials.$inferSelect }
+type SessionAccess = { write?: boolean; superOnly?: boolean; allowBasic?: boolean }
 function present(row: AccountRow): AdminAccountDto {
   return { id: row.account.id, username: row.credential.username, displayName: row.account.displayName, role: row.credential.role, active: row.account.status === 'active', mustChangePassword: false, createdAt: row.account.createdAt.toISOString() }
 }
@@ -56,7 +57,7 @@ export class AdminService {
     return result
   }
 
-  async withSession<T>(context: AdminRequestContext, callback: (tx: AdminTransaction, account: AdminAccountDto) => Promise<T>, options: { write?: boolean; superOnly?: boolean } = {}): Promise<T> {
+  async withSession<T>(context: AdminRequestContext, callback: (tx: AdminTransaction, account: AdminAccountDto) => Promise<T>, options: SessionAccess = {}): Promise<T> {
     const token = readToken(context.cookie)
     if (options.write) {
       checkOrigin(context.origin)
@@ -70,19 +71,20 @@ export class AdminService {
       const [session] = await tx.select().from(adminSessions).where(and(eq(adminSessions.id, candidate.id), isNull(adminSessions.revokedAt), gt(adminSessions.expiresAt, new Date()))).for('update')
       if (!row || row.account.status !== 'active' || !session) fail('ADMIN_SESSION_REQUIRED', '请重新登录后台', 401)
       if (options.superOnly && row.credential.role !== 'super_admin') fail('ADMIN_FORBIDDEN', '需要超级管理员权限', 403)
+      if (row.credential.role === 'basic' && !options.allowBasic) fail('ADMIN_FORBIDDEN', '基本管理员没有此操作权限', 403)
       return callback(tx, present(row))
     })
   }
 
   requireSession(context: AdminRequestContext) {
-    return this.withSession(context, async (_tx, account) => ({ account, csrfToken: csrfFor(readToken(context.cookie)) }), {})
+    return this.withSession(context, async (_tx, account) => ({ account, csrfToken: csrfFor(readToken(context.cookie)) }), { allowBasic: true })
   }
 
   logout(context: AdminRequestContext) {
     return this.withSession(context, async (tx) => {
       await tx.update(adminSessions).set({ revokedAt: new Date() }).where(eq(adminSessions.tokenHash, digest(readToken(context.cookie))))
       return { ok: true }
-    }, { write: true })
+    }, { write: true, allowBasic: true })
   }
 
   changePassword(context: AdminRequestContext, input: AdminPasswordInput) {
@@ -95,7 +97,7 @@ export class AdminService {
       await this.revoke(tx, account.id)
       await this.audit(tx, account.id, account.id, 'change_password')
       return { ok: true }
-    }, { write: true })
+    }, { write: true, allowBasic: true })
   }
 
   listAccounts(context: AdminRequestContext, query: PageQuery = new PageQuery()) {
@@ -109,15 +111,17 @@ export class AdminService {
 
   async createAccount(context: AdminRequestContext, input: AdminCreateInput) {
     checkPassword(input.temporaryPassword)
+    const role = input.role === undefined ? 'operator' : input.role
+    if (!assignableAdminRoles.includes(role)) fail('INVALID_ADMIN_ROLE', '只能分配普通管理员或基本管理员')
     try { return await this.withSession(context, async (tx, actor) => {
       const [existing] = await tx.select().from(adminCredentials).where(eq(adminCredentials.username, input.username))
       if (existing) fail('ADMIN_USERNAME_EXISTS', '账号名称已使用', 409)
       const id = randomUUID()
       const createdAt = new Date()
       await tx.insert(adminAccounts).values({ id, displayName: input.displayName, createdAt })
-      await tx.insert(adminCredentials).values({ adminAccountId: id, username: input.username, passwordHash: await hashPassword(input.temporaryPassword), role: 'operator', mustChangePassword: false })
+      await tx.insert(adminCredentials).values({ adminAccountId: id, username: input.username, passwordHash: await hashPassword(input.temporaryPassword), role, mustChangePassword: false })
       await this.audit(tx, actor.id, id, 'create')
-      return { id, username: input.username, displayName: input.displayName, role: 'operator' as const, active: true, mustChangePassword: false, createdAt: createdAt.toISOString() }
+      return { id, username: input.username, displayName: input.displayName, role, active: true, mustChangePassword: false, createdAt: createdAt.toISOString() }
     }, { write: true, superOnly: true }) } catch (error) {
       const cause = error && typeof error === 'object' && 'cause' in error ? error.cause : error
       if (cause && typeof cause === 'object' && 'code' in cause && cause.code === 'ER_DUP_ENTRY') fail('ADMIN_USERNAME_EXISTS', '账号名称已使用', 409)
@@ -125,15 +129,27 @@ export class AdminService {
     }
   }
 
-  private async requireOperator(tx: AdminTransaction, id: string) {
+  private async requireManagedAccount(tx: AdminTransaction, id: string) {
     const [row] = await tx.select({ account: adminAccounts, credential: adminCredentials }).from(adminAccounts).innerJoin(adminCredentials, eq(adminCredentials.adminAccountId, adminAccounts.id)).where(eq(adminAccounts.id, id)).for('update')
     if (!row) fail('ADMIN_ACCOUNT_NOT_FOUND', '账号不存在', 404)
-    if (row.credential.role !== 'operator') fail('ADMIN_FORBIDDEN', '超级管理员账号须由部署维护人员管理', 403)
+    if (row.credential.role === 'super_admin') fail('ADMIN_FORBIDDEN', '超级管理员账号须由部署维护人员管理', 403)
+    return row
+  }
+  setRole(context: AdminRequestContext, id: string, role: AssignableAdminRole) {
+    if (!assignableAdminRoles.includes(role)) fail('INVALID_ADMIN_ROLE', '只能分配普通管理员或基本管理员')
+    return this.withSession(context, async (tx, actor) => {
+      const row = await this.requireManagedAccount(tx, id)
+      if (row.credential.role === role) return present(row)
+      await tx.update(adminCredentials).set({ role }).where(eq(adminCredentials.adminAccountId, id))
+      await this.revoke(tx, id)
+      await this.audit(tx, actor.id, id, 'change_role')
+      return present({ ...row, credential: { ...row.credential, role } })
+    }, { write: true, superOnly: true })
   }
   resetPassword(context: AdminRequestContext, id: string, temporaryPassword: string) {
     checkPassword(temporaryPassword)
     return this.withSession(context, async (tx, actor) => {
-      await this.requireOperator(tx, id)
+      await this.requireManagedAccount(tx, id)
       await tx.update(adminCredentials).set({ passwordHash: await hashPassword(temporaryPassword), mustChangePassword: false, failedAttempts: 0, lockedUntil: null }).where(eq(adminCredentials.adminAccountId, id))
       await this.revoke(tx, id)
       await this.audit(tx, actor.id, id, 'reset_password')
@@ -142,7 +158,7 @@ export class AdminService {
   }
   setStatus(context: AdminRequestContext, id: string, active: boolean) {
     return this.withSession(context, async (tx, actor) => {
-      await this.requireOperator(tx, id)
+      await this.requireManagedAccount(tx, id)
       await tx.update(adminAccounts).set({ status: active ? 'active' : 'disabled' }).where(eq(adminAccounts.id, id))
       await this.revoke(tx, id)
       await this.audit(tx, actor.id, id, active ? 'enable' : 'disable')

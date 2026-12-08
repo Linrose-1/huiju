@@ -15,8 +15,10 @@ import { AdminMemberService } from './member-service.js'
 import { AnalyticsController } from './analytics-controller.js'
 import { AnalyticsService } from './analytics-service.js'
 import { ActivityReportService } from './activity-report-service.js'
+import { CommunityMembershipController, MembershipOrganizationDirectoryController } from './community-membership-controller.js'
+import { PaidMembershipReviewController } from './paid-membership-review-controller.js'
 
 @Module({ imports: [DatabaseModule, ActivitiesModule, FeedbackModule, CircleModule, IdentityModule],
-  controllers: [AdminController, AdminModerationController, AdminMemberController, AdminCommunityPermissionsController, AdminActivityController, AdminCircleController, AnalyticsController],
+  controllers: [AdminController, AdminModerationController, AdminMemberController, AdminCommunityPermissionsController, CommunityMembershipController, MembershipOrganizationDirectoryController, PaidMembershipReviewController, AdminActivityController, AdminCircleController, AnalyticsController],
   providers: [AdminService, AdminMemberService, AnalyticsService, ActivityReportService], exports: [AdminService] })
 export class AdminModule {}

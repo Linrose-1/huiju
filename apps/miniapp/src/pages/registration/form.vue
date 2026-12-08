@@ -3,7 +3,7 @@ import PageReturn from '@/components/base/PageReturn.vue'
 import { computed, ref, watch } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, ApiError, errorMessage } from '@/services/api'
-import type { Activity, RegistrationInput } from '@/services/api/types'
+import type { Activity, RegistrationInput, RegistrationPrefill } from '@/services/api/types'
 import { canEdit, feeNotice, feeDisclaimer, registrationScopeText } from '@/services/presentation'
 import { navigate, routes, requireProfile, loginPage } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
@@ -13,13 +13,24 @@ const id = ref(''), editing = ref(false), activity = ref<Activity | null>(null),
 const recommendationToken = ref('')
 const inviteCode = ref(''), verifiedCode = ref(''), inviteError = ref(''), verifying = ref(false)
 const phoneError = ref('')
-let generation = 0, loadGeneration = 0, verification = 0, alive = true
+let generation = 0, loadGeneration = 0, prefillGeneration = 0, verification = 0, alive = true
+let applyingPrefill = false, phoneDirty = false, prefillDone = false
+const dirtyQuestions = new Set<string>()
 const session = useSessionStore()
 function currentRequest() { const g = generation, token = session.token, epoch = session.epoch; return () => alive && g === generation && token === session.token && epoch === session.epoch }
+function resetDirty() { phoneDirty = false; dirtyQuestions.clear() }
 function removeInvite() { verification++; inviteCode.value = ''; verifiedCode.value = ''; inviteError.value = ''; verifying.value = false }
 watch(inviteCode, () => { verification++; verifiedCode.value = ''; inviteError.value = ''; verifying.value = false }, { flush: 'sync' })
-watch(phone, () => { phoneError.value = '' }, { flush: 'sync' })
-watch(() => [session.token, session.epoch], () => { generation++; recommendationToken.value = ''; removeInvite(); initialized = false; answers.value = {}; phone.value = ''; activity.value = null; allowed.value = false; busy.value = false; loading.value = false; submitError.value = ''; phoneError.value = ''; error.value = '' }, { flush: 'sync' })
+watch(phone, () => { phoneError.value = ''; if (!applyingPrefill && initialized) phoneDirty = true }, { flush: 'sync' })
+watch(answers, (next) => {
+    if (applyingPrefill || !initialized) return
+    for (const question of questions.value) {
+        const value = next[question.id]
+        const filled = Array.isArray(value) ? value.length > 0 : typeof value === 'string' && value.length > 0
+        if (filled) dirtyQuestions.add(question.id)
+    }
+}, { deep: true, flush: 'sync' })
+watch(() => [session.token, session.epoch], () => { generation++; prefillGeneration++; prefillDone = false; resetDirty(); recommendationToken.value = ''; removeInvite(); initialized = false; answers.value = {}; phone.value = ''; activity.value = null; allowed.value = false; busy.value = false; loading.value = false; submitError.value = ''; error.value = '' }, { flush: 'sync' })
 async function verifyInvite() {
     if (busy.value || verifying.value || !allowed.value) return
     inviteCode.value = inviteCode.value.trim().toUpperCase()
@@ -34,8 +45,52 @@ function returnTarget() { return routes.form + '?id=' + id.value + (editing.valu
 let initialized = false
 let formOwner = ''
 const questions = computed(() => activity.value?.questions || [])
+function applyPrefill(prefill: RegistrationPrefill | null | undefined) {
+    if (!prefill || editing.value) return
+    applyingPrefill = true
+    try {
+        if (!phoneDirty && typeof prefill.contactPhone === 'string' && prefill.contactPhone.trim()) {
+            phone.value = prefill.contactPhone
+        }
+        if (Array.isArray(prefill.answers)) {
+            const byId = new Map(questions.value.map(q => [q.id, q]))
+            for (const item of prefill.answers) {
+                const question = byId.get(item.questionId)
+                if (!question || dirtyQuestions.has(question.id)) continue
+                if (question.type === 'multiple') {
+                    if (Array.isArray(item.value)) {
+                        const allowedOptions = new Set(question.options || [])
+                        const valid = item.value.filter(v => typeof v === 'string' && allowedOptions.has(v))
+                        if (valid.length) answers.value[question.id] = valid
+                    }
+                } else if (question.type === 'single') {
+                    if (typeof item.value === 'string' && (question.options || []).includes(item.value)) {
+                        answers.value[question.id] = item.value
+                    }
+                } else if (typeof item.value === 'string' && item.value.length > 0) {
+                    answers.value[question.id] = item.value
+                }
+            }
+        }
+    } finally {
+        applyingPrefill = false
+    }
+}
+function fetchPrefill(activityId: string, sessionCurrent: () => boolean) {
+    if (editing.value || !allowed.value || typeof api.registrationPrefill !== 'function') return
+    const currentPrefill = ++prefillGeneration
+    const currentLoad = loadGeneration
+    void Promise.resolve()
+        .then(() => api.registrationPrefill(activityId))
+        .then(result => {
+            if (!sessionCurrent() || currentPrefill !== prefillGeneration || currentLoad !== loadGeneration || id.value !== activityId || editing.value) return
+            applyPrefill(result)
+            prefillDone = true
+        })
+        .catch(() => undefined)
+}
 async function load() { if (!id.value)
-    return; const request = ++loadGeneration
+    return; const request = ++loadGeneration; prefillGeneration++
     let current = () => alive && request === loadGeneration
     loading.value = true; error.value = ''; allowed.value = false; try {
     const target = returnTarget()
@@ -71,23 +126,38 @@ async function load() { if (!id.value)
     if (!current()) return
     if (formOwner !== currentOwner) {
         initialized = false
+        prefillDone = false
+        resetDirty()
         answers.value = {}
         formOwner = currentOwner
     }
     if (!initialized) {
-        phone.value = useSessionStore().member?.boundPhone || ''
-        for (const question of questions.value)
-            answers.value[question.id] = question.type === 'multiple' ? [] : ''
+        prefillDone = false
+        applyingPrefill = true
+        try {
+            phone.value = useSessionStore().member?.boundPhone || ''
+            for (const question of questions.value)
+                answers.value[question.id] = question.type === 'multiple' ? [] : ''
+            resetDirty()
+        } finally {
+            applyingPrefill = false
+        }
         if (editing.value) {
             const registration = await api.myRegistration(id.value)
             if (!current()) return
-            phone.value = registration.contactPhone
-            for (const answer of registration.answers)
-                answers.value[answer.questionId] = answer.value
+            applyingPrefill = true
+            try {
+                phone.value = registration.contactPhone
+                for (const answer of registration.answers)
+                    answers.value[answer.questionId] = answer.value
+            } finally {
+                applyingPrefill = false
+            }
             allowed.value = canEdit(activity.value, registration)
         }
         else {
             allowed.value = activity.value.registrationState === 'open' && activity.value.registrationScopeEligible !== false
+            fetchPrefill(id.value, sessionCurrent)
         }
         initialized = true
     }
@@ -98,6 +168,7 @@ async function load() { if (!id.value)
     }
     else {
         allowed.value = activity.value.registrationState === 'open' && activity.value.registrationScopeEligible !== false
+        if (allowed.value && !prefillDone) fetchPrefill(id.value, sessionCurrent)
     }
 }
 catch (e) {
@@ -108,10 +179,14 @@ finally {
 } }
 function selected(id: string, option: string) { const value = answers.value[id]; return Array.isArray(value) ? value.includes(option) : value === option; }
 function choose(id: string, option: string, multiple: boolean) { if (busy.value)
-    return; if (!multiple) {
+    return; dirtyQuestions.add(id); if (!multiple) {
     answers.value[id] = option
     return
 } const value = answers.value[id]; const list = Array.isArray(value) ? value : []; answers.value[id] = list.includes(option) ? list.filter(item => item !== option) : [...list, option]; }
+function clearAnswer(questionId: string) {
+    dirtyQuestions.add(questionId)
+    answers.value[questionId] = ''
+}
 function showPhoneError(message: string) {
     phoneError.value = message
     uni.pageScrollTo({ selector: '#registration-contact', duration: 180 })
@@ -167,8 +242,8 @@ onLoad(options => { id.value = String(options?.id || ''); editing.value = option
     error.value = '报名链接不完整，请从活动详情重新进入'
 } })
 onShow(load)
-onHide(() => { generation++; loadGeneration++; verification++; verifying.value = false; busy.value = false })
-onUnload(() => { alive = false; generation++; loadGeneration++; verification++ })
+onHide(() => { generation++; loadGeneration++; prefillGeneration++; verification++; verifying.value = false; busy.value = false })
+onUnload(() => { alive = false; generation++; loadGeneration++; prefillGeneration++; verification++ })
 </script>
 <template>
   <view class="page-pad with-footer">
@@ -288,7 +363,7 @@ onUnload(() => { alive = false; generation++; loadGeneration++; verification++ }
               class="clear-input"
               :disabled="busy"
               aria-label="清除本题答案"
-              @click="answers[question.id]=''"
+              @click="clearAnswer(question.id)"
             >
               <uni-icons
                 type="clear"
