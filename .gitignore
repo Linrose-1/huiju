@@ -29,6 +29,7 @@ blob-report/
 screenshots/
 
 # Runtime artifacts
+.local-uploads/
 .codex-runtime-logs/
 apps/**/.codex-runtime-logs/
 *.log
