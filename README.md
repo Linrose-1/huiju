@@ -53,3 +53,17 @@ corepack pnpm verify
 - `docs`：产品、架构、接口、验收与实现记录
 - `设计稿`：页面原稿、版本状态、设计说明与生成记录
 - `scripts`：项目级开发与校验脚本
+
+### 数据库迁移
+
+正式迁移在 [apps/api/drizzle/](apps/api/drizzle/)。其中的 SQL 记录表结构变更，`meta/` 保存 Drizzle 的迁移顺序和结构快照。从仓库根目录做静态检查时，运行 `corepack pnpm --filter @huiju/api db:check`，让工具在 API 工作目录下解析 `./drizzle`。[迁移配置](apps/api/drizzle.config.ts) · [迁移流程](docs/architecture/engineering-baseline.md)
+
+根目录的 `drizzle/` 是一次历史检查留下的本机目录。2026-10-29 核对报名名单公开字段时，工具首次从仓库根目录运行，创建了 `drizzle/meta/_journal.json`。该文件的 `entries` 为空，目录中没有迁移 SQL。随后已从 API 工作目录重新检查通过。这个目录保留原位，查找或新增迁移请使用上面的正式目录。[当次实现记录](docs/implementation-log/2026-10.md#2026-10-29第5项报名名单公开字段代码与l1完成待本地迁移验收)
+
+### 本机运行文件
+
+| 路径 | 用途 |
+| --- | --- |
+| `.local-uploads/` | API 在本机保存的上传文件，例如会员头像、活动封面。预览页面可能仍在引用这些文件。默认路径相对于 API 进程的工作目录，实际位置以本机 `LOCAL_*_DIRECTORY` 配置为准。[媒体目录配置](.env.example) |
+| `.codex-runtime-logs/` | 本机调试和联调产生的运行日志、临时预览产物及过程截图，排查某次运行时按任务或日期查找。 |
+| `screenshots/` | 本机临时截图，用于当次页面对照、排查和复测。需要随仓库查阅的历史验收图见[验收截图目录](docs/资源/验收截图/)；设计原稿和采用状态见[设计版本表](设计稿/README.md)。 |
