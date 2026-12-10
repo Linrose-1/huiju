@@ -288,6 +288,13 @@
       "when": 1796881929848,
       "tag": "0040_wechat_content_safety_images",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "5",
+      "when": 1796883051490,
+      "tag": "0041_publication_reviews",
+      "breakpoints": true
     }
   ]
 }

@@ -7,7 +7,7 @@ import { chooseActivityLocation, chooseActivityImagePaths, readActivityImage } f
 import GatherMembershipNote from '@/components/business/GatherMembershipNote.vue'
 import PageReturn from '@/components/base/PageReturn.vue'
 import { api, ApiError, errorMessage } from '@/services/api'
-import { API_BASE_URL, mediaUrl } from '@/services/api/environment'
+import { API_BASE_URL } from '@/services/api/environment'
 import type { ActivityWriteInput } from '@/services/api/types'
 import { archiveGatherHistory, readGatherHistory, removeGatherHistory } from '@/services/gather-history'
 import type { GatherChatSnapshot, GatherHistoryItem } from '@/services/gather-history'
@@ -18,7 +18,7 @@ import type { GatherDraft, GatherField, GatherQuestion, GatherTurn } from '@/ser
 import { loginPage, navigate, requireProfile, routes } from '@/services/navigation'
 import { activityTimeRangeWeekday, feeDisclaimer, registrationScopeText } from '@/services/presentation'
 import { useSessionStore } from '@/stores/session'
-import { usePendingImageReview } from '@/services/pending-image-review'
+import { usePendingImageReview, useStagedCoverPreview } from '@/services/pending-image-review'
 
 const session = useSessionStore()
 const idea = ref('')
@@ -38,6 +38,7 @@ const settingsDecision = ref<GatherChatSnapshot['settingsDecision']>(null)
 const managingImages = ref(false)
 const cropper = ref<InstanceType<typeof ActivityCoverCropper> | null>(null)
 const { pending: pendingImage, run: runImageUpload } = usePendingImageReview()
+const coverPreview = useStagedCoverPreview(() => [...(draft.value?.imageUrls || []), draft.value?.coverSourceUrl || ''].filter(Boolean))
 watch(draft, () => { pendingImage.value = undefined }, { flush: 'sync' })
 const error = ref('')
 const busy = ref(false)
@@ -449,7 +450,9 @@ function inputDescription(event: unknown) {
   descriptionCandidate.value = (event as unknown as {detail:{value:string}}).detail.value
 }
 function previewGatherImage(url: string) {
-  uni.previewImage({current:mediaUrl(url),urls:(draft.value?.imageUrls || []).map(mediaUrl)})
+  void coverPreview.resolve(url).then(path => {
+    if (path && draft.value?.imageUrls?.includes(url)) uni.previewImage({current:path,urls:draft.value.imageUrls.map(coverPreview.display).filter(Boolean)})
+  }).catch(e => { error.value = errorMessage(e) })
 }
 async function writeDescription() {
   const d = draft.value, request = version
@@ -515,13 +518,15 @@ async function addGatherImages() {
         if (first && !originalUrl) {
           const original = await readActivityImage(selected)
           if (!reviewCurrent()) return
-          originalUrl = (await api.uploadCover(original.base64, original.mimeType)).coverUrl
+          originalUrl = (await api.uploadCover(original.base64, original.mimeType, true)).coverUrl
         }
         if (!reviewCurrent()) return
         const image = await readActivityImage(path)
         if (!reviewCurrent()) return
-        const uploaded = await api.uploadCover(image.base64, image.mimeType)
+        const uploaded = await api.uploadCover(image.base64, image.mimeType, true)
         if (!reviewCurrent()) return
+        coverPreview.remember(uploaded.coverUrl, path)
+        if (first) coverPreview.remember(originalUrl, selected)
         d.imageUrls = [...(d.imageUrls || []), uploaded.coverUrl]
         if (first) { d.coverUrl = uploaded.coverUrl; d.coverSourceUrl = originalUrl }
         confirmedDescription.value = ''; descriptionCandidate.value = null
@@ -552,13 +557,15 @@ async function removeGatherImage(index: number) {
     busy.value = true
     try {
       const original = d.imageUrls[1]
-      const path = await cropper.value?.open(mediaUrl(original))
+      const sourcePath = await coverPreview.resolve(original)
+      const path = sourcePath ? await cropper.value?.open(sourcePath) : undefined
       if (!path || !current(request)) return
       await runImageUpload(index, async valid => {
         const image = await readActivityImage(path)
         if (!valid()) return
-        const uploaded = await api.uploadCover(image.base64, image.mimeType)
+        const uploaded = await api.uploadCover(image.base64, image.mimeType, true)
         if (!valid() || !d.imageUrls) return
+        coverPreview.remember(uploaded.coverUrl, path)
         d.imageUrls = [uploaded.coverUrl, ...d.imageUrls.slice(2)]
         d.coverUrl = uploaded.coverUrl; d.coverSourceUrl = original
         confirmedDescription.value = ''; descriptionCandidate.value = null; persist()
@@ -602,7 +609,8 @@ async function publish() {
   try {
     if (descriptionCandidate.value !== null || confirmedDescription.value !== draft.value.description || !imagesDecided.value) throw new Error('请先确认活动介绍，并选择添加图片或暂不添加')
     const input = inputForPublish(draft.value)
-    if (!await confirm('发布这场聚会？', '发布后，用户可以查看聚会并报名。', '确认发布', '再看看') || !current(request)) return
+    const prompt = draft.value.imageUrls?.length ? '图片通过审核后，其他用户即可查看聚会并报名。' : '发布后，用户可以查看聚会并报名。'
+    if (!await confirm('发布这场聚会？', prompt, '确认发布', '再看看') || !current(request)) return
     if (!createdId.value) {
       uncertainCreate.value = true; persist()
       try {
@@ -618,7 +626,14 @@ async function publish() {
     const id = createdId.value
     const record = await api.managedActivity(id)
     if (!current(request)) return
-    if (record.lifecycle === 'draft') await api.publishActivity(id)
+    if (record.lifecycle === 'draft') {
+      if (draft.value.imageUrls?.length) {
+        const review = await api.publishActivityForReview(id)
+        if (!current(request)) return
+        if (review) { forget(); navigate(routes.publicationReview + '?id=' + encodeURIComponent(review.id), true); return }
+      }
+      await api.publishActivity(id)
+    }
     else if (record.lifecycle !== 'published') throw new Error('当前活动状态不能发布，请前往我发起的查看')
     if (!current(request)) return
     forget(); navigate(routes.manage + '?id=' + encodeURIComponent(id), true)
@@ -704,7 +719,7 @@ onUnload(() => { cropper.value?.cancel(); persist(); disposed = true; globalThis
         <text class="helper">选填，最多9张。首图作为封面。</text>
         <view class="gather-images">
           <view v-for="(url,index) in draft.imageUrls || []" :key="url + index" class="gather-image">
-            <image :src="mediaUrl(url)" mode="aspectFill" @click="previewGatherImage(url)" />
+            <image :src="coverPreview.display(url)" mode="aspectFill" @click="previewGatherImage(url)" />
             <text v-if="index === 0" class="helper">封面</text>
             <button v-if="managingImages" :disabled="busy || !!createdId" @click="removeGatherImage(index)">移除</button>
           </view>
@@ -823,10 +838,10 @@ onUnload(() => { cropper.value?.cancel(); persist(); disposed = true; globalThis
               </button>
             </view>
             <view v-if="draft.imageUrls?.[0]" class="invite-cover">
-              <image class="invite-cover-image" :src="mediaUrl(draft.imageUrls[0])" mode="aspectFit" @click="previewGatherImage(draft.imageUrls[0])" />
+              <image class="invite-cover-image" :src="coverPreview.display(draft.imageUrls[0])" mode="aspectFit" @click="previewGatherImage(draft.imageUrls[0])" />
             </view>
             <view v-if="(draft.imageUrls?.length || 0) > 1" class="preview-thumbnails">
-              <image v-for="(url,index) in draft.imageUrls?.slice(1)" :key="url + index" class="preview-thumbnail" :src="mediaUrl(url)" mode="aspectFill" @click="previewGatherImage(url)" />
+              <image v-for="(url,index) in draft.imageUrls?.slice(1)" :key="url + index" class="preview-thumbnail" :src="coverPreview.display(url)" mode="aspectFill" @click="previewGatherImage(url)" />
             </view>
           </view>
           <view class="preview-section">

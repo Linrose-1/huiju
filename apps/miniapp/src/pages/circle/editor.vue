@@ -68,7 +68,11 @@ async function save() {
       for(const picture of images.value) {
         if(picture.id) continue
         picture.failed=false
-        try { const result = await api.uploadCircleImage(picture.base64!,picture.mimeType!); if(!valid()) return; picture.id=result.id; picture.base64=undefined }
+        try {
+          const result = await api.uploadCircleImage(picture.base64!,picture.mimeType!,!id.value)
+          if (!valid()) return
+          picture.id = result.id; picture.base64 = undefined
+        }
         catch(e) { if(valid()) picture.failed=true; throw e }
       }
       pendingWrite.value = {requestId:newRequestId(),category:category.value,subtype:category.value==='park'?subtype.value:null,title:title.value.trim(),body:body.value.trim(),location:location.value.trim()||null,area:category.value==='park'?area.value.trim()||null:null,price:category.value==='park'?price.value.trim()||null:null,validUntil:category.value==='park'?validUntil.value||null:null,storeName:category.value==='store'?storeName.value.trim():null,imageIds:images.value.map(x=>x.id!)}
@@ -76,6 +80,10 @@ async function save() {
     const value = await api.saveCirclePost(pendingWrite.value,id.value)
     if(!valid()) return
     pendingWrite.value=null; readyToken.value=null
+    if ('referenceCount' in value) {
+      navigate(routes.publicationReview+'?id='+encodeURIComponent(value.id),true)
+      return
+    }
     uni.showToast({title:value.state==='removed'?'修改已保存，仍为下架状态':'保存成功',icon:'none'})
     navigate(value.state==='removed'?routes.circleMine:routes.circleDetail+'?id='+encodeURIComponent(value.id),true)
   } catch(e) { if(valid()) {actionError.value=errorMessage(e);if(typeof e==='object' && e && 'status' in e && Number(e.status)>=400 && Number(e.status)<500) pendingWrite.value=null} }

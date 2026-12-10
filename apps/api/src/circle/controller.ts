@@ -2,6 +2,7 @@ import { Body, Controller, Get, Header, Headers, HttpCode, Param, ParseUUIDPipe,
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { AvatarInput, ErrorDto, OkDto } from '../flow/dto.js'
 import { PageQuery } from '../flow/pagination.js'
+import { PublicationReviewDto } from '../content-safety/publication-review-dto.js'
 import { CircleService } from './service.js'
 import { CircleCommentDto, CircleCommentInput, CircleCommentListDto, CircleCommentQuery, CircleInboxDto, CircleRecordViewInput, CircleReadersListDto, CircleImageDto, CircleIntentInput, CircleIntentListDto, CircleIntentQuery, CircleListDto, CirclePostDto, CirclePublicQuery, CircleQuery, CircleWriteInput } from './dto.js'
 @ApiTags('circle') @ApiBearerAuth()
@@ -20,6 +21,8 @@ export class CircleController {
   mine(@Query() q: CircleQuery, @Headers('authorization') h?: string) { return this.circle.list(q, h, true) }
   @Post('posts') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOkResponse({ type: CirclePostDto })
   create(@Body() body: CircleWriteInput, @Headers('authorization') h?: string) { return this.circle.save(body, h) }
+  @Post('posts/publish-for-review') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOkResponse({ type: PublicationReviewDto })
+  submitForReview(@Body() body: CircleWriteInput, @Headers('authorization') h?: string) { return this.circle.submitForReview(body, h) }
   @Get('posts/:id') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [] }) @ApiOkResponse({ type: CirclePostDto })
   detail(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') h?: string) { return this.circle.detail(id, h) }
   @Post('posts/:id/views') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOperation({ security: [{}, { bearer: [] }] }) @ApiOkResponse({ type: OkDto })
@@ -42,6 +45,8 @@ export class CircleController {
   intents(@Param('id', ParseUUIDPipe) id: string, @Query() q: CircleIntentQuery, @Headers('authorization') h?: string) { return this.circle.intents(id, q, h) }
   @Post('images') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOkResponse({ type: CircleImageDto })
   upload(@Body() body: AvatarInput, @Headers('authorization') h?: string) { return this.circle.upload(body, h) }
+  @Post('images/for-review') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOkResponse({ type: CircleImageDto })
+  uploadForReview(@Body() body: AvatarInput, @Headers('authorization') h?: string) { return this.circle.upload(body, h, true) }
   @Get('images/:id') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [] }) @Header('X-Content-Type-Options', 'nosniff')
   async image(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') h?: string) {
     const image = await this.circle.image(id, h)

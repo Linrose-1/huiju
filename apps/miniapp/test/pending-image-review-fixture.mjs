@@ -8,8 +8,13 @@ const source = readFileSync(new URL('../src/services/pending-image-review.ts', i
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
 const load = new Function('require', 'exports', code)
 
-export function pendingImageReviewFixture(ApiError) {
+export function pendingImageReviewFixture(ApiError, session = {}) {
   const exports = {}
-  load(id => id === '@/services/api' ? { ApiError } : require(id), exports)
+  const dependencies = {
+    '@/services/api': { ApiError },
+    '@/services/api/environment': { mediaUrl: url => url },
+    '@/stores/session': { useSessionStore: () => session },
+  }
+  load(id => dependencies[id] ?? require(id), exports)
   return exports
 }

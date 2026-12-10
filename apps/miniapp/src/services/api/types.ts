@@ -108,6 +108,9 @@ export type CircleInboxItem = components['schemas']['CircleInboxItemDto']
 export type CircleComment = components['schemas']['CircleCommentDto']
 export type CircleImage = components['schemas']['CircleImageDto']
 
+export type PublicationReview = components['schemas']['PublicationReviewDto']
+export type PublicationReviewList = components['schemas']['PublicationReviewListDto']
+
 export type ActivityQuestionHistoryItem = components['schemas']['ActivityQuestionHistoryItemDto']
 export type ActivityQuestionHistory = components['schemas']['ActivityQuestionHistoryDto']
 

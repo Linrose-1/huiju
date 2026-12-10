@@ -20,6 +20,7 @@
     },
     { "path": "pages/activity/share", "style": { "navigationBarTitleText": "分享活动" } },
     { "path": "pages/advertising/introduction", "style": { "navigationBarTitleText": "项目介绍", "enablePullDownRefresh": true } },
+    { "path": "pages/publication/review", "style": { "navigationBarTitleText": "发布审核", "enablePullDownRefresh": true } },
     {
       "path": "pages/activity/people",
       "style": { "navigationBarTitleText": "活动名单", "enablePullDownRefresh": true }

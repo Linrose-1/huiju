@@ -8,6 +8,7 @@ export const routes = {
   terms: '/pages/legal/terms', privacy: '/pages/legal/privacy', contentSettings: '/pages/platform/content',
   circleReaders: '/pages/post-readers/index', circleInbox: '/pages/circle/inbox',
   circle: '/pages/circle/index', circleDetail: '/pages/circle/detail', circleEditor: '/pages/circle/editor', circleMine: '/pages/circle/mine', circleIntents: '/pages/circle/intents',
+  publicationReview: '/pages/publication/review',
   feedback: '/pages/activity/feedback',
   profile: '/pages/member/profile', cardSettings: '/pages/member/card-settings', memberCard: '/pages/member/card',
   fellows: '/pages/member/fellows', connection: '/pages/member/connection', friendRequests: '/pages/member/friend-requests',

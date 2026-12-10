@@ -8,11 +8,19 @@ import type { Leaderboard, LeaderboardPeriod, LeaderboardKind } from './types'
 import type { AdvertisingPublicAdList, AdvertisingIntroduction, AdvertisingBackground } from './types'
 import type { ActivityCreateInput, ActivityList, ActivitySearchResult, ActivityQuestionHistory, WechatQr } from './types'
 import type { CirclePost, CircleList, CircleWriteInput, CircleIntentList, CircleImage, Attendance, CommentList, ReviewList, FeedbackContext, ReviewStats, AiActivityDraftResult, DraftConversation, DraftReplyContext } from './types'
+import type { PublicationReview, PublicationReviewList } from './types'
 import type { Member, Activity, Session, Registration, RegistrationInput, RegistrationPrefill, ActivityWriteInput, ManagedActivity, ReadingList, ReadingStats, ProfileDetails, ProfileDetailsInput, CardSettings, MemberCard, ManagedActivityList, RegistrationList, PublicRoster, OrganizerRoster, NotificationList } from './types'
 export class ApiError extends Error {
   constructor(public code: string, message: string, public status = 0) { super(message) }
 }
 export function errorMessage(error: unknown): string { return error instanceof Error ? error.message : '暂时无法完成，请稍后重试' }
+async function optionalReviewRoute<T>(task: Promise<T>): Promise<T | null> {
+  try { return await task }
+  catch (error) {
+    if (error instanceof ApiError && error.status === 404 && error.code === 'SERVICE_UNAVAILABLE') return null
+    throw error
+  }
+}
 const safeMessages: Record<string, string> = {
   AI_GENERATION_IN_PROGRESS: '正在生成草稿，请等待本次生成完成',
   AI_GENERATION_EXPIRED: '本次生成已超时，请手动重试',
@@ -117,11 +125,15 @@ export const api = {
   circlePost: (id: string, manage = false) => request<CirclePost>(`/circle/posts/${encodeURIComponent(id)}${manage ? '/manage' : ''}`, 'GET', undefined, manage ? true : false),
   recordCircleView: (id: string, eventId: string) => request<{ ok: boolean }>(`/circle/posts/${encodeURIComponent(id)}/views`, 'POST', { eventId }, true),
   circleReaders: (id: string, offset = 0, limit = 20) => request<import('./types').CircleReadersList>(`/circle/posts/${encodeURIComponent(id)}/readers?offset=${offset}&limit=${limit}`),
-  saveCirclePost: (input: CircleWriteInput, id = '') => request<CirclePost>(`/circle/posts${id ? '/' + encodeURIComponent(id) + '/edit' : ''}`, 'POST', input, true),
+  saveCirclePost: async (input: CircleWriteInput, id = '') =>
+    (!id && input.imageIds.length ? await optionalReviewRoute(request<PublicationReview>('/circle/posts/publish-for-review', 'POST', input, true)) : null)
+      ?? request<CirclePost>(`/circle/posts${id ? '/' + encodeURIComponent(id) + '/edit' : ''}`, 'POST', input, true),
   endCirclePost: (id: string) => request<{ ok: boolean }>(`/circle/posts/${encodeURIComponent(id)}/end`, 'POST', {}, true),
   circleIntents: (id: string, offset = 0, intentId = '') => request<CircleIntentList & { nextOffset?: number }>(`/circle/posts/${encodeURIComponent(id)}/intents?offset=${offset}&limit=20${intentId ? '&intentId='+encodeURIComponent(intentId) : ''}`, 'GET', undefined, true),
   submitCircleIntent: (id: string, phone: string, requestId: string) => request<{ ok: boolean }>(`/circle/posts/${encodeURIComponent(id)}/intents`, 'POST', { phone, requestId }, true),
-  uploadCircleImage: (base64: string, mimeType: 'image/png' | 'image/jpeg') => request<CircleImage>('/circle/images', 'POST', { base64, mimeType }, true),
+  uploadCircleImage: async (base64: string, mimeType: 'image/png' | 'image/jpeg', forReview = false) =>
+    (forReview ? await optionalReviewRoute(request<CircleImage>('/circle/images/for-review', 'POST', { base64, mimeType }, true)) : null)
+      ?? request<CircleImage>('/circle/images', 'POST', { base64, mimeType }, true),
   interpretActivityReply: (answer: string, field: DraftReplyContext['field'], date?: string, period?: DraftReplyContext['period'], conversation?: DraftConversation) =>
     request<AiActivityDraftResult>('/ai/activity-drafts', 'POST', { idea: answer, reply: { field, date, period }, conversation }, true, 100000),
   generateActivityDraft: (idea: string, conversation?: DraftConversation) => request<AiActivityDraftResult>('/ai/activity-drafts', 'POST', { idea, conversation }, true, 100000),
@@ -152,10 +164,18 @@ export const api = {
   recordView: (id: string, input: {eventId: string; visitorId: string}) => request<{ok: boolean}>(`/activities/${encodeURIComponent(id)}/views`, 'POST', input, useSessionStore().token ? true : 'none'),
   activityReaders: (id: string, offset = 0) => request<ReadingList>(`/activities/${encodeURIComponent(id)}/readers?offset=${offset}`, 'GET', undefined, 'none'),
   activityViewStats: (id: string) => request<ReadingStats>(`/activities/${encodeURIComponent(id)}/view-stats`, 'GET', undefined, true),
-  uploadCover: (base64: string, mimeType: 'image/png' | 'image/jpeg') => request<{coverUrl: string}>('/media/covers', 'POST', { base64, mimeType }, true),
+  uploadCover: async (base64: string, mimeType: 'image/png' | 'image/jpeg', forReview = false) =>
+    (forReview ? await optionalReviewRoute(request<{coverUrl: string}>('/media/covers/for-review', 'POST', { base64, mimeType }, true)) : null)
+      ?? request<{coverUrl: string}>('/media/covers', 'POST', { base64, mimeType }, true),
   createActivity: (input: ActivityCreateInput) => request<ManagedActivity>('/activities', 'POST', input, true),
   updateActivity: (id: string, input: ActivityWriteInput) => request<ManagedActivity>(`/activities/${encodeURIComponent(id)}/edit`, 'POST', input, true),
   publishActivity: (id: string) => request<ManagedActivity>(`/activities/${encodeURIComponent(id)}/publish`, 'POST', {}, true),
+  publishActivityForReview: (id: string) => optionalReviewRoute(request<PublicationReview>(`/activities/${encodeURIComponent(id)}/publish-for-review`, 'POST', {}, true)),
+  publicationReview: (id: string) => request<PublicationReview>(`/publication-reviews/${encodeURIComponent(id)}`, 'GET', undefined, true),
+  publicationReviews: (offset = 0, limit = 20) =>
+    optionalReviewRoute(request<PublicationReviewList>(`/publication-reviews?${listQuery({ offset, limit })}`, 'GET', undefined, true)),
+  replacePublicationImage: (id: string, index: number, reference: string) => request<PublicationReview>(`/publication-reviews/${encodeURIComponent(id)}/replace`, 'POST', { index, reference }, true),
+  retryPublicationReview: (id: string) => request<PublicationReview>(`/publication-reviews/${encodeURIComponent(id)}/retry`, 'POST', {}, true),
   managedActivity: (id: string) => request<ManagedActivity>(`/activities/${encodeURIComponent(id)}/manage`, 'GET', undefined, true),
   organizedActivities: (query: ListQuery = {}) => request<ManagedActivityList>(`/members/me/activities?${listQuery(query)}`, 'GET', undefined, true),
   organizerRoster: (id: string, query: ListQuery & { registrationId?: string } = {}) => request<OrganizerRoster>(`/activities/${encodeURIComponent(id)}/registrations/manage?${listQuery(query)}${query.registrationId ? '&registrationId=' + encodeURIComponent(query.registrationId) : ''}`, 'GET', undefined, true),

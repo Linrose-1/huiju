@@ -15,6 +15,7 @@ const { avatarTarget, avatarRevision, avatarVisible, closeAvatar } = useAvatarAr
 import RequestState from '@/components/base/RequestState.vue'
 import ListMore from '@/components/base/ListMore.vue'
 const session = useSessionStore(), actionError = ref(''), ending = ref(''), preparing = ref(false)
+const reviewAvailable = ref(false)
 type OwnerCard = CirclePost & {thumbnail: string; thumbnailError: boolean}
 const list = useCircleList<OwnerCard>(async offset => {
   const page = await api.circlePosts({ offset }, true)
@@ -26,7 +27,19 @@ const list = useCircleList<OwnerCard>(async offset => {
 })
 const { items, loading, loadingMore, error, moreError, hasMore } = list
 let generation = 0, visible = false
-async function load(background = false) { const current=++generation; preparing.value=background !== true || !list.ready.value; try { await bootstrapIdentity(); if(current===generation) { if (background === true) await list.refresh(); else await list.load() } } catch(e) { if(current!==generation)return; error.value=errorMessage(e); if(!session.token)loginPage(routes.circleMine) } finally { if(current===generation)preparing.value=false;uni.stopPullDownRefresh() } }
+async function load(background = false) {
+  const current=++generation
+  preparing.value=background !== true || !list.ready.value
+  try {
+    await bootstrapIdentity()
+    if (current !== generation) return
+    if (session.token) void api.publicationReviews?.(0, 1).then(result => { if (current === generation) reviewAvailable.value = !!result }).catch(() => undefined)
+    if (background === true) await list.refresh(); else await list.load()
+  } catch(e) {
+    if(current!==generation)return
+    error.value=errorMessage(e); if(!session.token)loginPage(routes.circleMine)
+  } finally { if(current===generation)preparing.value=false;uni.stopPullDownRefresh() }
+}
 async function end(post: CirclePost) {
   if(ending.value)return
   const token=session.token, epoch=session.epoch, current=generation
@@ -39,7 +52,7 @@ async function end(post: CirclePost) {
   } catch(e) { if(current===generation && token===session.token)actionError.value=errorMessage(e) }
   finally { if(current===generation)ending.value='' }
 }
-function clear(){generation++;list.clear();ending.value='';actionError.value='';preparing.value=false}
+function clear(){generation++;list.clear();ending.value='';actionError.value='';preparing.value=false;reviewAvailable.value=false}
 watch(() => [session.token, session.epoch], async () => {
   clear(); const current=generation
   await Promise.resolve()
@@ -50,6 +63,13 @@ onShow(()=>{visible=true;void load(true)});onHide(()=>{visible=false;generation+
 <template>
   <view class="circle-page">
     <PageReturn />
+    <button
+      v-if="reviewAvailable && session.token"
+      class="mine-outline review-entry"
+      @click="navigate(routes.publicationReview)"
+    >
+      发布审核
+    </button>
     <RequestState
       :loading="preparing || loading"
       :error="error"
@@ -143,3 +163,4 @@ onShow(()=>{visible=true;void load(true)});onHide(()=>{visible=false;generation+
 <style lang="scss">@import './circle.scss';</style>
 <style scoped>.mine-tag{margin:16rpx 0}.mine-summary{margin:10rpx 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.circle-status{flex-shrink:0}.circle-photo{height:220rpx;width:200rpx}</style>
 <style scoped>.mine-outline{border:2rpx solid #225c43;background:#fff;color:#174b38}.row.between{gap:12rpx}.row.between .circle-title{flex:1;min-width:0;font-size:30rpx}.circle-actions button{font-size:25rpx}.circle-card>.circle-muted{margin-top:16rpx}</style>
+<style scoped>.review-entry{margin:12rpx 0 16rpx auto;min-height:62rpx;font-size:27rpx;line-height:1.6;padding:8rpx 26rpx}</style>

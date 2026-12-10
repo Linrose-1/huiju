@@ -43,6 +43,7 @@ function harness({ loadOptions = {}, stagedDraft = null, storage = new Map(), sh
     },
     updateActivity: async (id, input) => { updates.push([id, input]); return activity({ ...input, id, registrationDeadline: input.registrationDeadline || input.startsAt }) },
     publishActivity: async id => { publishes.push(id); return activity({ id, lifecycle: 'published' }) },
+    publishActivityForReview: async () => null,
     ...apiOverrides,
   }
   const dependencies = {
@@ -50,14 +51,14 @@ function harness({ loadOptions = {}, stagedDraft = null, storage = new Map(), sh
     '@dcloudio/uni-app': { onLoad(callback) { callback(loadOptions) }, onShow() {}, onHide() {}, onUnload(callback) { onUnload = callback } },
     '@/services/api': { api, ApiError, errorMessage: e => e.message },
     '@/services/activity-images': activityImages,
-    '@/services/pending-image-review': pendingImageReviewFixture(ApiError),
+    '@/services/pending-image-review': pendingImageReviewFixture(ApiError, session),
     '@/services/ai-draft': { takeActivityDraft: () => stagedDraft },
     '@/services/circle': { newRequestId: randomUUID },
     '@/services/presentation': { ...presentation, feeDisclaimer: '', activityTimeRangeWeekday: (start,end) => start + ' — ' + end },
     '@/services/wechat': { chooseActivityImagePath: chooseCover, chooseActivityImagePaths: chooseImages, readActivityImage: async image => image, chooseActivityLocation },
     '@/services/api/environment': { mediaUrl: value => value },
     '@/services/navigation': {
-      routes: { editor: '/pages/activity/editor', manage: '/pages/activity/manage' },
+      routes: { editor: '/pages/activity/editor', manage: '/pages/activity/manage', publicationReview: '/pages/publication/review' },
       requireProfile: async () => true, loginPage() {}, navigate: (...args) => navigations.push(args),
     },
     '@/stores/session': { useSessionStore: () => session },
@@ -88,6 +89,22 @@ test('saving shows the first missing field and scrolls to it before writing', as
   assert.equal(h.page.submitError.value, '请填写活动介绍')
   assert.equal(h.scrolls.at(-1)?.selector, '#activity-description')
   assert.equal(h.creates.length, 0)
+  h.unload()
+})
+
+test('an activity with a cover enters review from one publication request', async () => {
+  const submitted = []
+  const h = harness({ apiOverrides: { publishActivityForReview: async id => {
+    submitted.push(id)
+    return { id: 'review-a', state: 'pending' }
+  } } })
+  await h.page.load()
+  h.fill()
+  h.page.coverUrl.value = '/uploaded-cover.jpg'
+  await h.page.submit(true)
+  assert.deepEqual(submitted, ['activity-a'])
+  assert.deepEqual(h.publishes, [])
+  assert.deepEqual(h.navigations, [['/pages/publication/review?id=review-a', true]])
   h.unload()
 })
 

@@ -11,7 +11,7 @@ import { chooseActivityImagePath, chooseActivityImagePaths, readActivityImage, c
 import ActivityCoverCropper from '@/components/business/ActivityCoverCropper.vue'
 import ActivityImageGallery from '@/components/business/ActivityImageGallery.vue'
 import { activityImages, imageSlotsPayload } from '@/services/activity-images'
-import { usePendingImageReview } from '@/services/pending-image-review'
+import { usePendingImageReview, useStagedCoverPreview } from '@/services/pending-image-review'
 import ActivityRichEditor from '@/components/business/ActivityRichEditor.vue'
 import { activityRichTextNodes } from '@/services/activity-rich-text'
 import type { ActivityRichValue } from '@/services/activity-rich-text'
@@ -45,6 +45,10 @@ const { pending: pendingImage, run: runImageUpload } = usePendingImageReview()
 const cropper = ref<InstanceType<typeof ActivityCoverCropper> | null>(null)
 const imageSlots = computed(() => [coverUrl.value, ...extraImages.value])
 const previewImages = computed(() => imageSlots.value.filter(Boolean))
+const coverPreview = useStagedCoverPreview(() => [...imageSlots.value, coverSourceUrl.value].filter(Boolean))
+const displayedPreviewImages = computed(() => previewImages.value.map(url => coverPreview.display(url)).filter(Boolean))
+const uploadSelectedCover = (base64: string, mimeType: 'image/png' | 'image/jpeg') =>
+  api.uploadCover(base64, mimeType, source.value?.lifecycle !== 'published')
 const descriptionDelta = ref<ActivityRichValue['delta']>(null)
 const richValid = ref(true), locationError = ref(''), selectingLocation = ref(false)
 const registrationNotice = ref('')
@@ -505,7 +509,7 @@ async function changeImage(index: number, recrop = false) {
   const current = () => request === generation && !disposed && token === session.token && epoch === session.epoch
   busy.value = true; uploadingIndex.value = index; coverError.value = ''
   try {
-    const selectedPath = recrop ? mediaUrl(coverSourceUrl.value || coverUrl.value) : await chooseActivityImagePath()
+    const selectedPath = recrop ? await coverPreview.resolve(coverSourceUrl.value || coverUrl.value) : await chooseActivityImagePath()
     if (!selectedPath || !current()) return
     const path = index === 0 ? await cropper.value?.open(selectedPath) : selectedPath
     if (!path || !current()) return
@@ -523,13 +527,15 @@ async function uploadImageSlot(index: number, path: string, originalPath: string
     if (index === 0 && !nextSource) {
       const original = await readActivityImage(originalPath)
       if (!valid()) return
-      nextSource = (await api.uploadCover(original.base64, original.mimeType)).coverUrl
+      nextSource = (await uploadSelectedCover(original.base64, original.mimeType)).coverUrl
     }
     if (!valid()) return
     const image = await readActivityImage(path)
     if (!valid()) return
-    const uploaded = await api.uploadCover(image.base64, image.mimeType)
+    const uploaded = await uploadSelectedCover(image.base64, image.mimeType)
     if (!valid()) return
+    coverPreview.remember(uploaded.coverUrl, path)
+    if (!sourceUrl && nextSource) coverPreview.remember(nextSource, originalPath)
     if (index === 0) { coverUrl.value = uploaded.coverUrl; coverSourceUrl.value = nextSource }
     else extraImages.value[index - 1] = uploaded.coverUrl
   }, current)
@@ -575,13 +581,15 @@ async function promoteImage(index: number) {
   const current = () => request === generation && !disposed && token === session.token && epoch === session.epoch
   busy.value = true; uploadingIndex.value = index; coverError.value = ''
   try {
-    const path = await cropper.value?.open(mediaUrl(originalUrl))
+    const original = await coverPreview.resolve(originalUrl)
+    const path = original ? await cropper.value?.open(original) : undefined
     if (!path || !current()) return
     await runImageUpload(index, async valid => {
       const image = await readActivityImage(path)
       if (!valid()) return
-      const result = await api.uploadCover(image.base64, image.mimeType)
+      const result = await uploadSelectedCover(image.base64, image.mimeType)
       if (!valid()) return
+      coverPreview.remember(result.coverUrl, path)
       const rest = imageSlots.value.filter((url, position) => !!url && position !== index)
       coverUrl.value = result.coverUrl; coverSourceUrl.value = originalUrl
       extraImages.value = Array.from({ length: 8 }, (_, position) => rest[position] || '')
@@ -596,7 +604,12 @@ function removeImage(index: number) {
   coverError.value = ''
 }
 function previewCover(index = 0) {
-  if (imageSlots.value[index]) uni.previewImage({ current: mediaUrl(imageSlots.value[index]), urls: previewImages.value.map(mediaUrl) })
+  if (imageSlots.value[index]) {
+    const url = imageSlots.value[index]
+    void coverPreview.resolve(url).then(path => {
+      if (path && imageSlots.value[index] === url) uni.previewImage({ current: path, urls: displayedPreviewImages.value })
+    }).catch(e => { coverError.value = errorMessage(e) })
+  }
 }
 function setCapacityLimited(limited: boolean) {
   if (busy.value || !editable.value || started.value) return
@@ -760,7 +773,7 @@ function confirmNewPublication() {
     : ''
   return new Promise<boolean>(resolve => uni.showModal({
     title: '确认发布活动',
-    content: '发布后会员即可浏览和报名，请确认时间、地点与费用信息准确。' + suffix,
+    content: (previewImages.value.length ? '图片通过审核后，会员即可浏览和报名。' : '发布后会员即可浏览和报名。') + '请确认时间、地点与费用信息准确。' + suffix,
     confirmText: '发布',
     success: result => resolve(!!result.confirm),
     fail: () => resolve(false),
@@ -802,7 +815,14 @@ async function submit(publish = false) {
     }
     source.value = activity
     questions.value = activity.questions.map(question => ({ key: ++sequence, id: question.id, prompt: question.prompt, type: question.type as QuestionType, publicToParticipants: question.publicToParticipants ?? false, required: question.required, options: (question.options || []).join('\n') }))
-    if (publish) await api.publishActivity(activity.id)
+    if (publish) {
+      if (previewImages.value.length && activity.lifecycle === 'draft') {
+        const review = await api.publishActivityForReview(activity.id)
+        if (!current()) return
+        if (review) { navigate(routes.publicationReview + '?id=' + encodeURIComponent(review.id), true); return }
+      }
+      await api.publishActivity(activity.id)
+    }
     if (!current()) return
     if (fromShare || optionalOnly.value) { uni.navigateBack(); return }
     navigate(routes.manage + '?id=' + encodeURIComponent(activity.id), true)
@@ -983,7 +1003,7 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
                   @click="previewCover(index)"
                 >
                   <image
-                    :src="mediaUrl(url)"
+                    :src="coverPreview.display(url)"
                     :mode="index === 0 ? 'aspectFill' : 'aspectFit'"
                   /><text>{{ index === 0 ? '封面 · 5:4' : '图片 ' + (index + 1) }}</text>
                 </view>
@@ -1500,8 +1520,8 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
             </button>
           </view>
           <ActivityImageGallery
-            v-if="previewImages.length"
-            :urls="previewImages"
+            v-if="displayedPreviewImages.length"
+            :urls="displayedPreviewImages"
           />
           <view
             v-else

@@ -10,6 +10,11 @@ export class CoverUploadDto {
   @ApiProperty() coverUrl!: string
 }
 
+export class PublishActivityForReviewInput {
+  @ApiPropertyOptional({ format: 'uuid', description: '同一次提交重试时沿用相同编号' })
+  @IsOptional() @IsUUID() requestKey?: string
+}
+
 export class ActivityQuestionHistoryItemDto {
   @ApiProperty() prompt!: string
   @ApiProperty({ enum: ['short_text', 'long_text', 'single', 'multiple'] })

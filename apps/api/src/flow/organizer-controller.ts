@@ -1,7 +1,8 @@
 import { Body, Controller, Get, Header, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, StreamableFile } from '@nestjs/common'
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
+import { PublicationReviewDto } from '../content-safety/publication-review-dto.js'
 import { AvatarInput } from './dto.js'
-import { ActivityCreateInput, ActivityQuestionHistoryDto, ActivityWriteInput, AttendanceDto, CancelActivityInput, CoverUploadDto, ManagedActivityDto, ManagedActivityListDto, OrganizerRosterDto } from './organizer-dto.js'
+import { ActivityCreateInput, ActivityQuestionHistoryDto, ActivityWriteInput, AttendanceDto, CancelActivityInput, CoverUploadDto, ManagedActivityDto, ManagedActivityListDto, OrganizerRosterDto, PublishActivityForReviewInput } from './organizer-dto.js'
 import { OrganizerService } from './organizer.js'
 import { MyActivityQuery, PageQuery, RosterQuery } from './pagination.js'
 
@@ -13,6 +14,15 @@ export class OrganizerController {
 
   @Post('media/covers') @HttpCode(200) @ApiOkResponse({ type: CoverUploadDto })
   uploadCover(@Body() body: AvatarInput, @Headers('authorization') header?: string) { return this.organizer.uploadCover(body, header) }
+
+  @Post('media/covers/for-review') @HttpCode(200) @ApiOkResponse({ type: CoverUploadDto })
+  uploadCoverForReview(@Body() body: AvatarInput, @Headers('authorization') header?: string) { return this.organizer.uploadCover(body, header, true) }
+
+  @Get('media/covers/for-review/:name') @Header('X-Content-Type-Options', 'nosniff') @Header('Cache-Control', 'private, no-store')
+  async coverForReview(@Param('name') name: string, @Headers('authorization') header?: string) {
+    const bytes = await this.organizer.ownCoverImage(name, header)
+    return new StreamableFile(bytes, { type: name.endsWith('.png') ? 'image/png' : 'image/jpeg', disposition: 'inline', length: bytes.length })
+  }
 
   @ApiOperation({ security: [] }) @Header('X-Content-Type-Options', 'nosniff')
   @Get('media/covers/:name')
@@ -29,6 +39,11 @@ export class OrganizerController {
 
   @Post('activities/:id/publish') @HttpCode(200) @ApiOkResponse({ type: ManagedActivityDto })
   publish(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') header?: string) { return this.organizer.publish(id, header) }
+
+  @Post('activities/:id/publish-for-review') @HttpCode(200) @Header('Cache-Control', 'private, no-store') @ApiOkResponse({ type: PublicationReviewDto })
+  submitForReview(@Param('id', ParseUUIDPipe) id: string, @Body() body: PublishActivityForReviewInput, @Headers('authorization') header?: string) {
+    return this.organizer.submitForReview(id, body.requestKey ?? id, header)
+  }
 
   @Get('members/me/activities') @ApiOkResponse({ type: ManagedActivityListDto })
   list(@Query() query: MyActivityQuery, @Headers('authorization') header?: string) { return this.organizer.list(header, query) }

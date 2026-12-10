@@ -14,6 +14,7 @@ import MyActivityCard from '@/components/business/MyActivityCard.vue'
 const session = useSessionStore()
 const items = ref<ManagedActivity[]>([]), loading = ref(false), error = ref(''), hasMore = ref(false)
 const loadingMore = ref(false), moreError = ref(''), counts = ref<ActivityCounts | null>(null)
+const reviewAvailable = ref(false)
 const selected = ref('all'), now = ref(Date.now())
 let generation = 0, offset = 0, shown = false
 const filters = computed(() => activityFilters.map(filter => ({ ...filter, count: counts.value?.[filter.key] ?? 0 })))
@@ -30,6 +31,7 @@ async function load(background = false) {
   const current = generation, token = session.token, epoch = session.epoch
   const isCurrent = () => current === generation && token === session.token && epoch === session.epoch
   if (!token) { uni.stopPullDownRefresh(); return }
+  void api.publicationReviews?.(0, 1).then(result => { if (isCurrent()) reviewAvailable.value = !!result }).catch(() => undefined)
   loading.value = !retain; loadingMore.value = retain
   try {
     let result = await api.organizedActivities({ offset: 0, status: selected.value })
@@ -60,7 +62,7 @@ async function more() {
 function retryMore() { moreError.value = ''; void more() }
 function selectFilter(value: string) { if (selected.value !== value) { selected.value = value; void load() } }
 function open(item: ManagedActivity) { navigate(routes.manage + '?id=' + item.id) }
-const stop = watch(() => [session.token, session.epoch], () => { selected.value = 'all'; clear(); if (shown) void load() }, { flush: 'sync' })
+const stop = watch(() => [session.token, session.epoch], () => { reviewAvailable.value = false; selected.value = 'all'; clear(); if (shown) void load() }, { flush: 'sync' })
 onShow(() => { shown = true; void load(true) })
 onHide(() => { shown = false; generation++; loading.value = false; loadingMore.value = false })
 onUnload(() => { shown = false; clear(); stop() })
@@ -80,6 +82,13 @@ onPullDownRefresh(load)
         ＋ 发起活动
       </button>
     </view>
+    <button
+      v-if="reviewAvailable && session.token"
+      class="text-button review-entry"
+      @click="navigate(routes.publicationReview)"
+    >
+      发布审核
+    </button>
     <scroll-view
       v-if="session.token"
       class="filters"
@@ -139,3 +148,4 @@ onPullDownRefresh(load)
   </view>
 </template>
 <style scoped src="../../styles/my-activities.css"></style>
+<style scoped>.review-entry{margin:14rpx 0 0 auto;min-height:56rpx}</style>

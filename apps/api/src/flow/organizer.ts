@@ -1,10 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common'
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import sharp from 'sharp'
 import { ContentSafetyService } from '../content-safety/service.js'
+import { PublicationReviewService, reviewImages, type PublicationReviewJob } from '../content-safety/publication-review.js'
 import { activities, activityOperations, registrationQuestions } from '../database/schema/activities.js'
 import { members } from '../database/schema/members.js'
 import { NotificationService } from '../notifications/service.js'
@@ -24,8 +25,9 @@ import { validateQuestionVisibility } from './question-visibility.js'
 type Activity = typeof activities.$inferSelect
 type Question = typeof registrationQuestions.$inferSelect
 type Tx = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
-const coverName = /^[a-f0-9-]{36}_[a-f0-9-]{36}\.(png|jpg)$/
+const coverName = /^[a-f0-9-]{36}_[a-f0-9-]{36}(?:_review)?\.(png|jpg)$/
 const coverPrefix = '/api/v1/media/covers/'
+const stagedCoverName = /_review\.(png|jpg)$/
 
 function publicActivityText(values: ReturnType<typeof activityValues> | Activity, questions: { prompt: string; options?: string[] | null }[]) {
   return [values.title, values.description, values.registrationNotice, values.location, values.audienceOther,
@@ -36,6 +38,16 @@ function publicActivityText(values: ReturnType<typeof activityValues> | Activity
 function publicActivityImages(values: { coverUrl: string | null; imageUrls: ActivityImageData | null }) {
   const source = activityCoverSource(values)
   return [...new Set([...activityImages(values), ...(source ? [source] : [])])]
+}
+
+function publicationSnapshot(activity: Activity, questions: Question[]) {
+  return createHash('sha256').update(JSON.stringify([activity, questions])).digest('hex')
+}
+
+function moderationCode(error: unknown) {
+  const body = error && typeof error === 'object' && 'getResponse' in error && typeof error.getResponse === 'function'
+    ? error.getResponse() as { code?: string } : undefined
+  return body?.code
 }
 
 export function activityValues(input: ActivityWriteInput) {
@@ -164,29 +176,61 @@ export function validateActivityEdit(activity: Activity, questions: Question[], 
 }
 
 @Injectable()
-export class OrganizerService {
+export class OrganizerService implements OnModuleInit {
   constructor(private readonly database: FlowDatabase, private readonly identity: IdentityService,
     private readonly delivery: NotificationDelivery = new NotificationDelivery(),
     private readonly notificationQueries: NotificationService = new NotificationService(database, identity),
-    @Inject(ContentSafetyService) private readonly safety?: ContentSafetyService) {}
+    @Inject(ContentSafetyService) private readonly safety?: ContentSafetyService,
+    @Inject(PublicationReviewService) private readonly publication?: PublicationReviewService) {}
+
+  onModuleInit() {
+    this.publication?.register('activity', job => this.finishPublicationReview(job))
+  }
 
   private coverDirectory() { return resolve(process.env.LOCAL_COVER_DIRECTORY || '.local-uploads/covers') }
 
-  async uploadCover(input: AvatarInput, header?: string) {
+  async uploadCover(input: AvatarInput, header?: string, deferred = false) {
     const member = (await this.identity.require(header))!
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
     const bytes = await validAvatar(input)
-    await this.safety?.checkImage(member.id, 3, bytes, input.mimeType === 'image/png' ? 'image/png' : 'image/jpeg')
-    const name = `${member.id}_${randomUUID()}.${input.mimeType === 'image/png' ? 'png' : 'jpg'}`
-    await mkdir(this.coverDirectory(), { recursive: true })
-    await writeFile(resolve(this.coverDirectory(), name), bytes, { flag: 'wx' })
+    if (!deferred) await this.safety?.checkImage(member.id, 3, bytes, input.mimeType === 'image/png' ? 'image/png' : 'image/jpeg')
+    const name = `${member.id}_${randomUUID()}${deferred ? '_review' : ''}.${input.mimeType === 'image/png' ? 'png' : 'jpg'}`
+    const directory = deferred ? resolve(this.coverDirectory(), '.review') : this.coverDirectory()
+    await mkdir(directory, { recursive: true })
+    await writeFile(resolve(directory, name), bytes, { flag: 'wx' })
     return { coverUrl: coverPrefix + name }
+  }
+
+  private async readCover(name: string) {
+    if (!coverName.test(name)) fail('NOT_FOUND', '图片不存在', 404)
+    const directory = stagedCoverName.test(name) ? resolve(this.coverDirectory(), '.review') : this.coverDirectory()
+    try { return await readFile(resolve(directory, name)) }
+    catch { fail('NOT_FOUND', '图片不存在', 404) }
   }
 
   async coverImage(name: string) {
     if (!coverName.test(name)) fail('NOT_FOUND', '图片不存在', 404)
-    try { return await readFile(resolve(this.coverDirectory(), name)) }
-    catch { fail('NOT_FOUND', '图片不存在', 404) }
+    if (stagedCoverName.test(name)) {
+      const url = coverPrefix + name
+      const [visible] = await this.database.db.select({ id: activities.id }).from(activities).where(and(
+        sql`${activities.lifecycle} IN ('published', 'cancelled')`, eq(activities.moderation, 'normal'),
+        sql`(${activities.coverUrl} = ${url}
+          OR JSON_CONTAINS(${activities.imageUrls}, JSON_QUOTE(${url}), '$.urls')
+          OR JSON_UNQUOTE(JSON_EXTRACT(${activities.imageUrls}, '$.coverSourceUrl')) = ${url})`,
+      )).limit(1)
+      if (!visible) fail('NOT_FOUND', '图片不存在', 404)
+    }
+    return this.readCover(name)
+  }
+
+  async ownCoverImage(name: string, header?: string) {
+    const member = (await this.identity.require(header))!
+    if (!name.startsWith(member.id + '_')) fail('NOT_FOUND', '图片不存在', 404)
+    return this.readCoverForOwner(name)
+  }
+
+  private readCoverForOwner(name: string) {
+    return stagedCoverName.test(name) ? this.readCover(name) : this.coverImage(name)
   }
 
   private async checkImages(values: { coverUrl: string | null; imageUrls: ActivityImageData | null }, memberId: string, previous?: Activity) {
@@ -197,7 +241,7 @@ export class OrganizerService {
       if (!url.startsWith(coverPrefix)) fail('INVALID_COVER', '请使用本人上传的活动图片')
       const name = url.slice(coverPrefix.length)
       if (!coverName.test(name) || !name.startsWith(memberId + '_')) fail('INVALID_COVER', '请使用本人上传的活动图片')
-      const bytes = await this.coverImage(name)
+      const bytes = await this.readCoverForOwner(name)
       if (index === 0 && !unchangedCover) {
         let size
         try { size = await sharp(bytes, { failOn: 'warning', limitInputPixels: 4096 * 4096 }).metadata() }
@@ -213,7 +257,7 @@ export class OrganizerService {
       if (!source.startsWith(coverPrefix)) fail('INVALID_COVER', '请使用本人上传的封面原图')
       const name = source.slice(coverPrefix.length)
       if (!coverName.test(name) || !name.startsWith(memberId + '_')) fail('INVALID_COVER', '请使用本人上传的封面原图')
-      await this.coverImage(name)
+      await this.readCoverForOwner(name)
     }
   }
 
@@ -224,7 +268,7 @@ export class OrganizerService {
       if (!url.startsWith(coverPrefix) || !coverName.test(name) || !name.startsWith(memberId + '_')) {
         fail('INVALID_COVER', '请重新上传需要审核的活动图片')
       }
-      const bytes = await this.coverImage(name)
+      const bytes = await this.readCoverForOwner(name)
       await this.safety.checkImage(memberId, 3, bytes, name.endsWith('.png') ? 'image/png' : 'image/jpeg')
     }
   }
@@ -434,22 +478,84 @@ export class OrganizerService {
         approved = JSON.stringify([fields, images])
       }
     }
-    await this.database.db.transaction(async tx => {
-      const activity = await this.owner(tx, id, member.id)
-      if (activity.moderation === 'removed' || activity.lifecycle === 'cancelled') fail('ACTIVITY_UNAVAILABLE', '活动已取消或下架，不能发布', 409)
-      if (activity.lifecycle === 'published') return
-      await this.profile(tx, member.id)
-      await requireGatheringMembership(tx, member.id, activity.communityId)
-      const questions = await tx.select().from(registrationQuestions).where(eq(registrationQuestions.activityId, id)).orderBy(asc(registrationQuestions.sortOrder))
-      activityValues({ ...activity, audienceTypes: activity.audienceTypes ?? [], imageUrls: activityImages(activity), coverSourceUrl: activityCoverSource(activity), startsAt: activity.startsAt.toISOString(), endsAt: activity.endsAt.toISOString(), registrationDeadline: activity.registrationDeadline?.toISOString() ?? null, questions })
-      if (activity.startsAt <= new Date()) fail('INVALID_ACTIVITY_TIME', '开始时间已过，请先修改活动时间')
-      if (this.safety && approved !== JSON.stringify([publicActivityText(activity, questions), publicActivityImages(activity)])) {
+    await this.completePublication(id, member.id, this.safety ? (activity, questions) => {
+      if (approved !== JSON.stringify([publicActivityText(activity, questions), publicActivityImages(activity)])) {
         fail('ACTIVITY_CHANGED_RETRY', '活动内容已变化，请重新发布', 409)
       }
-      await tx.update(activities).set({ lifecycle: 'published', publishedAt: new Date() }).where(eq(activities.id, id))
-      await tx.insert(activityOperations).values({ id: randomUUID(), activityId: id, actorType: 'member', actorMemberId: member.id, action: 'publish' })
-    })
+    } : undefined)
     return this.detail(id, header)
+  }
+
+  async submitForReview(id: string, requestKey: string, header?: string) {
+    if (!this.publication || !this.safety) fail('CONTENT_CHECK_UNAVAILABLE', '发布审核暂不可用，请稍后重试', 503)
+    const member = (await this.identity.require(header))!
+    const activity = await this.readOwnedActivity(id, member.id)
+    if (activity.moderation === 'removed' || activity.lifecycle === 'cancelled') fail('ACTIVITY_UNAVAILABLE', '活动已取消或下架，不能发布', 409)
+    const existing = await this.publication.getByTarget(member.id, 'activity', id)
+    if (existing && existing.state !== 'failed') return existing
+    const questions = await this.database.db.select().from(registrationQuestions).where(eq(registrationQuestions.activityId, id))
+      .orderBy(asc(registrationQuestions.sortOrder))
+    if (activity.lifecycle !== 'published') {
+      if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
+      await this.database.db.transaction(tx => requireGatheringMembership(tx, member.id, activity.communityId))
+      this.validatePublication(activity, questions)
+      await this.checkImages(activity, member.id, activity)
+      await this.safety.checkText(member.id, 3, publicActivityText(activity, questions))
+    }
+    return this.publication.enqueue(member.id, 'activity', id, requestKey, activity.title,
+      activityImages(activity), { snapshot: publicationSnapshot(activity, questions) })
+  }
+
+  private async finishPublicationReview(job: PublicationReviewJob) {
+    const activity = await this.readOwnedActivity(job.targetId, job.memberId)
+    if (activity.moderation === 'removed' || activity.lifecycle === 'cancelled') fail('ACTIVITY_UNAVAILABLE', '活动已取消或下架，不能发布', 409)
+    if (activity.lifecycle === 'published') return
+    const questions = await this.database.db.select().from(registrationQuestions).where(eq(registrationQuestions.activityId, activity.id))
+      .orderBy(asc(registrationQuestions.sortOrder))
+    const snapshot = (job.payload as { snapshot?: string } | null)?.snapshot
+    const contentUnchanged = (current: Activity, currentQuestions: Question[]) => {
+      if (!snapshot || snapshot !== publicationSnapshot(current, currentQuestions)) {
+        fail('ACTIVITY_CHANGED_RETRY', '审核期间活动内容已变化，请重新发布', 409)
+      }
+    }
+    contentUnchanged(activity, questions)
+    const previousCover = activityImages(activity)[0] ?? null
+    const coverUrl = job.references[0] ?? null
+    const coverSourceUrl = coverUrl === previousCover ? activityCoverSource(activity) : coverUrl
+    const photos = activityImageValues({ coverUrl, coverSourceUrl, imageUrls: job.references })
+    await this.checkImages(photos, job.memberId, activity)
+    await reviewImages(job.references, async (reference) => {
+      const targets = reference === coverUrl && coverSourceUrl && coverSourceUrl !== reference
+        ? [reference, coverSourceUrl] : [reference]
+      const results = await Promise.allSettled(targets.map(url => this.checkPublicImages([url], job.memberId)))
+      const errors = results.flatMap(item => item.status === 'rejected' ? [item.reason as unknown] : [])
+      if (errors.length) throw errors.find(error => moderationCode(error) === 'CONTENT_REJECTED') ?? errors[0]
+    })
+    await this.completePublication(job.targetId, job.memberId, contentUnchanged, photos)
+  }
+
+  private validatePublication(activity: Activity, questions: Question[]) {
+    activityValues({ ...activity, audienceTypes: activity.audienceTypes ?? [], imageUrls: activityImages(activity),
+      coverSourceUrl: activityCoverSource(activity), startsAt: activity.startsAt.toISOString(), endsAt: activity.endsAt.toISOString(),
+      registrationDeadline: activity.registrationDeadline?.toISOString() ?? null, questions })
+    if (activity.startsAt <= new Date()) fail('INVALID_ACTIVITY_TIME', '开始时间已过，请先修改活动时间')
+  }
+
+  private async completePublication(id: string, memberId: string,
+    assertReviewed?: (activity: Activity, questions: Question[]) => void,
+    photos?: ReturnType<typeof activityImageValues>) {
+    await this.database.db.transaction(async tx => {
+      const activity = await this.owner(tx, id, memberId)
+      if (activity.moderation === 'removed' || activity.lifecycle === 'cancelled') fail('ACTIVITY_UNAVAILABLE', '活动已取消或下架，不能发布', 409)
+      if (activity.lifecycle === 'published') return
+      await this.profile(tx, memberId)
+      await requireGatheringMembership(tx, memberId, activity.communityId)
+      const questions = await tx.select().from(registrationQuestions).where(eq(registrationQuestions.activityId, id)).orderBy(asc(registrationQuestions.sortOrder))
+      this.validatePublication(activity, questions)
+      assertReviewed?.(activity, questions)
+      await tx.update(activities).set({ ...photos, lifecycle: 'published', publishedAt: new Date() }).where(eq(activities.id, id))
+      await tx.insert(activityOperations).values({ id: randomUUID(), activityId: id, actorType: 'member', actorMemberId: memberId, action: 'publish' })
+    })
   }
 
   async cancel(id: string, reason: string, header?: string) {

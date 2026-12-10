@@ -36,7 +36,7 @@ function makePage(t, storage = new Map()) {
   const session = reactive({ token:'token', epoch:1, member:{id:'a'} })
   const requests = [], navigation = [], lifecycle = {}, decisions = [], modals = [], staged = []
   const wechat = {}
-  const api = { communityAccess: async () => ({isRegistered:true}), interpretActivityReply: async (_answer,_field,_date,_period,context) => ({ draft:{...blankDraft,title:null,description:null}, nextQuestion:card(context.pending[0]) }), generateActivityDraft: (idea,context) => new Promise((resolve, reject) => requests.push({idea, context, resolve, reject})) }
+  const api = { communityAccess: async () => ({isRegistered:true}), publishActivityForReview: async()=>null, interpretActivityReply: async (_answer,_field,_date,_period,context) => ({ draft:{...blankDraft,title:null,description:null}, nextQuestion:card(context.pending[0]) }), generateActivityDraft: (idea,context) => new Promise((resolve, reject) => requests.push({idea, context, resolve, reject})) }
   const uni = {
     setStorageSync:(k,v) => storage.set(k,v), getStorageSync:k => storage.get(k), removeStorageSync:k => storage.delete(k),
     hideKeyboard() {}, pageScrollTo() {}, showModal(options) {
@@ -63,7 +63,7 @@ function makePage(t, storage = new Map()) {
     '@/stores/session':{useSessionStore:()=>session}
   }
   const page = {}, scope = effectScope()
-  deps['@/services/pending-image-review'] = pendingImageReviewFixture(deps['@/services/api'].ApiError)
+  deps['@/services/pending-image-review'] = pendingImageReviewFixture(deps['@/services/api'].ApiError, session)
   scope.run(() => new Function('require','exports','uni', script('../src/pages/assistant/activity-draft.vue',
     'inputDescription,acceptDescription,writingDescription,finishImages,skipSettings,stage,settingsDecision,selectDate,selectTime,selectLocation,recordSelection,writeDescription,descriptionCandidate,confirmedDescription,imagesDecided,addGatherImages,removeGatherImage,cropper,inputForPublish,moreSettings,newConversation,checking,canInitiate,invitedFriend,accessError,generate,idea,busy,error,draft,answer,question,publish,createdId,reply,chooseStarter,message,sendMessage,sendCard,writeAnswer,cancelAnswer,customControl,custom,exchanges,previewReady,options,requestQuestion,outgoing,sentIdea,openingFacts,openHistory,resumeHistory,history'))(name=>deps[name]||require(name),page,uni))
   t.after(()=>{lifecycle.unload();scope.stop()})
@@ -210,7 +210,7 @@ test('editor applies explicit AI fields but requires a fee choice when unknown',
     '@/stores/session': { useSessionStore: () => session }, '@/services/wechat': {}, '@/components/base/RequestState.vue': {}
   }
   const page = {}, scope = effectScope()
-  deps['@/services/pending-image-review'] = pendingImageReviewFixture(deps['@/services/api'].ApiError)
+  deps['@/services/pending-image-review'] = pendingImageReviewFixture(deps['@/services/api'].ApiError, session)
   scope.run(() => new Function('require', 'exports', script('../src/pages/activity/editor.vue', 'applyAiDraft, form, questions, payload, aiDraftApplied'))(name => deps[name] || require(name), page))
   t.after(() => scope.stop())
   page.applyAiDraft({ title: '园区分享会', description: '交流活动', location: '上海园区', startsAt: null, endsAt: null, registrationDeadline: null, capacity: null, feeType: null, feeAmountCents: null, questions: [{ prompt: '所属企业', type: null, required: null, options: null }] })

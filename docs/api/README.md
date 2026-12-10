@@ -5,9 +5,10 @@
 小程序的活动发布及公开编辑、海报文案、圈子图文及评论、活动评论点评、参与者可见的报名填写项、昵称和名片文案，由业务 API 在写入可展示内容前调用微信文本安全检测。主动私下提供的手机号、联系方式和缴费凭证沿用各自的权限规则。
 
 - 文字、图片判定不通过时返回 `422 CONTENT_REJECTED`。上游服务不可用时返回 `503 CONTENT_CHECK_UNAVAILABLE`，发布保持原状态。
-- 活动和圈子配图、头像首次送审时返回 `409 CONTENT_REVIEW_PENDING`。用户可以保留同一图片并重试。只有收到通过回调后，相同身份、场景和文件才可以完成原上传。审核文件由临时取图地址提供，待审文件不会进入正常媒体接口。
+- 新建带图活动和圈子帖子使用 `/media/covers/for-review` 或 `/circle/images/for-review` 暂存图片，然后调用 `/activities/:id/publish-for-review` 或 `/circle/posts/publish-for-review` 提交一次。服务端持久化审核状态，所有引用图都通过后自动公开。作者从 `GET /publication-reviews` 或 `GET /publication-reviews/:id` 查看状态，以 `POST /publication-reviews/:id/replace` 提交指定的图片序号和新的暂存引用。序号从零开始。失败后可以通过 `POST /publication-reviews/:id/retry` 重试同一份提交。
+- 头像、现有公开内容编辑使用原上传审核入口。首次送审返回 `409 CONTENT_REVIEW_PENDING` 时可保留同一图片重试。微信待审取图和回调继续使用受控的媒体地址。
 - 微信消息推送选择 **JSON** 与 **安全模式**。回调地址为部署的 HTTPS 域名下 `/api/v1/wechat/content/callback`。配置 `WECHAT_CONTENT_CALLBACK_TOKEN`、`WECHAT_CONTENT_CALLBACK_AES_KEY` 及 `WECHAT_CONTENT_MEDIA_ORIGIN`，取图入口为该 HTTPS Origin 下的 `/api/v1/wechat/content/media/:attempt`。取图路径只对待审文件在短有效期内返回内容，回调校验签名、AES 密文和 AppID。
-- 上线前在提审环境执行 `0040_wechat_content_safety_images`，用合成文字和图片验证微信服务实际返回、回调和公众读取顺序。视频发布与视频审核独立安排。
+- 上线前在提审环境执行 `0040_wechat_content_safety_images` 和 `0041_publication_reviews`，用合成文字和图片验证微信服务实际返回、回调和公众读取顺序。视频发布与视频审核独立安排。
 
 ## 协议草稿、发布与用户同意
 

@@ -109,8 +109,14 @@ async function publish() {
   const active = currentRequest(), activityId = id.value
   busy.value = true; actionError.value = ''
   try {
-    const result = await uni.showModal({ title: '确认发布', content: '发布后会员即可浏览和报名，请确认活动信息准确。', confirmText: '发布' })
+    const withImages = !!activity.value.coverUrl || !!activity.value.imageUrls?.length
+    const result = await uni.showModal({ title: '确认发布', content: withImages ? '图片通过审核后，会员即可浏览和报名。' : '发布后会员即可浏览和报名，请确认活动信息准确。', confirmText: '发布' })
     if (!active() || !result.confirm) return
+    if (withImages) {
+      const review = await api.publishActivityForReview(activityId)
+      if (!active()) return
+      if (review) { navigate(routes.publicationReview + '?id=' + encodeURIComponent(review.id)); return }
+    }
     await api.publishActivity(activityId)
     if (active()) await load(true)
   } catch (e) { if (active()) { actionError.value = errorMessage(e); if (e instanceof ApiError && e.code === 'PROFILE_INCOMPLETE') loginPage(routes.manage+'?id='+activityId) } }
