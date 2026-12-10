@@ -20,6 +20,7 @@
 ## 找验收
 
 - **怎么验收**见[验证与验收](testing/README.md)。运行检查前可在[工程脚本说明](../scripts/README.md)查命令及其副作用。
+- **验收当前体验版**从[正式版上线检查清单](testing/正式版上线检查清单.md)核对微信版本、协议、会员认定、后台角色和内容审核的待验项。
 - **已经测过什么**见[按月实现日志](implementation-log/README.md)，可直接查[十二月](implementation-log/2026-12.md)、[十一月](implementation-log/2026-11.md)、[十月](implementation-log/2026-10.md)和[九月](implementation-log/2026-09.md)。
 - **过去的交付、部署与验收回执**见[历史交接回执](HANDOFF-历史回执.md)。长期验收截图按[资源清单](资源/资源清单.md)定位，环境和时间以原记录为准。
 - **已验证的常见问题**见[开发踩坑与防复发](开发踩坑与防复发.md)。
