@@ -4,6 +4,8 @@ import { ElMessage } from 'element-plus'
 import { AdminRequestError, errorMessage, isSuperAdmin, session } from '../../services/admin'
 import { historyPageSize, legalApi, type LegalDocuments, type LegalHistory, type LegalInput } from '../../services/legal'
 import { useRequestScope } from '../../services/request-scope'
+import LegalDocumentBody from './LegalDocumentBody.vue'
+import LegalRichEditor from './LegalRichEditor.vue'
 
 const sections = [{ key: 'termsBody', title: '用户协议' }, { key: 'privacyBody', title: '隐私政策' }] as const
 type Field = typeof sections[number]['key']
@@ -36,8 +38,8 @@ const reviewedVersion = computed(() => !!draft.value && (current.value?.terms.ve
   || (current.value?.draft?.draftVersion ?? null) !== draft.value.draftVersion))
 
 function fresh(value: LegalDocuments): Draft {
-  const termsBody = value.draft?.termsBody ?? (value.development ? '' : value.terms.body)
-  const privacyBody = value.draft?.privacyBody ?? (value.development ? '' : value.privacy.body)
+  const termsBody = value.draft?.termsBody ?? (value.development ? '' : value.terms.richBody ?? value.terms.body)
+  const privacyBody = value.draft?.privacyBody ?? (value.development ? '' : value.privacy.richBody ?? value.privacy.body)
   return { termsBody, privacyBody, baseVersion: value.terms.version, draftVersion: value.draft?.draftVersion ?? null,
     originalTerms: termsBody, originalPrivacy: privacyBody }
 }
@@ -227,9 +229,7 @@ watch(() => [session.epoch, canEdit.value], () => {
               :key="item.key"
             >
               <summary>查看最新{{ item.title }}</summary>
-              <p class="document">
-                {{ fresh(current)[item.key] }}
-              </p>
+              <LegalDocumentBody :body="fresh(current)[item.key]" />
             </details>
             <el-button @click="useCurrentVersion">
               以最新版本为基础，保留我的修改
@@ -243,14 +243,9 @@ watch(() => [session.epoch, canEdit.value], () => {
             :label="item.title"
             :name="item.key"
           >
-            <el-input
+            <LegalRichEditor
               :model-value="draft[item.key]"
-              type="textarea"
-              :rows="12"
-              maxlength="20000"
-              show-word-limit
-              :aria-label="item.title + '正文'"
-              :placeholder="'请输入正式' + item.title + '正文'"
+              :label="item.title + '正文'"
               :disabled="saving || !!recoverable || busy"
               @update:model-value="edit(item.key, $event)"
             />
@@ -375,9 +370,8 @@ watch(() => [session.epoch, canEdit.value], () => {
           v-for="item in sections"
           :key="item.key"
         >
-          <h3>{{ item.title }}</h3><p class="document">
-            {{ draft[item.key].trim() }}
-          </p>
+          <h3>{{ item.title }}</h3>
+          <LegalDocumentBody :body="draft[item.key].trim()" />
         </div>
       </template>
       <template #footer>
@@ -410,9 +404,8 @@ watch(() => [session.epoch, canEdit.value], () => {
           v-for="item in sections"
           :key="item.key"
         >
-          <h3>{{ item.title }}</h3><p class="document">
-            {{ viewed[item.key] }}
-          </p>
+          <h3>{{ item.title }}</h3>
+          <LegalDocumentBody :body="viewed[item.key]" />
         </div>
       </template>
     </el-dialog>
@@ -431,5 +424,4 @@ h3{font-size:16px;margin:18px 0 6px}
 .notice{margin:12px 0;padding:14px;background:#fff6e4;border-radius:6px}
 .notice p{margin:0 0 8px}
 .notice details{margin:12px 0}
-.document{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
 </style>

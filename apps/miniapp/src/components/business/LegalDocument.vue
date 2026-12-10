@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { onMounted, onUnmounted } from 'vue'
+import LegalDocumentBody from '@/components/business/LegalDocumentBody.vue'
 import { api, errorMessage } from '@/services/api'
 import type { LegalDocuments } from '@/services/api/types'
 defineProps<{ kind: 'terms' | 'privacy' }>()
@@ -45,15 +46,10 @@ onUnmounted(() => { generation++ })
       <view class="version">
         版本：{{ documents[kind].version }}
       </view>
-      <text
-        class="body"
-        selectable
-      >
-        {{ documents[kind].body }}
-      </text>
+      <LegalDocumentBody v-bind="documents[kind]" />
     </view>
   </view>
 </template>
 <style scoped>
-.legal-document{padding:40rpx 32rpx calc(48rpx + env(safe-area-inset-bottom));background:#fff;min-height:100vh}.development{padding:24rpx;background:#fff6df;color:#765319;border-radius:16rpx;font-size:26rpx;line-height:1.6;margin-bottom:28rpx}.version{color:#78837c;font-size:24rpx;margin-bottom:24rpx}.body{font-size:30rpx;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere}
+.legal-document{padding:40rpx 32rpx calc(48rpx + env(safe-area-inset-bottom));background:#fff;min-height:100vh}.development{padding:24rpx;background:#fff6df;color:#765319;border-radius:16rpx;font-size:26rpx;line-height:1.6;margin-bottom:28rpx}.version{color:#78837c;font-size:24rpx;margin-bottom:24rpx}
 </style>

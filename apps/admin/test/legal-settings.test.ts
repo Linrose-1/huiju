@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import * as admin from '../src/services/admin'
 import { allowedRoute } from '../src/services/access'
 import { useRequestScope } from '../src/services/request-scope'
+import { legalBlocks, legalRichPrefix, serializeLegalBlocks } from '../src/modules/legal/legal-rich-text'
 
 const scopes: vue.EffectScope[] = []
 afterEach(() => { scopes.splice(0).forEach(scope => scope.stop()); admin.clearSession() })
@@ -94,4 +95,22 @@ it('offers recovery on return and keeps local edits through a conflicting update
   await page.load(true); page.useCurrentVersion()
   expect(page.draft.value).toMatchObject({ draftVersion: 'draft-2', termsBody: '本地改动', privacyBody: '其他管理员新政策' })
   expect(api.saveDraft).toHaveBeenCalledTimes(1)
+})
+
+it('keeps heading, bold, list and HTTPS link structure while treating legacy text literally', () => {
+  const blocks = [
+    { type: 'h2', content: [{ text: '资料用途' }] },
+    { type: 'p', content: [{ text: '重点', bold: true }, { text: '查看法律原文', href: 'https://www.example.com/law' }] },
+    { type: 'ol', items: [[{ text: '更正资料' }, { text: '伪链接', href: 'javascript:alert(1)' }], [{ text: ' ' }]] },
+  ]
+  const restored = legalBlocks(legalRichPrefix + JSON.stringify(blocks))
+  expect(restored[1]).toEqual(blocks[1])
+  expect(legalBlocks(serializeLegalBlocks(restored))).toEqual([
+    blocks[0], blocks[1], { type: 'ol', items: [[{ text: '更正资料' }, { text: '伪链接' }]] },
+  ])
+  expect(legalBlocks('<h2>历史原文</h2>\n\n第二段')).toEqual([
+    { type: 'p', content: [{ text: '<h2>历史原文</h2>' }] },
+    { type: 'p', content: [] },
+    { type: 'p', content: [{ text: '第二段' }] },
+  ])
 })

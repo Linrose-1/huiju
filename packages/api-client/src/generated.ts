@@ -4005,7 +4005,10 @@ export interface components {
         LegalDocumentDto: {
             version: string;
             title: string;
+            /** @description Readable plain-text body, including for clients without rich-text support. */
             body: string;
+            /** @description Optional structured body encoded as legal-rich-v1, a newline, and a JSON array of blocks. */
+            richBody?: string;
         };
         LegalDto: {
             development: boolean;

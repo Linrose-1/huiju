@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import RequestState from '@/components/base/RequestState.vue'
+import LegalDocumentBody from '@/components/business/LegalDocumentBody.vue'
 import { api, errorMessage } from '@/services/api'
 import type { LegalDocuments } from '@/services/api/types'
 import { useSessionStore } from '@/stores/session'
@@ -94,13 +95,11 @@ onUnmounted(() => { active = false })
         <view class="version">
           版本 {{ documents[kind].version }}
         </view>
-        <text
+        <LegalDocumentBody
           v-if="expanded === kind"
           class="body"
-          selectable
-        >
-          {{ documents[kind].body }}
-        </text>
+          v-bind="documents[kind]"
+        />
       </view>
     </template>
     <view
@@ -127,5 +126,5 @@ onUnmounted(() => { active = false })
   </view>
 </template>
 <style scoped>
-.review{padding:32rpx;background:#fff;border-radius:22rpx}.heading{font-size:34rpx;font-weight:650}.hint,.version{color:#65746b;font-size:25rpx;line-height:1.6}.hint{margin:16rpx 0 24rpx}.document{padding:12rpx 0 20rpx;border-top:1rpx solid #dce5de}.document-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:78rpx;padding:0;background:transparent;color:#184d39;text-align:left;font-size:30rpx}.document-toggle::after{border:0}.toggle-label{font-size:25rpx}.version{overflow-wrap:anywhere}.body{display:block;margin-top:16rpx;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;font-size:29rpx}.review .primary{margin-top:24rpx;width:100%}.cancel{margin:12rpx auto}
+.review{padding:32rpx;background:#fff;border-radius:22rpx}.heading{font-size:34rpx;font-weight:650}.hint,.version{color:#65746b;font-size:25rpx;line-height:1.6}.hint{margin:16rpx 0 24rpx}.document{padding:12rpx 0 20rpx;border-top:1rpx solid #dce5de}.document-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:78rpx;padding:0;background:transparent;color:#184d39;text-align:left;font-size:30rpx}.document-toggle::after{border:0}.toggle-label{font-size:25rpx}.version{overflow-wrap:anywhere}.body{margin-top:16rpx}.review .primary{margin-top:24rpx;width:100%}.cancel{margin:12rpx auto}
 </style>

@@ -4,6 +4,8 @@
 
 公开 `GET /platform/legal` 继续返回 `development` 及 `terms`、`privacy` 两份正文、标题和版本。首发前生产环境返回 503 `LEGAL_NOT_PUBLISHED`。已登录会员明确同意时，`POST /platform/legal/accept` 提交本人看到的两份版本；旧版请求返回 403 `LEGAL_CONSENT_REQUIRED`。
 
+每份协议的 `body` 始终是可阅读的纯文本。富文本版本额外返回 `richBody`，由 `legal-rich-v1`、一个换行及 JSON 区块数组组成。草稿提交及历史正文使用同一编码，旧版纯文本仍可直接读取。区块支持段落、二三级标题、有序和无序列表，文本片段可设置加粗和 HTTPS 链接。服务端在保存草稿时校验结构和链接，接口不接受 HTML 排版。
+
 后台接口使用管理员会话，写操作同时校验 Origin 和 CSRF。下表路径均相对于 `/api/v1`。
 
 | 接口 | 权限与用途 |

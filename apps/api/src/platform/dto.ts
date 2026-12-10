@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger'
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { IsBoolean, IsString, IsUUID, Length, Matches, ValidateIf } from 'class-validator'
 
 export class ContentInput {
@@ -18,7 +18,8 @@ export class ConsentInput {
 export class LegalDocumentDto {
   @ApiProperty() version!: string
   @ApiProperty() title!: string
-  @ApiProperty() body!: string
+  @ApiProperty({ description: 'Readable plain-text body, including for clients without rich-text support.' }) body!: string
+  @ApiPropertyOptional({ description: 'Optional structured body encoded as legal-rich-v1, a newline, and a JSON array of blocks.' }) richBody?: string
 }
 export class LegalDto {
   @ApiProperty() development!: boolean

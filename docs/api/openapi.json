@@ -21895,7 +21895,12 @@
             "type": "string"
           },
           "body": {
-            "type": "string"
+            "type": "string",
+            "description": "Readable plain-text body, including for clients without rich-text support."
+          },
+          "richBody": {
+            "type": "string",
+            "description": "Optional structured body encoded as legal-rich-v1, a newline, and a JSON array of blocks."
           }
         },
         "required": [

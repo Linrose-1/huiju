@@ -81,6 +81,48 @@ describe('versioned legal documents', () => {
     expect((await legalHistory(tx, { offset: 0, limit: 10 })).items).toEqual([])
   })
 
+  it('publishes structured bodies alongside readable text and preserves older plain-text releases and consent versions', async () => {
+    const { tx } = fixture()
+    const legacy = await saveLegalDraft(tx, input, editor)
+    await publishLegal(tx, { baseVersion: LEGAL_VERSION, draftVersion: legacy.draft!.draftVersion }, publisher)
+    const termsBody = 'legal-rich-v1\n' + JSON.stringify([
+      { type: 'h2', content: [{ text: '权利说明', bold: true }] },
+      { type: 'ol', items: [[{ text: '第一项' }], [{ text: '详情', href: 'https://example.com/policy' }]] },
+      { type: 'p', content: [{ text: '<甲方>' }] },
+    ])
+    const rich = await saveLegalDraft(tx, { ...input, baseVersion: 'v1', termsBody }, editor)
+    expect(rich.draft?.termsBody).toBe(termsBody)
+    expect((await publicLegal(tx)).terms).toEqual({ title: '用户协议', version: 'v1', body: input.termsBody })
+    const release = { baseVersion: 'v1', draftVersion: rich.draft!.draftVersion }
+    await publishLegal(tx, release, publisher)
+    expect(await publicLegal(tx)).toMatchObject({
+      terms: { version: 'v2', body: '权利说明\n1. 第一项\n2. 详情（https://example.com/policy）\n<甲方>', richBody: termsBody },
+      privacy: { version: 'v2', body: input.privacyBody },
+    })
+    expect((await legalHistory(tx, { offset: 0, limit: 10 })).items.map(item => item.termsBody))
+      .toEqual([termsBody, input.termsBody])
+    const same = await saveLegalDraft(tx, { ...input, baseVersion: 'v2', termsBody }, editor)
+    await expect(publishLegal(tx, { baseVersion: 'v2', draftVersion: same.draft!.draftVersion }, publisher))
+      .rejects.toMatchObject({ response: { code: 'LEGAL_UNCHANGED' } })
+    await expect(requireLegalConsent(tx, { termsVersion: 'v1', privacyVersion: 'v1' })).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('rejects malformed rich bodies and unsafe links without mutating a draft', async () => {
+    const { tx } = fixture()
+    const linkedText = (href: string) => [{ type: 'p', content: [{ text: '点这里', href }] }]
+    const bad = ['{', '[]', JSON.stringify([{ type: 'h2', content: [{ text: ' ' }] }]),
+      JSON.stringify([{ type: 'script', content: [{ text: '文字' }] }]),
+      JSON.stringify([{ type: 'p', content: [{ text: '文字', html: '<b>' }] }]),
+      JSON.stringify([{ type: 'ul', items: [[]] }]),
+      ...['javascript:alert(1)', '//example.com', 'https://user@example.com', 'https://127.0.0.1/path', 'https://site.local',
+        'https://example.com/\npath'].map(href => JSON.stringify(linkedText(href)))]
+    for (const data of bad) {
+      await expect(saveLegalDraft(tx, { ...input, termsBody: 'legal-rich-v1\n' + data }, editor))
+        .rejects.toMatchObject({ response: { code: 'INVALID_LEGAL_RICH_BODY' } })
+    }
+    expect((await adminLegal(tx)).draft).toBeNull()
+  })
+
   it('validates the expected draft version and requires nonblank text for both documents', async () => {
     const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true })
     const validate = (data: unknown) => pipe.transform(data, { type: 'body', metatype: LegalDraftInput })
