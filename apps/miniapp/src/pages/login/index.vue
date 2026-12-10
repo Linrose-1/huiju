@@ -19,6 +19,7 @@ function editName(event: unknown) {
 }
 async function loadLegal() {
   const current = ++legalGeneration
+  acceptedLegal = ''
   legalLoading.value = true; legalError.value = ''; documents.value = null; agreed.value = false
   try { const result = await api.legalDocuments(); if (active && current === legalGeneration) documents.value = result }
   catch (e) { if (active && current === legalGeneration) legalError.value = errorMessage(e) }
@@ -28,7 +29,8 @@ onUnload(() => { active = false; legalGeneration++; identityGeneration++ })
 watch(() => session.token, (token, previous) => {
   if (active && previous && previous !== token) {
     identityGeneration++; selectedAvatar.value = ''; name.value = ''; nameEdited = false; acceptedLegal = ''
-    if (!token) void loadLegal()
+    busy.value = false; error.value = ''
+    void loadLegal()
   }
 }, { flush: 'sync' })
 const cancelTarget = computed(() => {
@@ -58,21 +60,28 @@ onLoad(async (options) => {
     }
     catch (e) { if (active && current === identityGeneration) error.value = errorMessage(e) }
 })
-async function perform(action: () => Promise<unknown>) { if (busy.value)
-    return; busy.value = true; error.value = ''; try {
-    await action()
+async function perform(action: () => Promise<unknown>) {
+    if (!active || busy.value) return
+    const current = identityGeneration
+    busy.value = true; error.value = ''
+    try {
+        await action()
+    } catch (e) {
+        if (!active || current !== identityGeneration) return
+        if ((e as { code?: string } | null)?.code === 'LEGAL_CONSENT_REQUIRED') {
+            error.value = '协议已更新，请阅读新版本并重新勾选，再继续刚才的操作。'
+            await loadLegal()
+        } else error.value = errorMessage(e)
+    } finally {
+        if (active && current === identityGeneration) busy.value = false
+    }
 }
-catch (e) {
-    error.value = errorMessage(e)
-}
-finally {
-    busy.value = false
-} }
 async function ensureIdentity() {
     if (!agreed.value || !documents.value) throw new Error('请先阅读并同意用户协议和隐私政策')
+    const versions = documents.value, current = identityGeneration
     if (!session.token) await bootstrapIdentity()
-    if (!active) throw new Error('页面已离开，请重新操作')
-    const token = session.token, epoch = session.epoch, versions = documents.value
+    if (!active || current !== identityGeneration || !agreed.value || versions !== documents.value) throw new Error('身份或协议已变更，请重新操作')
+    const token = session.token, epoch = session.epoch
     const key = [token, versions.terms.version, versions.privacy.version].join(':')
     if (acceptedLegal !== key) {
         await api.acceptLegal({ termsVersion: versions.terms.version, privacyVersion: versions.privacy.version })

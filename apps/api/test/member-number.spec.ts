@@ -10,7 +10,7 @@ import { communityMembers, communities } from '../src/database/schema/communitie
 import { communityUserNumber } from '../src/flow/member-number.js'
 import { allocateInviteCode } from '../src/flow/invite-code.js'
 import { LEGAL_VERSION } from '../src/platform/legal.js'
-import { legalConsents } from '../src/database/schema/platform.js'
+import { legalConsents, platformLegalState } from '../src/database/schema/platform.js'
 
 describe('member number format', () => {
   it('returns the fixed stored invitation including leading zeros', () => {
@@ -40,10 +40,10 @@ describe('registration allocates inside the member transaction', () => {
     let agreed: Record<string, unknown> | undefined
     const db = {
       select() {
-        const index = queryIndex++
-        const results = () => [[], [{ id: 'root' }], ...(valid ? [[{ id: 'inviter' }]] : []), [{ numberPrefix: 'XJ', lastSequence: 9 }], [], [inserted], []][index]
+        let index = -1
+        const results = () => index === -1 ? [{ revision: 0 }] : [[], [{ id: 'root' }], ...(valid ? [[{ id: 'inviter' }]] : []), [{ numberPrefix: 'XJ', lastSequence: 9 }], [], [inserted], []][index]
         const chain = {
-          from: () => chain, where: (condition: SQL) => { if (valid && index === 2) invitationQuery = new MySqlDialect().sqlToQuery(condition); return chain }, limit: () => chain, orderBy: () => chain,
+          from: (table: unknown) => { if (table !== platformLegalState) index = queryIndex++; return chain }, where: (condition: SQL) => { if (valid && index === 2) invitationQuery = new MySqlDialect().sqlToQuery(condition); return chain }, limit: () => chain, orderBy: () => chain,
           for: () => { events.push('lock:' + index); return chain },
           then: (resolve: (value: unknown) => unknown) => Promise.resolve(results()).then(resolve),
         }
@@ -85,13 +85,13 @@ describe('existing member invitation remains unchanged', () => {
     const db = {
       select() {
         const query: typeof queries[number] = { table: undefined }
-        queries.push(query)
         const chain = {
-          from: (table: unknown) => { query.table = table; return chain },
+          from: (table: unknown) => { query.table = table; if (table !== platformLegalState) queries.push(query); return chain },
           where: (condition: SQL) => { query.filter = new MySqlDialect().sqlToQuery(condition); return chain },
           limit: () => chain, orderBy: () => chain,
           for: () => { query.locked = true; return chain },
           then: (resolve: (value: unknown) => unknown) => {
+            if (query.table === platformLegalState) return Promise.resolve([{ revision: 0 }]).then(resolve)
             if (query.table === wechatIdentities) return Promise.resolve([{ memberId: owner.id }]).then(resolve)
             if (query.table === members) return Promise.resolve([owner]).then(resolve)
             if (query.table === memberSessions) return Promise.resolve([]).then(resolve)

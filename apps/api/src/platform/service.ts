@@ -8,7 +8,7 @@ import { fail, FlowDatabase } from '../flow/common.js'
 import { complete, IdentityService } from '../flow/identity.js'
 import { PageQuery } from '../flow/pagination.js'
 import { ContentInput } from './dto.js'
-import { recordLegalConsent, requireLegalConsent } from './legal.js'
+import { checkConsentInput, publicLegal, recordLegalConsent } from './legal.js'
 
 export const defaultContent = { activityText: '连接资产运营人才，共建共享“学加”学友生态', assistantText: '“学加”活动智能助手' }
 export function cleanContent(input: ContentInput) {
@@ -19,6 +19,8 @@ export function cleanContent(input: ContentInput) {
 @Injectable()
 export class PlatformService {
   constructor(private readonly database: FlowDatabase, private readonly identity: IdentityService) {}
+
+  legal() { return publicLegal(this.database.db) }
 
   async content(tx: AdminTransaction | FlowDatabase['db'] = this.database.db) {
     const [row] = await tx.select().from(platformContent).where(eq(platformContent.id, 'main')).limit(1)
@@ -82,7 +84,7 @@ export class PlatformService {
     })), hasMore: rows.length > query.limit }
   }
   async accept(header: string | undefined, consent: { termsVersion: string; privacyVersion: string }) {
-    requireLegalConsent(consent)
+    checkConsentInput(consent)
     const member = (await this.identity.require(header))!
     await this.database.db.transaction(tx => recordLegalConsent(tx, member.id, consent))
     return { ok: true }

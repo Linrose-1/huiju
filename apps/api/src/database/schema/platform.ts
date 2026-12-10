@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, char, datetime, index, json, mysqlEnum, mysqlTable, varchar } from 'drizzle-orm/mysql-core'
+import { boolean, char, datetime, index, int, json, mediumtext, mysqlEnum, mysqlTable, varchar } from 'drizzle-orm/mysql-core'
 import { members } from './members.js'
 
 export const platformContent = mysqlTable('platform_content', {
@@ -29,3 +29,22 @@ export const legalConsents = mysqlTable('legal_consents', {
   privacyVersion: varchar('privacy_version', { length: 64 }).notNull(),
   agreedAt: datetime('agreed_at', { mode: 'date', fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
 }, t => [index('legal_consents_member_idx').on(t.memberId, t.agreedAt)])
+
+export const platformLegalState = mysqlTable('platform_legal_state', {
+  id: varchar('id', { length: 32 }).primaryKey(),
+  revision: int('revision', { unsigned: true }).notNull().default(0),
+  draft: json('draft').$type<{
+    draftVersion: string; termsBody: string; privacyBody: string; editorId: string; editorName: string; editedAt: string;
+  }>(),
+})
+
+export const platformLegalReleases = mysqlTable('platform_legal_releases', {
+  revision: int('revision', { unsigned: true }).primaryKey(),
+  termsBody: mediumtext('terms_body').notNull(),
+  privacyBody: mediumtext('privacy_body').notNull(),
+  editorId: char('editor_id', { length: 36 }).notNull(),
+  editorName: varchar('editor_name', { length: 100 }).notNull(),
+  publisherId: char('publisher_id', { length: 36 }).notNull(),
+  publisherName: varchar('publisher_name', { length: 100 }).notNull(),
+  publishedAt: datetime('published_at', { mode: 'date', fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
+})

@@ -12,7 +12,7 @@ const startupError = ref('')
 const loggingOut = ref(false)
 const restoring = ref(false)
 const brand = computed(() => isBasicAdmin.value ? { displayName: '有聚点', visible: true, logoUrl: null } : platformBrand)
-const navigation: { title: string; superAdmin?: boolean; items: { path: string; label: string; review?: boolean }[] }[] = [
+const navigation: { title: string; superAdmin?: boolean; items: { path: string; label: string; review?: boolean; operatorAccess?: boolean }[] }[] = [
   { title: '概览', items: [{ path: '/analytics', label: '运营看板' }, { path: '/engagement', label: '会员活跃' }] },
   { title: '运营管理', items: [
     { path: '/activities', label: '活动管理' }, { path: '/members', label: '会员查询' },
@@ -22,13 +22,14 @@ const navigation: { title: string; superAdmin?: boolean; items: { path: string; 
   ] },
   { title: '系统设置', superAdmin: true, items: [
     { path: '/brand', label: '品牌设置' }, { path: '/membership-fees', label: '组织会费' }, { path: '/mcp-settings', label: 'MCP 接入设置' },
-    { path: '/accounts', label: '运营账号' },
+    { path: '/legal', label: '协议管理', operatorAccess: true }, { path: '/accounts', label: '运营账号' },
   ] },
 ]
 const basicNavigation = [{ title: '活动', superAdmin: false, items: [{ path: '/activities', label: '活动汇总' }] }]
 const visibleNavigation = computed(() => isBasicAdmin.value ? basicNavigation : navigation.map(group => ({
   ...group,
-  items: group.items.filter(item => !item.review || canReviewMembershipApplications.value),
+  items: group.items.filter(item => (!group.superAdmin || isSuperAdmin.value || item.operatorAccess)
+    && (!item.review || canReviewMembershipApplications.value)),
 })))
 const pageLabel = computed(() => {
   if (isBasicAdmin.value) return route.path.replace(/\/$/, '').toLowerCase() === '/password' ? '修改密码' : '活动汇总'
@@ -190,7 +191,7 @@ watch(() => [brand.value.displayName, brand.value.visible], () => {
           :key="group.title"
         >
           <div
-            v-if="!group.superAdmin || isSuperAdmin"
+            v-if="group.items.length"
             class="nav-group"
             role="group"
             :aria-label="group.title"

@@ -7,7 +7,7 @@ import type { FlowDatabase } from '../src/flow/common.js'
 import type { WechatAdapter } from '../src/flow/wechat.js'
 import { members, memberSessions, wechatIdentities } from '../src/database/schema/members.js'
 import { communities } from '../src/database/schema/communities.js'
-import { legalConsents } from '../src/database/schema/platform.js'
+import { legalConsents, platformLegalState } from '../src/database/schema/platform.js'
 import { LEGAL_VERSION } from '../src/platform/legal.js'
 import { mkdir, writeFile } from 'node:fs/promises'
 
@@ -33,7 +33,8 @@ function fixture(options: { existing?: boolean; complete?: boolean; inviter?: bo
         limit: () => chain, orderBy: () => chain, for: () => chain,
         then: (resolve: (value: unknown) => unknown) => {
           let rows: unknown[]
-          if (table === wechatIdentities) rows = identity ? [identity] : []
+          if (table === platformLegalState) rows = [{ revision: 0 }]
+          else if (table === wechatIdentities) rows = identity ? [identity] : []
           else if (table === memberSessions) rows = []
           else if (table === members && filter?.params.includes('platform_root')) rows = [{ id: 'platform' }]
           else if (table === communities) rows = [{ numberPrefix: 'XJ', lastSequence: 0 }]
@@ -111,19 +112,22 @@ describe('visitor silent identification without real database or WeChat', () => 
 })
 
 describe('profile writes require explicit current legal consent', () => {
-  function consentFixture(agreed = false) {
+  function consentFixture(agreed = false, revision = 0) {
     const where = vi.fn(), update = vi.fn(), phone = vi.fn()
     const queries: { sql: string; params: unknown[] }[] = []
     const db = {
       select() {
+        let source: unknown
         const chain = {
-          from: (table: unknown) => { expect(table).toBe(legalConsents); return chain },
-          where: (condition: SQL) => { queries.push(new MySqlDialect().sqlToQuery(condition)); return chain },
-          limit: async () => agreed ? [{ memberId: 'visitor' }] : [],
+          from: (table: unknown) => { source = table; return chain },
+          where: (condition: SQL) => { if (source === legalConsents) queries.push(new MySqlDialect().sqlToQuery(condition)); return chain },
+          limit: () => chain, for: () => chain,
+          then: (resolve: (value: unknown) => unknown) => Promise.resolve(source === platformLegalState ? [{ revision }] : agreed ? [{ memberId: 'visitor' }] : []).then(resolve),
         }
         return chain
       },
       update: update.mockReturnValue({ set: () => ({ where }) }),
+      transaction: async <T>(work: (tx: unknown) => Promise<T>) => work(db),
     }
     const service = new IdentityService({ db } as unknown as FlowDatabase, { phone } as unknown as WechatAdapter)
     vi.spyOn(service, 'require').mockResolvedValue({ id: 'visitor', boundPhone: null } as Member)
@@ -145,11 +149,11 @@ describe('profile writes require explicit current legal consent', () => {
   })
 
   it('allows profile persistence with current explicit agreement for this identity', async () => {
-    const f = consentFixture(true)
+    const f = consentFixture(true, 2)
     vi.spyOn(f.service, 'me').mockResolvedValue({ id: 'visitor' } as Awaited<ReturnType<IdentityService['me']>>)
     expect(await f.service.profile('Bearer visitor', ' 名称 ')).toEqual({ id: 'visitor' })
     expect(f.update).toHaveBeenCalledExactlyOnceWith(members)
     expect(f.where).toHaveBeenCalledOnce()
-    expect(f.queries[0].params).toEqual(['visitor', LEGAL_VERSION, LEGAL_VERSION])
+    expect(f.queries[0].params).toEqual(['visitor', 'v2', 'v2'])
   })
 })

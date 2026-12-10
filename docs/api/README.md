@@ -1,5 +1,18 @@
 # API 契约
 
+## 协议草稿、发布与用户同意
+
+公开 `GET /platform/legal` 继续返回 `development` 及 `terms`、`privacy` 两份正文、标题和版本。首发前生产环境返回 503 `LEGAL_NOT_PUBLISHED`。已登录会员明确同意时，`POST /platform/legal/accept` 提交本人看到的两份版本；旧版请求返回 403 `LEGAL_CONSENT_REQUIRED`。
+
+后台接口使用管理员会话，写操作同时校验 Origin 和 CSRF。下表路径均相对于 `/api/v1`。
+
+| 接口 | 权限与用途 |
+| --- | --- |
+| `GET /admin/platform/legal` | 普通管理员、超管读当前版本和共享草稿。无草稿时 `draft=null`。 |
+| `PATCH /admin/platform/legal/draft` | 普通管理员、超管提交 `baseVersion`、`draftVersion`（首次为 null）、`termsBody`、`privacyBody`。每份正文最多 20000 字符。保存后公开版本不变。 |
+| `PUT /admin/platform/legal` | 超管按 `baseVersion` 和已保存的 `draftVersion` 发布两份正文；过期编辑或发布返回 409 `LEGAL_VERSION_CONFLICT`。 |
+| `GET /admin/platform/legal/history?offset=0&limit=20` | 普通管理员、超管按新到旧分页查看已发布版本的两份正文、编辑人、发布人和发布时间。 |
+
 ## YJD-1 会员申请入口与组织说明
 
 两个入口共用以下只读接口，路径前缀为 `/api/v1`。使用小程序 Bearer 会话，静默识别后即可阅读本人已关联且尚未在册的社群说明。跨社群公开招募范围待确认。
@@ -297,7 +310,7 @@
 - `GET /admin/analytics`：7／30天看板；`/members`分页筛选、`/members/:id/events`分页行为记录、`/export`仅安全字段CSV。
 - `GET /admin/activities/:id/report`、`/registrations`：任意活动统计与私密报名数据（仅后台）；无管理员签到写入口。
 - `GET /platform/content`公开文案与本人编辑权限，会员使用`POST /platform/content`保存；后台使用`GET/PATCH /admin/platform/content`及分页`/content/history`。只有超管可使用`/admin/platform/editors`管理编辑人员。
-- `GET /platform/legal`公开开发占位文本；兼容显式登录输入必须提交`termsVersion`、`privacyVersion`，微信交换前校验，事务内记录同意。静默识别不提交协议；已识别游客或会员主动`POST /platform/legal/accept`记录同意。手机号、名称、头像写入前服务端检查本人当前两份协议同意记录，缺少时返回`LEGAL_CONSENT_REQUIRED`，不调用微信手机号或写入图片／资料。
+- `GET /platform/legal` 的发布和首发前行为见[协议草稿、发布与用户同意](#协议草稿发布与用户同意)。兼容显式登录提交 `termsVersion`、`privacyVersion`；微信交换前校验，事务内记录同意。静默识别保留原行为。手机号、名称、头像和补充资料写入均校验本人已同意的版本。
 - 数据表由0010迁移提供，执行须单独授权；主体、联系方式和正式协议正文仍待补充。
 
 

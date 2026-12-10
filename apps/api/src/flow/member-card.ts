@@ -12,6 +12,7 @@ import { fail, FlowDatabase } from './common.js'
 import { complete, IdentityService, validAvatar, type Member } from './identity.js'
 import { AvatarInput } from './dto.js'
 import { cityCode, uniqueSchools } from './fellow-profile.js'
+import { requireMemberConsent } from '../platform/legal.js'
 import { CardSettingsDto, MemberCardDto, ProfileDetailsDto, ProfileDetailsInput, WechatQrDto, type CardMode } from './member-card-dto.js'
 
 const fields = ['realName', 'email', 'hometown', 'bio', 'resources', 'needs', 'wechatId', 'personalTag'] as const
@@ -74,7 +75,10 @@ export class MemberCardService {
       // A previous client may replace the city text without sending its code.
       values.hometownCityCode = null
     }
-    await this.database.db.update(members).set(values).where(eq(members.id, member.id))
+    await this.database.db.transaction(async tx => {
+      await requireMemberConsent(tx, member.id, true)
+      await tx.update(members).set(values).where(eq(members.id, member.id))
+    })
     return profileDetails({ ...member, ...values })
   }
 

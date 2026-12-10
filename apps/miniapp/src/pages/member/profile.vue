@@ -7,6 +7,7 @@ import { mediaUrl } from '@/services/api/environment'
 import { uploadAvatar } from '@/services/wechat'
 import { chooseWechatQr } from '@/services/wechat/member-qr'
 import PrivateWechatQr from '@/components/business/PrivateWechatQr.vue'
+import RenewLegalConsent from '@/components/business/RenewLegalConsent.vue'
 import { navigate, loginPage, routes } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 import RequestState from '@/components/base/RequestState.vue'
@@ -57,6 +58,26 @@ function openCardSettings() {
 }
 function resetKeyboard() { keyboardPageVisible = false; keyboardHeight.value = 0 }
 let generation = 0
+const renewing = ref(false)
+let consentDecision: ((accepted: boolean) => void) | undefined
+function finishRenewal(accepted: boolean) {
+  renewing.value = false
+  consentDecision?.(accepted)
+  consentDecision = undefined
+}
+async function writeWithConsent(write: () => Promise<unknown>, valid: () => boolean) {
+  while (valid()) {
+    try { await write(); return true }
+    catch (e) {
+      if ((e as { code?: string } | null)?.code !== 'LEGAL_CONSENT_REQUIRED') throw e
+      if (!valid()) return false
+      renewing.value = true
+      const accepted = await new Promise<boolean>(resolve => { consentDecision = resolve })
+      if (!accepted) return false
+    }
+  }
+  return false
+}
 const fromCard = ref(false)
 onLoad(options => { fromCard.value = options?.from === 'card' })
 async function load() {
@@ -88,10 +109,18 @@ async function save() {
   let detailsSaved = false
   try {
     const schools = [...new Set(form.schools.map(school => school.trim()).filter(Boolean))]
-    await api.saveProfileDetails({ ...form, industry: form.industry.trim(), schools }); detailsSaved = true
+    const details = { ...form, industry: form.industry.trim(), schools }
+    if (!await writeWithConsent(() => api.saveProfileDetails(details), valid)) return
+    detailsSaved = true
     if (!valid()) return
     form.schools = schools
-    if (name.value.trim() !== session.member?.displayName || !session.member?.profileComplete) await api.profile(name.value.trim())
+    const displayName = name.value.trim()
+    if (displayName !== session.member?.displayName || !session.member?.profileComplete) {
+      if (!await writeWithConsent(() => api.profile(displayName), valid)) {
+        if (valid()) actionError.value = '补充资料已保存，用户名称尚未保存。'
+        return
+      }
+    }
     if (valid()) {
       uni.showToast({ title: '资料已保存', icon: 'success' })
       if (fromCard.value) uni.navigateBack()
@@ -100,10 +129,12 @@ async function save() {
   finally { if (valid()) busy.value = false }
 }
 async function avatar(event: { detail: { avatarUrl?: string } }) {
-  if (busy.value || !loaded.value || !event.detail.avatarUrl) return
-  const current = generation
+  const path = event.detail.avatarUrl
+  if (busy.value || !loaded.value || !session.token || !path) return
+  const current = generation, token = session.token, epoch = session.epoch
+  const valid = () => current === generation && token === session.token && epoch === session.epoch
   busy.value = true; actionError.value = ''
-  try { await uploadAvatar(event.detail.avatarUrl) }
+  try { await writeWithConsent(() => uploadAvatar(path), valid) }
   catch (e) { if (current === generation) actionError.value = errorMessage(e) }
   finally { if (current === generation) busy.value = false }
 }
@@ -123,11 +154,12 @@ async function changeQr(remove = false) {
   finally { if (valid()) busy.value = false }
 }
 const stop = watch(() => [session.token, session.epoch], () => {
+  finishRenewal(false)
   generation++; loaded.value = false; busy.value = false; name.value = ''; wechatQrUrl.value = null; qrVersion.value++; Object.assign(form, emptyForm()); void load()
 }, { flush: 'sync' })
 onShow(() => { keyboardPageVisible = true; if (!loaded.value) void load() })
 onHide(resetKeyboard)
-onUnload(() => { resetKeyboard(); generation++; stop() })
+onUnload(() => { resetKeyboard(); generation++; finishRenewal(false); stop() })
 </script>
 <template>
   <view class="profile-page">
@@ -143,6 +175,11 @@ onUnload(() => { resetKeyboard(); generation++; stop() })
         去登录
       </button>
     </view>
+    <RenewLegalConsent
+      v-else-if="renewing"
+      @accepted="finishRenewal(true)"
+      @cancel="finishRenewal(false)"
+    />
     <template v-else>
       <RequestState
         :loading="loading"

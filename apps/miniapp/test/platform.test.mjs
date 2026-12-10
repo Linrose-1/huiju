@@ -175,6 +175,36 @@ test('session expiry resets agreement and late legal reload can be retried', asy
   assert.equal(reads, 2); assert.equal(h.state.agreed.value, false); assert.equal(h.state.documents.value.terms.version, 'terms-dev')
 })
 
+test('changed terms clear consent, keep form input and require a new action for the latest version', async () => {
+  const latest = { terms: { version: 'v2' }, privacy: { version: 'v2' }, development: false }
+  const accepted = [], names = []
+  let reads = 0
+  const h = page('login/index', {
+    legalDocuments: async () => ++reads === 1 ? documents : latest,
+    acceptLegal: async consent => {
+      accepted.push(consent)
+      if (consent.termsVersion !== 'v2') throw Object.assign(new Error('版本过期'), { code: 'LEGAL_CONSENT_REQUIRED' })
+    },
+    profile: async name => { names.push(name); h.session.member.profileComplete = true }
+  })
+  await h.hooks.onLoad({})
+  h.state.editName({ detail: { value: '保留昵称' } })
+  await h.state.avatar({ detail: { avatarUrl: 'wxfile://draft' } })
+  h.state.agreed.value = true
+  await h.state.submit()
+  assert.equal(h.state.agreed.value, false)
+  assert.equal(h.state.documents.value.privacy.version, 'v2')
+  assert.equal(h.state.name.value, '保留昵称')
+  assert.equal(h.state.selectedAvatar.value, 'wxfile://draft')
+  assert.deepEqual(names, [])
+  await h.state.submit()
+  assert.equal(accepted.length, 1)
+  h.state.agreed.value = true
+  await h.state.submit()
+  assert.deepEqual(accepted[1], { termsVersion: 'v2', privacyVersion: 'v2' })
+  assert.deepEqual(names, ['保留昵称'])
+})
+
 test('member without content permission cannot edit; revocation error preserves draft without success', async () => {
   const session = vue.reactive({ token: 'member', epoch: 0 })
   let enabled = false, calls = 0

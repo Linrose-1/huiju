@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { IdentityService } from '../src/flow/identity.js'
 import { FlowDatabase } from '../src/flow/common.js'
 import { WechatAdapter } from '../src/flow/wechat.js'
-import { LEGAL_VERSION, legalDocuments, requireLegalConsent } from '../src/platform/legal.js'
+import { LEGAL_VERSION, legalDocuments } from '../src/platform/legal.js'
 import { cleanContent, PlatformService } from '../src/platform/service.js'
 import { AdminPlatformController } from '../src/platform/controller.js'
 import { AdminService } from '../src/admin/service.js'
@@ -20,8 +20,7 @@ describe('legal consent boundary', () => {
     await expect(identity.login('code', undefined, consent)).rejects.toThrow('请阅读并同意')
     expect(exchange).not.toHaveBeenCalled()
   })
-  it('accepts current versions and explicitly labels both documents development placeholders', () => {
-    expect(() => requireLegalConsent({ termsVersion: LEGAL_VERSION, privacyVersion: LEGAL_VERSION })).not.toThrow()
+  it('explicitly labels both unpublished documents development placeholders', () => {
     expect(legalDocuments.development).toBe(true)
     expect(legalDocuments.terms.body).toContain('非正式')
     expect(legalDocuments.privacy.body).toContain('待补充')

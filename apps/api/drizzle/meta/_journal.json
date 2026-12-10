@@ -274,6 +274,13 @@
       "when": 1796722627234,
       "tag": "0037_registration_common_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "5",
+      "when": 1796878617353,
+      "tag": "0039_platform_legal_releases",
+      "breakpoints": true
     }
   ]
 }

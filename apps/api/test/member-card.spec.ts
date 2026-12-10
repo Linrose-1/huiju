@@ -9,6 +9,7 @@ import { CardSettingsDto, ProfileDetailsInput } from '../src/flow/member-card-dt
 import { cardSettings, detailedCard, MemberCardService, publicCard } from '../src/flow/member-card.js'
 import type { FlowDatabase } from '../src/flow/common.js'
 import type { IdentityService, Member } from '../src/flow/identity.js'
+import { legalConsents, platformLegalState } from '../src/database/schema/platform.js'
 
 const member = { id: 'owner', kind: 'member', memberNumber: '1001', avatarUrl: '/avatar.png', displayName: '当前名称', avatarSetByUser: true, nameSetByUser: true, boundPhone: '19900000001', realName: '姓名', email: 'a@example.com', hometown: '深圳', bio: '简介', resources: '资源', needs: '需求', inviteCode: 'private', wechatId: 'rose_wechat', personalTag: '保持好奇', wechatQrFile: null } as Member
 const all = { showRealName: true, showEmail: true, showBoundPhone: true, showHometown: true, showBio: true, showResources: true, showNeeds: true }
@@ -17,13 +18,17 @@ const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhi
 const validateProfile = (value: unknown) => pipe.transform(value, { type: 'body', metatype: ProfileDetailsInput })
 const validateSettings = (value: unknown) => pipe.transform(value, { type: 'body', metatype: CardSettingsDto })
 
-function fixture(results: unknown[][] = [], caller: Member = member) {
+function fixture(results: unknown[][] = [], caller: Member = member, agreed = true) {
   const writes: unknown[] = []
   const query: Record<string, unknown> = {}
-  for (const name of ['from', 'where', 'limit']) query[name] = () => query
-  query.then = (resolve: (value: unknown) => unknown) => Promise.resolve(results.shift() ?? []).then(resolve)
+  let table: unknown
+  query.from = (source: unknown) => { table = source; return query }
+  for (const name of ['where', 'limit', 'for']) query[name] = () => query
+  query.then = (resolve: (value: unknown) => unknown) => Promise.resolve(table === platformLegalState ? [{ revision: 1 }]
+    : table === legalConsents ? (agreed ? [{ id: 'consent' }] : []) : results.shift() ?? []).then(resolve)
   const db = {
     select: vi.fn(() => query),
+    transaction: async <T>(work: (tx: unknown) => Promise<T>) => work(db),
     update: vi.fn(() => ({ set: (values: unknown) => ({ where: async () => { writes.push(values) } }) })),
     insert: vi.fn(() => ({ values: (values: unknown) => ({ onDuplicateKeyUpdate: async (update: unknown) => { writes.push({ values, update }) } }) })),
   }
@@ -103,6 +108,11 @@ describe('member card service authorization', () => {
     expect(await f.service.saveProfile({ ...empty, bio: ' 新简介 ' }, 'session')).toEqual({ realName: null, email: null, hometown: null, bio: '新简介', resources: null, needs: null, wechatId: 'rose_wechat', personalTag: '保持好奇', wechatQrUrl: null, industry: null, hometownCityCode: null, schools: [] })
     expect(f.writes).toHaveLength(1)
     expect(f.requireIdentity).toHaveBeenCalledWith('session')
+  })
+  it('requires renewed consent before a details-only update', async () => {
+    const f = fixture([], member, false)
+    await expect(f.service.saveProfile({ ...empty, bio: '更新简介' }, 'session')).rejects.toMatchObject({ response: { code: 'LEGAL_CONSENT_REQUIRED' } })
+    expect(f.writes).toEqual([])
   })
 
   it('returns private defaults for missing rows and upserts only the seven settings', async () => {

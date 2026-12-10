@@ -15,6 +15,7 @@ import ActivityRegistrationsPage from '../modules/activities/ActivityRegistratio
 import CirclePage from '../modules/circle/CirclePage.vue'
 import AdvertisingPage from '../modules/advertising/AdvertisingPage.vue'
 import BrandPage from '../modules/brand/BrandPage.vue'
+import LegalSettingsPage from '../modules/legal/LegalSettingsPage.vue'
 import McpSettingsPage from '../modules/mcp/McpSettingsPage.vue'
 import MembershipFeesPage from '../modules/membership/MembershipFeesPage.vue'
 import MembershipApplicationsPage from '../modules/membership/MembershipApplicationsPage.vue'
@@ -32,6 +33,7 @@ export const router = createRouter({
     { path: '/content', component: ContentPage },
     { path: '/advertising', component: AdvertisingPage },
     { path: '/brand', component: BrandPage },
+    { path: '/legal', component: LegalSettingsPage, meta: { title: '协议管理' } },
     { path: '/mcp-settings', component: McpSettingsPage },
     { path: '/membership-fees', component: MembershipFeesPage },
     { path: membershipApplicationsPath, component: MembershipApplicationsPage, meta: { membershipReview: true } },

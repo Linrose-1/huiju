@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger'
-import { IsBoolean, IsString, Length, Matches } from 'class-validator'
+import { IsBoolean, IsString, IsUUID, Length, Matches, ValidateIf } from 'class-validator'
 
 export class ContentInput {
   @ApiProperty() @IsString() @Length(1, 200) @Matches(/\S/) activityText!: string
@@ -24,6 +24,38 @@ export class LegalDto {
   @ApiProperty() development!: boolean
   @ApiProperty({ type: LegalDocumentDto }) terms!: LegalDocumentDto
   @ApiProperty({ type: LegalDocumentDto }) privacy!: LegalDocumentDto
+}
+export class LegalDraftInput {
+  @ApiProperty() @IsString() @Length(1, 64) baseVersion!: string
+  @ApiProperty({ type: String, nullable: true }) @ValidateIf((_, v) => v !== null) @IsUUID('4') draftVersion!: string | null
+  @ApiProperty({ maxLength: 20000 }) @IsString() @Length(1, 20000) @Matches(/\S/) termsBody!: string
+  @ApiProperty({ maxLength: 20000 }) @IsString() @Length(1, 20000) @Matches(/\S/) privacyBody!: string
+}
+export class LegalPublishInput {
+  @ApiProperty() @IsString() @Length(1, 64) baseVersion!: string
+  @ApiProperty() @IsUUID('4') draftVersion!: string
+}
+export class LegalDraftDto {
+  @ApiProperty() draftVersion!: string
+  @ApiProperty() termsBody!: string
+  @ApiProperty() privacyBody!: string
+  @ApiProperty() editorName!: string
+  @ApiProperty() editedAt!: string
+}
+export class AdminLegalDto extends LegalDto {
+  @ApiProperty({ type: LegalDraftDto, nullable: true }) draft!: LegalDraftDto | null
+}
+export class LegalHistoryItemDto {
+  @ApiProperty() version!: string
+  @ApiProperty() termsBody!: string
+  @ApiProperty() privacyBody!: string
+  @ApiProperty() editorName!: string
+  @ApiProperty() publisherName!: string
+  @ApiProperty() publishedAt!: string
+}
+export class LegalHistoryDto {
+  @ApiProperty({ type: [LegalHistoryItemDto] }) items!: LegalHistoryItemDto[]
+  @ApiProperty() hasMore!: boolean
 }
 export class AuditDto {
   @ApiProperty() id!: string

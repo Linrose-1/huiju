@@ -17,8 +17,7 @@ import { allocateCommunityNumber, DEFAULT_COMMUNITY_ID } from './member-number.j
 import { allocateInviteCode } from './invite-code.js'
 import { WechatAdapter } from './wechat.js'
 import { AvatarInput, MemberDto } from './dto.js'
-import { LEGAL_VERSION, recordLegalConsent, requireLegalConsent } from '../platform/legal.js'
-import { legalConsents } from '../database/schema/platform.js'
+import { checkConsentInput, recordLegalConsent, requireLegalConsent, requireMemberConsent } from '../platform/legal.js'
 export type Member = typeof members.$inferSelect
 
 export function complete(member: Pick<Member, 'boundPhone' | 'avatarUrl' | 'displayName' | 'avatarSetByUser' | 'nameSetByUser'>) {
@@ -78,7 +77,8 @@ export class IdentityService {
   }
 
   async login(code: string, inviteCode?: string, consent?: { termsVersion: string; privacyVersion: string }) {
-    requireLegalConsent(consent)
+    checkConsentInput(consent)
+    await requireLegalConsent(this.database.db, consent)
     return this.establishSession(code, inviteCode, consent)
   }
 
@@ -224,34 +224,24 @@ export class IdentityService {
     return { ok: true }
   }
 
-  private async requireProfileConsent(header: string | undefined) {
-    const member = (await this.require(header))!
-    const [consent] = await this.database.db.select({ id: legalConsents.id }).from(legalConsents)
-      .where(and(eq(legalConsents.memberId, member.id), eq(legalConsents.termsVersion, LEGAL_VERSION), eq(legalConsents.privacyVersion, LEGAL_VERSION)))
-      .limit(1)
-    if (!consent) fail('LEGAL_CONSENT_REQUIRED', '请阅读并同意当前版本的用户协议和隐私政策后完善资料', 403)
-    return member
-  }
-
   async profile(header: string | undefined, displayName: string) {
-    const member = await this.requireProfileConsent(header)
-    await this.database.db
-      .update(members)
-      .set({
-        displayName: displayName.trim(),
-        nameSetByUser: true
-      })
-      .where(eq(members.id, member.id))
+    const member = (await this.require(header))!
+    await this.database.db.transaction(async tx => {
+      await requireMemberConsent(tx, member.id, true)
+      await tx.update(members).set({ displayName: displayName.trim(), nameSetByUser: true }).where(eq(members.id, member.id))
+    })
     return this.me(header)
   }
 
   async phone(header: string | undefined, code: string) {
-    const member = await this.requireProfileConsent(header)
+    const member = (await this.require(header))!
+    await requireMemberConsent(this.database.db, member.id, false)
     if (member.boundPhone) {
       fail('PHONE_ALREADY_BOUND', '手机号已绑定，首期暂不支持修改', 409)
     }
     const phone = await this.wechat.phone(code)
     await this.database.db.transaction(async (tx) => {
+      await requireMemberConsent(tx, member.id, true)
       const [current] = await tx
         .select()
         .from(members)
@@ -271,18 +261,15 @@ export class IdentityService {
   private directory() { return resolve(process.env.LOCAL_AVATAR_DIRECTORY ?? '.local-uploads/avatars') }
 
   async avatar(header: string | undefined, input: AvatarInput) {
-    const member = await this.requireProfileConsent(header)
-    const bytes = await validAvatar(input)
-    const name = `${randomUUID()}.${input.mimeType === 'image/png' ? 'png' : 'jpg'}`
-    await mkdir(this.directory(), { recursive: true })
-    await writeFile(resolve(this.directory(), name), bytes, { flag: 'wx' })
-    await this.database.db
-      .update(members)
-      .set({
-        avatarUrl: `/api/v1/media/avatars/${name}`,
-        avatarSetByUser: true
-      })
-      .where(eq(members.id, member.id))
+    const member = (await this.require(header))!
+    await this.database.db.transaction(async tx => {
+      await requireMemberConsent(tx, member.id, true)
+      const bytes = await validAvatar(input)
+      const name = `${randomUUID()}.${input.mimeType === 'image/png' ? 'png' : 'jpg'}`
+      await mkdir(this.directory(), { recursive: true })
+      await writeFile(resolve(this.directory(), name), bytes, { flag: 'wx' })
+      await tx.update(members).set({ avatarUrl: `/api/v1/media/avatars/${name}`, avatarSetByUser: true }).where(eq(members.id, member.id))
+    })
     return this.me(header)
   }
 
