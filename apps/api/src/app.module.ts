@@ -11,8 +11,9 @@ import { CircleModule } from './circle/circle.module.js'
 import { PlatformModule } from './platform/platform.module.js'
 import { AdvertisingModule } from './advertising/advertising.module.js'
 import { SocialModule } from './social/module.js'
+import { ContentSafetyModule } from './content-safety/module.js'
 @Module({
-  imports: [ActivitiesModule, FeedbackModule, AdminModule, AiModule, CircleModule, PlatformModule, AdvertisingModule, SocialModule],
+  imports: [ContentSafetyModule, ActivitiesModule, FeedbackModule, AdminModule, AiModule, CircleModule, PlatformModule, AdvertisingModule, SocialModule],
   controllers: [HealthController],
   providers: [{provide:APP_FILTER,useClass:SafeExceptionFilter},{provide:APP_PIPE,useValue:new ValidationPipe({transform:true,whitelist:true,forbidNonWhitelisted:true})}],
 })

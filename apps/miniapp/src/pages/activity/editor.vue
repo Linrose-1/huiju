@@ -11,6 +11,7 @@ import { chooseActivityImagePath, chooseActivityImagePaths, readActivityImage, c
 import ActivityCoverCropper from '@/components/business/ActivityCoverCropper.vue'
 import ActivityImageGallery from '@/components/business/ActivityImageGallery.vue'
 import { activityImages, imageSlotsPayload } from '@/services/activity-images'
+import { usePendingImageReview } from '@/services/pending-image-review'
 import ActivityRichEditor from '@/components/business/ActivityRichEditor.vue'
 import { activityRichTextNodes } from '@/services/activity-rich-text'
 import type { ActivityRichValue } from '@/services/activity-rich-text'
@@ -40,6 +41,7 @@ let onAiDraftSaved: ((activityId: string) => void) | undefined
 const source = ref<ManagedActivity | null>(null)
 const coverUrl = ref(''), coverSourceUrl = ref(''), coverError = ref('')
 const extraImages = ref<string[]>(Array(8).fill('')), uploadingIndex = ref(-1)
+const { pending: pendingImage, run: runImageUpload } = usePendingImageReview()
 const cropper = ref<InstanceType<typeof ActivityCoverCropper> | null>(null)
 const imageSlots = computed(() => [coverUrl.value, ...extraImages.value])
 const previewImages = computed(() => imageSlots.value.filter(Boolean))
@@ -281,6 +283,7 @@ function reset() {
   selectingLocation.value = false
   coverUrl.value = ''; coverSourceUrl.value = ''
   extraImages.value = Array(8).fill(''); uploadingIndex.value = -1; cropper.value?.cancel()
+  pendingImage.value = undefined
   coverError.value = ''
   step.value = 0
   reviewed.value = false
@@ -506,27 +509,44 @@ async function changeImage(index: number, recrop = false) {
     if (!selectedPath || !current()) return
     const path = index === 0 ? await cropper.value?.open(selectedPath) : selectedPath
     if (!path || !current()) return
-    let nextSource = recrop ? coverSourceUrl.value || coverUrl.value : ''
-    if (index === 0 && !recrop) {
-      const original = await readActivityImage(selectedPath)
-      if (!current()) return
-      const uploadedSource = await api.uploadCover(original.base64, original.mimeType)
-      if (!current()) return
-      nextSource = uploadedSource.coverUrl
-    }
-    const image = await readActivityImage(path)
-    if (!current()) return
-    const result = await api.uploadCover(image.base64, image.mimeType)
-    if (current()) {
-      if (index === 0) { coverUrl.value = result.coverUrl; coverSourceUrl.value = nextSource }
-      else extraImages.value[index - 1] = result.coverUrl
-    }
+    await uploadImageSlot(index, path, selectedPath, current, recrop ? coverSourceUrl.value || coverUrl.value : '')
   } catch (e) {
     if (current()) {
       coverError.value = errorMessage(e)
       if (e instanceof ApiError && (e.status === 401 || e.code === 'PROFILE_INCOMPLETE')) loginPage(target.value)
     }
   } finally { if (current()) { busy.value = false; uploadingIndex.value = -1 } }
+}
+async function uploadImageSlot(index: number, path: string, originalPath: string, current: () => boolean, sourceUrl = '') {
+  let nextSource = sourceUrl
+  await runImageUpload(index, async valid => {
+    if (index === 0 && !nextSource) {
+      const original = await readActivityImage(originalPath)
+      if (!valid()) return
+      nextSource = (await api.uploadCover(original.base64, original.mimeType)).coverUrl
+    }
+    if (!valid()) return
+    const image = await readActivityImage(path)
+    if (!valid()) return
+    const uploaded = await api.uploadCover(image.base64, image.mimeType)
+    if (!valid()) return
+    if (index === 0) { coverUrl.value = uploaded.coverUrl; coverSourceUrl.value = nextSource }
+    else extraImages.value[index - 1] = uploaded.coverUrl
+  }, current)
+}
+async function retryImageUpload() {
+  const selected = pendingImage.value
+  if (!selected || busy.value || !editable.value || started.value || disposed) return
+  const request = generation, token = session.token, epoch = session.epoch
+  const current = () => request === generation && !disposed && token === session.token && epoch === session.epoch
+  busy.value = true; uploadingIndex.value = selected.index; coverError.value = ''
+  try { await runImageUpload(selected.index, selected.upload, current) }
+  catch (e) { if (current()) coverError.value = errorMessage(e) }
+  finally { if (current()) { busy.value = false; uploadingIndex.value = -1 } }
+}
+function discardPendingImage() {
+  pendingImage.value = undefined
+  coverError.value = ''
 }
 async function addImages() {
   if (busy.value || started.value || !editable.value || !initialized) return
@@ -543,21 +563,9 @@ async function addImages() {
       uploadingIndex.value = index
       const path = index === 0 ? await cropper.value?.open(selectedPath) : selectedPath
       if (!path || !current()) return
-      let originalUrl = ''
-      if (index === 0) {
-        const original = await readActivityImage(selectedPath)
-        if (!current()) return
-        originalUrl = (await api.uploadCover(original.base64, original.mimeType)).coverUrl
-        if (!current()) return
-      }
-      const image = await readActivityImage(path)
-      if (!current()) return
-      const uploaded = await api.uploadCover(image.base64, image.mimeType)
-      if (!current()) return
-      if (index === 0) { coverUrl.value = uploaded.coverUrl; coverSourceUrl.value = originalUrl }
-      else extraImages.value[index - 1] = uploaded.coverUrl
+      await uploadImageSlot(index, path, selectedPath, current)
     }
-  } catch (e) { if (current()) coverError.value = errorMessage(e) + '；已上传图片已保留，请重新选择未完成的图片' }
+  } catch (e) { if (current()) coverError.value = errorMessage(e) + '；已上传图片已保留' }
   finally { if (current()) { busy.value = false; uploadingIndex.value = -1 } }
 }
 async function promoteImage(index: number) {
@@ -569,19 +577,22 @@ async function promoteImage(index: number) {
   try {
     const path = await cropper.value?.open(mediaUrl(originalUrl))
     if (!path || !current()) return
-    const image = await readActivityImage(path)
-    if (!current()) return
-    const result = await api.uploadCover(image.base64, image.mimeType)
-    if (!current()) return
-    const rest = imageSlots.value.filter((url, position) => !!url && position !== index)
-    coverUrl.value = result.coverUrl; coverSourceUrl.value = originalUrl
-    extraImages.value = Array.from({ length: 8 }, (_, position) => rest[position] || '')
+    await runImageUpload(index, async valid => {
+      const image = await readActivityImage(path)
+      if (!valid()) return
+      const result = await api.uploadCover(image.base64, image.mimeType)
+      if (!valid()) return
+      const rest = imageSlots.value.filter((url, position) => !!url && position !== index)
+      coverUrl.value = result.coverUrl; coverSourceUrl.value = originalUrl
+      extraImages.value = Array.from({ length: 8 }, (_, position) => rest[position] || '')
+    }, current)
   } catch (e) { if (current()) coverError.value = errorMessage(e) }
   finally { if (current()) { busy.value = false; uploadingIndex.value = -1 } }
 }
 function removeImage(index: number) {
   if (busy.value || started.value || !editable.value) return
   if (index === 0) { coverUrl.value = ''; coverSourceUrl.value = '' } else extraImages.value[index - 1] = ''
+  pendingImage.value = undefined
   coverError.value = ''
 }
 function previewCover(index = 0) {
@@ -768,6 +779,7 @@ async function writeActivity(input: ActivityWriteInput, current: () => boolean) 
 }
 async function submit(publish = false) {
   if ((optionalOnly.value && publish) || busy.value || !showForm.value || !editable.value || disposed) return
+  if (pendingImage.value) { changeStep(0); coverError.value = '请先重试或移除仍在检测的图片'; return }
   const request = ++generation, token = session.token, epoch = session.epoch
   const current = () => request === generation && !disposed && token === session.token && epoch === session.epoch
   submitError.value = ''
@@ -1031,7 +1043,22 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
           v-if="coverError"
           class="notice"
         >
-          {{ coverError }}，可重新选择上传。
+          {{ coverError }}
+          <button
+            v-if="pendingImage"
+            class="text-button"
+            :disabled="busy"
+            @click="retryImageUpload"
+          >
+            重试所选图片
+          </button><button
+            v-if="pendingImage"
+            class="text-button"
+            :disabled="busy"
+            @click="discardPendingImage"
+          >
+            移除待审图片
+          </button>
         </view>
         <view v-if="!optionalOnly" id="activity-description" class="form-card description-card">
           <view class="card-heading"><text>活动介绍 <text class="required">*</text></text><text class="helper">{{ form.description.length }}/10000</text></view>

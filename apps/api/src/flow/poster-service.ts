@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Inject, Injectable } from '@nestjs/common'
 import { and, count, eq, gte, lt } from 'drizzle-orm'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { activities } from '../database/schema/activities.js'
@@ -11,6 +11,7 @@ import { complete, IdentityService } from './identity.js'
 import { requireOrganizer } from './organizer.js'
 import { WechatAdapter } from './wechat.js'
 import type { ActivityPosterDto, PosterCopyInput } from './poster-dto.js'
+import { ContentSafetyService } from '../content-safety/service.js'
 
 type Activity = typeof activities.$inferSelect
 type Tx = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
@@ -41,7 +42,8 @@ export class ActivityPosterService {
   private codeCache = new Map<string, { image: CodeImage; until: number }>()
   private codeLimits = new Map<string, { count: number; until: number }>()
   constructor(private readonly database: FlowDatabase, private readonly identity: IdentityService,
-    private readonly provider: PosterCopyProvider, private readonly wechat: WechatAdapter) {}
+    private readonly provider: PosterCopyProvider, private readonly wechat: WechatAdapter,
+    @Inject(ContentSafetyService) private readonly content?: ContentSafetyService) {}
 
   private async activity(id: string, db: Reader = this.database.db, lock = false) {
     const query = db.select().from(activities).where(eq(activities.id, id))
@@ -73,6 +75,12 @@ export class ActivityPosterService {
   }
   async save(id: string, input: PosterCopyInput, header?: string) {
     const member = (await this.identity.require(header))!, copy = checkedPosterCopy(input)
+    if (this.content) {
+      const activity = await this.activity(id)
+      requireOrganizer(activity, member.id)
+      if (posterSourceHash(activity) !== input.sourceHash) fail('POSTER_SOURCE_CHANGED', '活动内容已更新，请重新读取后确认海报', 409)
+      await this.content.checkText(member.id, 3, [copy.subtitle, ...copy.highlights])
+    }
     return this.database.db.transaction(async tx => {
       await this.lockMember(tx, member.id)
       const activity = await this.activity(id, tx, true)

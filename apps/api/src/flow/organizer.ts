@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common'
+import { Inject, Injectable } from '@nestjs/common'
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import sharp from 'sharp'
+import { ContentSafetyService } from '../content-safety/service.js'
 import { activities, activityOperations, registrationQuestions } from '../database/schema/activities.js'
 import { members } from '../database/schema/members.js'
 import { NotificationService } from '../notifications/service.js'
@@ -25,6 +26,17 @@ type Question = typeof registrationQuestions.$inferSelect
 type Tx = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
 const coverName = /^[a-f0-9-]{36}_[a-f0-9-]{36}\.(png|jpg)$/
 const coverPrefix = '/api/v1/media/covers/'
+
+function publicActivityText(values: ReturnType<typeof activityValues> | Activity, questions: { prompt: string; options?: string[] | null }[]) {
+  return [values.title, values.description, values.registrationNotice, values.location, values.audienceOther,
+    values.hostOrganization, values.organizingOrganization, values.sponsorOrganization,
+    ...questions.flatMap(question => [question.prompt, ...(question.options ?? [])])]
+}
+
+function publicActivityImages(values: { coverUrl: string | null; imageUrls: ActivityImageData | null }) {
+  const source = activityCoverSource(values)
+  return [...new Set([...activityImages(values), ...(source ? [source] : [])])]
+}
 
 export function activityValues(input: ActivityWriteInput) {
   const audienceTypes = input.audienceTypes?.length ? input.audienceTypes : null
@@ -155,7 +167,8 @@ export function validateActivityEdit(activity: Activity, questions: Question[], 
 export class OrganizerService {
   constructor(private readonly database: FlowDatabase, private readonly identity: IdentityService,
     private readonly delivery: NotificationDelivery = new NotificationDelivery(),
-    private readonly notificationQueries: NotificationService = new NotificationService(database, identity)) {}
+    private readonly notificationQueries: NotificationService = new NotificationService(database, identity),
+    @Inject(ContentSafetyService) private readonly safety?: ContentSafetyService) {}
 
   private coverDirectory() { return resolve(process.env.LOCAL_COVER_DIRECTORY || '.local-uploads/covers') }
 
@@ -163,6 +176,7 @@ export class OrganizerService {
     const member = (await this.identity.require(header))!
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
     const bytes = await validAvatar(input)
+    await this.safety?.checkImage(member.id, 3, bytes, input.mimeType === 'image/png' ? 'image/png' : 'image/jpeg')
     const name = `${member.id}_${randomUUID()}.${input.mimeType === 'image/png' ? 'png' : 'jpg'}`
     await mkdir(this.coverDirectory(), { recursive: true })
     await writeFile(resolve(this.coverDirectory(), name), bytes, { flag: 'wx' })
@@ -200,6 +214,18 @@ export class OrganizerService {
       const name = source.slice(coverPrefix.length)
       if (!coverName.test(name) || !name.startsWith(memberId + '_')) fail('INVALID_COVER', '请使用本人上传的封面原图')
       await this.coverImage(name)
+    }
+  }
+
+  private async checkPublicImages(images: string[], memberId: string) {
+    if (!this.safety) return
+    for (const url of images) {
+      const name = url.slice(coverPrefix.length)
+      if (!url.startsWith(coverPrefix) || !coverName.test(name) || !name.startsWith(memberId + '_')) {
+        fail('INVALID_COVER', '请重新上传需要审核的活动图片')
+      }
+      const bytes = await this.coverImage(name)
+      await this.safety.checkImage(memberId, 3, bytes, name.endsWith('.png') ? 'image/png' : 'image/jpeg')
     }
   }
 
@@ -337,11 +363,31 @@ export class OrganizerService {
 
   async edit(id: string, input: ActivityWriteInput, header?: string) {
     const member = (await this.identity.require(header))!
+    let approved: string | undefined
+    if (this.safety) {
+      const snapshot = await this.readOwnedActivity(id, member.id)
+      if (snapshot.lifecycle === 'published') {
+        const questions = await this.database.db.select().from(registrationQuestions).where(eq(registrationQuestions.activityId, id))
+          .orderBy(asc(registrationQuestions.sortOrder))
+        const { values, nextQuestions } = validateActivityEdit(snapshot, questions, input)
+        const fields = publicActivityText(values, nextQuestions)
+        const images = publicActivityImages(values).filter(url => !publicActivityImages(snapshot).includes(url))
+        const originalText = publicActivityText(snapshot, questions)
+        if (JSON.stringify(fields) !== JSON.stringify(originalText)) await this.safety.checkText(member.id, 3, fields)
+        await this.checkPublicImages(images, member.id)
+        approved = JSON.stringify([originalText, fields, images])
+      }
+    }
     await this.database.db.transaction(async tx => {
       const activity = await this.owner(tx, id, member.id)
       if (activity.lifecycle === 'draft') await requireGatheringMembership(tx, member.id, activity.communityId)
       const questions = await tx.select().from(registrationQuestions).where(eq(registrationQuestions.activityId, id)).orderBy(asc(registrationQuestions.sortOrder))
       const { values, sameQuestions, nextQuestions } = validateActivityEdit(activity, questions, input)
+      if (this.safety && activity.lifecycle === 'published') {
+        const images = publicActivityImages(values).filter(url => !publicActivityImages(activity).includes(url))
+        const actual = JSON.stringify([publicActivityText(activity, questions), publicActivityText(values, nextQuestions), images])
+        if (actual !== approved) fail('ACTIVITY_CHANGED_RETRY', '活动内容已变化，请重新保存', 409)
+      }
       await this.checkImages(values, member.id, activity)
       await tx.update(activities).set(values).where(eq(activities.id, id))
       if (!sameQuestions && activity.hasRegistrationEver) {
@@ -372,6 +418,22 @@ export class OrganizerService {
 
   async publish(id: string, header?: string) {
     const member = (await this.identity.require(header))!
+    let approved: string | undefined
+    if (this.safety) {
+      const snapshot = await this.readOwnedActivity(id, member.id)
+      if (snapshot.moderation === 'removed' || snapshot.lifecycle === 'cancelled') fail('ACTIVITY_UNAVAILABLE', '活动已取消或下架，不能发布', 409)
+      if (snapshot.lifecycle !== 'published') {
+        if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
+        await this.database.db.transaction(tx => requireGatheringMembership(tx, member.id, snapshot.communityId))
+        const questions = await this.database.db.select().from(registrationQuestions).where(eq(registrationQuestions.activityId, id))
+          .orderBy(asc(registrationQuestions.sortOrder))
+        const fields = publicActivityText(snapshot, questions)
+        const images = publicActivityImages(snapshot)
+        await this.safety.checkText(member.id, 3, fields)
+        await this.checkPublicImages(images, member.id)
+        approved = JSON.stringify([fields, images])
+      }
+    }
     await this.database.db.transaction(async tx => {
       const activity = await this.owner(tx, id, member.id)
       if (activity.moderation === 'removed' || activity.lifecycle === 'cancelled') fail('ACTIVITY_UNAVAILABLE', '活动已取消或下架，不能发布', 409)
@@ -381,6 +443,9 @@ export class OrganizerService {
       const questions = await tx.select().from(registrationQuestions).where(eq(registrationQuestions.activityId, id)).orderBy(asc(registrationQuestions.sortOrder))
       activityValues({ ...activity, audienceTypes: activity.audienceTypes ?? [], imageUrls: activityImages(activity), coverSourceUrl: activityCoverSource(activity), startsAt: activity.startsAt.toISOString(), endsAt: activity.endsAt.toISOString(), registrationDeadline: activity.registrationDeadline?.toISOString() ?? null, questions })
       if (activity.startsAt <= new Date()) fail('INVALID_ACTIVITY_TIME', '开始时间已过，请先修改活动时间')
+      if (this.safety && approved !== JSON.stringify([publicActivityText(activity, questions), publicActivityImages(activity)])) {
+        fail('ACTIVITY_CHANGED_RETRY', '活动内容已变化，请重新发布', 409)
+      }
       await tx.update(activities).set({ lifecycle: 'published', publishedAt: new Date() }).where(eq(activities.id, id))
       await tx.insert(activityOperations).values({ id: randomUUID(), activityId: id, actorType: 'member', actorMemberId: member.id, action: 'publish' })
     })
@@ -390,6 +455,12 @@ export class OrganizerService {
   async cancel(id: string, reason: string, header?: string) {
     if (!reason?.trim()) fail('INVALID_REASON', '请填写取消原因')
     const member = (await this.identity.require(header))!
+    if (this.safety) {
+      const activity = await this.readOwnedActivity(id, member.id)
+      if (activity.lifecycle === 'cancelled') return this.detail(id, header)
+      if (activity.lifecycle !== 'published' || new Date() >= activity.startsAt) fail('CANCELLATION_CLOSED', '仅能取消开始前已发布的活动', 409)
+      await this.safety.checkText(member.id, 3, [reason.trim()])
+    }
     await this.database.db.transaction(async tx => {
       const activity = await this.owner(tx, id, member.id)
       if (activity.lifecycle === 'cancelled') return

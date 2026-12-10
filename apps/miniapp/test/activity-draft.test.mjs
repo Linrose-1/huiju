@@ -1,5 +1,6 @@
 import * as avatarArea from './avatar-area-fixture.mjs'
 import activityImages from './activity-images-fixture.mjs'
+import { pendingImageReviewFixture } from './pending-image-review-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -62,6 +63,7 @@ function makePage(t, storage = new Map()) {
     '@/stores/session':{useSessionStore:()=>session}
   }
   const page = {}, scope = effectScope()
+  deps['@/services/pending-image-review'] = pendingImageReviewFixture(deps['@/services/api'].ApiError)
   scope.run(() => new Function('require','exports','uni', script('../src/pages/assistant/activity-draft.vue',
     'inputDescription,acceptDescription,writingDescription,finishImages,skipSettings,stage,settingsDecision,selectDate,selectTime,selectLocation,recordSelection,writeDescription,descriptionCandidate,confirmedDescription,imagesDecided,addGatherImages,removeGatherImage,cropper,inputForPublish,moreSettings,newConversation,checking,canInitiate,invitedFriend,accessError,generate,idea,busy,error,draft,answer,question,publish,createdId,reply,chooseStarter,message,sendMessage,sendCard,writeAnswer,cancelAnswer,customControl,custom,exchanges,previewReady,options,requestQuestion,outgoing,sentIdea,openingFacts,openHistory,resumeHistory,history'))(name=>deps[name]||require(name),page,uni))
   t.after(()=>{lifecycle.unload();scope.stop()})
@@ -208,6 +210,7 @@ test('editor applies explicit AI fields but requires a fee choice when unknown',
     '@/stores/session': { useSessionStore: () => session }, '@/services/wechat': {}, '@/components/base/RequestState.vue': {}
   }
   const page = {}, scope = effectScope()
+  deps['@/services/pending-image-review'] = pendingImageReviewFixture(deps['@/services/api'].ApiError)
   scope.run(() => new Function('require', 'exports', script('../src/pages/activity/editor.vue', 'applyAiDraft, form, questions, payload, aiDraftApplied'))(name => deps[name] || require(name), page))
   t.after(() => scope.stop())
   page.applyAiDraft({ title: '园区分享会', description: '交流活动', location: '上海园区', startsAt: null, endsAt: null, registrationDeadline: null, capacity: null, feeType: null, feeAmountCents: null, questions: [{ prompt: '所属企业', type: null, required: null, options: null }] })

@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common'
+import { Inject, Injectable } from '@nestjs/common'
 import { and, avg, count, desc, eq, isNotNull, isNull } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
+import { ContentSafetyService } from '../content-safety/service.js'
 import { activities } from '../database/schema/activities.js'
 import { activityComments, activityReviews } from '../database/schema/feedback.js'
 import { feedbackModerationLogs } from '../database/schema/feedback-moderation.js'
@@ -48,7 +49,8 @@ function validateScore(input: ReviewInput) {
 
 @Injectable()
 export class FeedbackService {
-  constructor(private readonly database: FlowDatabase, private readonly identity: IdentityService) {}
+  constructor(private readonly database: FlowDatabase, private readonly identity: IdentityService,
+    @Inject(ContentSafetyService) private readonly safety?: ContentSafetyService) {}
 
   // Called only inside the admin service's authenticated transaction.
   async listForModeration(tx: Tx, query: ModerationQuery): Promise<ModerationListDto> {
@@ -87,7 +89,7 @@ export class FeedbackService {
     return { ok: true }
   }
 
-  private async activity(tx: Tx, id: string, lock = false) {
+  private async activity(tx: Tx | FlowDatabase['db'], id: string, lock = false) {
     const query = tx.select().from(activities).where(eq(activities.id, id))
     const [activity] = lock ? await query.for('update') : await query.limit(1)
     if (!activity || activity.lifecycle === 'draft') fail('NOT_FOUND', '活动不存在', 404)
@@ -151,6 +153,12 @@ export class FeedbackService {
   async createComment(id: string, input: CommentInput, header?: string) {
     const member = (await this.identity.require(header))!
     const content = validateContent(input)
+    if (this.safety) {
+      const activity = await this.activity(this.database.db, id)
+      if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先完善手机号、头像和用户名称', 403)
+      this.requireNew(activity, member)
+      await this.safety.checkText(member.id, 2, [content])
+    }
     await this.database.db.transaction(async tx => {
       const activity = await this.activity(tx, id, true)
       const freshMember = await this.currentMember(tx, member.id)
@@ -163,6 +171,18 @@ export class FeedbackService {
   async createReview(id: string, input: ReviewInput, header?: string) {
     const member = (await this.identity.require(header))!
     const content = validateContent(input), score = validateScore(input)
+    if (this.safety) {
+      const db = this.database.db
+      const activity = await this.activity(db, id)
+      if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先完善手机号、头像和用户名称', 403)
+      const [registration] = await db.select().from(registrations)
+        .where(and(eq(registrations.activityId, id), eq(registrations.memberId, member.id))).limit(1)
+      this.requireNew(activity, member, registration, true)
+      const [existing] = await db.select({ deletedAt: activityReviews.deletedAt }).from(activityReviews)
+        .where(and(eq(activityReviews.activityId, id), eq(activityReviews.memberId, member.id))).limit(1)
+      if (existing && !existing.deletedAt) fail('REVIEW_EXISTS', '你已提交点评，请修改已有点评', 409)
+      await this.safety.checkText(member.id, 2, [content])
+    }
     await this.database.db.transaction(async tx => {
       const activity = await this.activity(tx, id, true)
       const freshMember = await this.currentMember(tx, member.id)
@@ -186,6 +206,10 @@ export class FeedbackService {
     if (target.memberId !== member.id) fail('FORBIDDEN', '仅能修改或删除本人内容', 403)
     const content = input ? validateContent(input) : null
     const score = input && kind === 'review' ? validateScore(input as ReviewInput) : undefined
+    if (content !== null) {
+      if (target.deletedAt) fail('NOT_FOUND', '内容已删除', 404)
+      await this.safety?.checkText(member.id, 2, [content])
+    }
     await this.database.db.transaction(async tx => {
       await this.activity(tx, target.activityId, true)
       // Editing retains ownership rights even after cancellation/removal. It cannot unhide content.

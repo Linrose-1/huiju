@@ -16,7 +16,10 @@ export function errorMessage(error: unknown): string { return error instanceof E
 const safeMessages: Record<string, string> = {
   AI_GENERATION_IN_PROGRESS: '正在生成草稿，请等待本次生成完成',
   AI_GENERATION_EXPIRED: '本次生成已超时，请手动重试',
-  AI_BUSY: '生成请求较多，请稍后手动重试'
+  AI_BUSY: '生成请求较多，请稍后手动重试',
+  CONTENT_REJECTED: '内容未通过安全检测，请修改后重试',
+  CONTENT_REVIEW_PENDING: '图片正在进行安全检测，请稍后重试',
+  CONTENT_CHECK_UNAVAILABLE: '内容安全检测暂不可用，请稍后重试'
 }
 export type { ActivityCounts } from './types'
 export type ListQuery = { offset?: number; limit?: number; status?: string }

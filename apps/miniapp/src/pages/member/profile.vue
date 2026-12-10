@@ -2,7 +2,7 @@
 import PageReturn from '@/components/base/PageReturn.vue'
 import { reactive, ref, watch } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
-import { api, refreshMember, errorMessage } from '@/services/api'
+import { api, ApiError, refreshMember, errorMessage } from '@/services/api'
 import { mediaUrl } from '@/services/api/environment'
 import { uploadAvatar } from '@/services/wechat'
 import { chooseWechatQr } from '@/services/wechat/member-qr'
@@ -15,6 +15,7 @@ const session = useSessionStore()
 const emptyForm = () => ({ realName: '', email: '', hometown: '', bio: '', resources: '', needs: '', wechatId: '', personalTag: '', industry: '', hometownCityCode: '', schools: [] as string[] })
 const form = reactive(emptyForm()), name = ref(''), loading = ref(false), loaded = ref(false), busy = ref(false), error = ref(''), actionError = ref('')
 const wechatQrUrl = ref<string | null>(null), qrVersion = ref(0)
+const pendingAvatar = ref('')
 const shortFields = [{ key: 'wechatId', label: '微信号', max: 100 }, { key: 'realName', label: '真实姓名', max: 100 }, { key: 'email', label: '邮箱', max: 320 }] as const
 const industries = ['园区运营', '房地产', '教育培训', '信息技术', '金融服务', '商业服务', '制造业', '商贸零售', '文化传媒', '医疗健康', '自行填写']
 const customIndustry = ref(false), needsCounty = ref(false), regionParts = ref<string[]>([])
@@ -130,13 +131,21 @@ async function save() {
 }
 async function avatar(event: { detail: { avatarUrl?: string } }) {
   const path = event.detail.avatarUrl
+  if (path) await saveAvatar(path)
+}
+async function saveAvatar(path: string) {
   if (busy.value || !loaded.value || !session.token || !path) return
   const current = generation, token = session.token, epoch = session.epoch
   const valid = () => current === generation && token === session.token && epoch === session.epoch
-  busy.value = true; actionError.value = ''
+  busy.value = true; actionError.value = ''; pendingAvatar.value = ''
   try { await writeWithConsent(() => uploadAvatar(path), valid) }
-  catch (e) { if (current === generation) actionError.value = errorMessage(e) }
-  finally { if (current === generation) busy.value = false }
+  catch (e) {
+    if (valid()) {
+      if (e instanceof ApiError && e.code === 'CONTENT_REVIEW_PENDING') pendingAvatar.value = path
+      actionError.value = errorMessage(e)
+    }
+  }
+  finally { if (valid()) busy.value = false }
 }
 async function changeQr(remove = false) {
   if (busy.value || !loaded.value || !session.token) return
@@ -155,7 +164,7 @@ async function changeQr(remove = false) {
 }
 const stop = watch(() => [session.token, session.epoch], () => {
   finishRenewal(false)
-  generation++; loaded.value = false; busy.value = false; name.value = ''; wechatQrUrl.value = null; qrVersion.value++; Object.assign(form, emptyForm()); void load()
+  generation++; loaded.value = false; busy.value = false; name.value = ''; pendingAvatar.value = ''; wechatQrUrl.value = null; qrVersion.value++; Object.assign(form, emptyForm()); void load()
 }, { flush: 'sync' })
 onShow(() => { keyboardPageVisible = true; if (!loaded.value) void load() })
 onHide(resetKeyboard)
@@ -213,6 +222,14 @@ onUnload(() => { resetKeyboard(); generation++; finishRenewal(false); stop() })
               />
             </button>
           </view>
+          <button
+            v-if="pendingAvatar"
+            class="text-button"
+            :disabled="busy"
+            @click="saveAvatar(pendingAvatar)"
+          >
+            重试所选头像
+          </button>
           <view class="form-row">
             <text class="label">用户名称</text><input
               v-model="name"

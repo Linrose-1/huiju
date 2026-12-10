@@ -13,9 +13,11 @@ import { complete, IdentityService, validAvatar, type Member } from './identity.
 import { AvatarInput } from './dto.js'
 import { cityCode, uniqueSchools } from './fellow-profile.js'
 import { requireMemberConsent } from '../platform/legal.js'
+import { ContentSafetyService } from '../content-safety/service.js'
 import { CardSettingsDto, MemberCardDto, ProfileDetailsDto, ProfileDetailsInput, WechatQrDto, type CardMode } from './member-card-dto.js'
 
 const fields = ['realName', 'email', 'hometown', 'bio', 'resources', 'needs', 'wechatId', 'personalTag'] as const
+const descriptionFields = ['hometown', 'bio', 'resources', 'needs', 'personalTag', 'industry', 'schools'] as const
 const visibilityFields = {
   showRealName: 'realName', showEmail: 'email', showBoundPhone: 'boundPhone',
   showHometown: 'hometown', showBio: 'bio', showResources: 'resources', showNeeds: 'needs',
@@ -23,6 +25,8 @@ const visibilityFields = {
 } as const
 const settingKeys = [...Object.keys(visibilityFields), 'showWechatQr'] as (keyof Omit<CardSettingsDto, 'friendFields'>)[]
 const qrUrl = (member: Member) => member.wechatQrFile ? `/api/v1/members/${member.id}/wechat-qr` : null
+const descriptionValues = (source: Partial<Member>, selected: readonly (typeof descriptionFields[number])[] = descriptionFields) =>
+  selected.flatMap(field => field === 'schools' ? source.schools ?? [] : [source[field]])
 const profileDetails = (member: Member): ProfileDetailsDto => ({
   ...Object.fromEntries(fields.map(field => [field, member[field] ?? null])), wechatQrUrl: qrUrl(member),
   industry: member.industry ?? null, schools: member.schools ?? [], hometownCityCode: member.hometownCityCode ?? null,
@@ -56,7 +60,8 @@ export function detailedCard(member: Member, allowed: readonly FriendCardField[]
 
 @Injectable()
 export class MemberCardService {
-  constructor(private readonly database: FlowDatabase, private readonly identity: IdentityService) {}
+  constructor(private readonly database: FlowDatabase, private readonly identity: IdentityService,
+    private readonly contentSafety?: ContentSafetyService) {}
 
   async profile(header?: string): Promise<ProfileDetailsDto> {
     const member = (await this.identity.require(header))!
@@ -74,6 +79,11 @@ export class MemberCardService {
     } else if (values.hometown !== undefined && values.hometown !== member.hometown) {
       // A previous client may replace the city text without sending its code.
       values.hometownCityCode = null
+    }
+    if (this.contentSafety) {
+      await requireMemberConsent(this.database.db, member.id, false)
+      // These descriptions can appear on cards and in member features. Contact identifiers are not sent for review.
+      await this.contentSafety.checkText(member.id, 1, descriptionValues(values))
     }
     await this.database.db.transaction(async tx => {
       await requireMemberConsent(tx, member.id, true)
@@ -103,16 +113,25 @@ export class MemberCardService {
     const member = (await this.identity.require(header))!
     // Old clients do not know the new switches; omission must not revoke them.
     const values = Object.fromEntries(settingKeys.filter(key => input[key] !== undefined).map(key => [key, input[key] === true]))
-    if (input.friendFields === undefined) {
-      await this.database.db.insert(memberVisibilities).values({ memberId: member.id, ...values }).onDuplicateKeyUpdate({ set: values })
-      return this.settingsFor(member.id)
-    }
-    const fields = input.friendFields
+    const reviewFields = descriptionFields.filter(field => input.friendFields?.includes(field) ||
+      Object.entries(visibilityFields).some(([setting, target]) => field === target && values[setting]))
+    const approved = descriptionValues(member, reviewFields)
+    if (this.contentSafety && approved.some(Boolean)) await this.contentSafety.checkText(member.id, 1, approved)
     await this.database.db.transaction(async tx => {
+      if (this.contentSafety && reviewFields.length) {
+        const [latest] = await tx.select().from(members).where(eq(members.id, member.id)).limit(1).for('update')
+        if (!latest || JSON.stringify(descriptionValues(latest, reviewFields)) !== JSON.stringify(approved)) {
+          fail('PROFILE_CHANGED', '资料已更新，请重新保存展示设置', 409)
+        }
+      }
       await tx.insert(memberVisibilities).values({ memberId: member.id, ...values }).onDuplicateKeyUpdate({ set: values })
-      await tx.insert(memberFriendCardVisibilities).values({ memberId: member.id, fields }).onDuplicateKeyUpdate({ set: { fields } })
+      if (input.friendFields !== undefined) {
+        const fields = input.friendFields
+        await tx.insert(memberFriendCardVisibilities).values({ memberId: member.id, fields }).onDuplicateKeyUpdate({ set: { fields } })
+      }
     })
-    return { ...await this.settingsFor(member.id), friendFields: await this.friendFields(member.id) }
+    const settings = await this.settingsFor(member.id)
+    return input.friendFields === undefined ? settings : { ...settings, friendFields: await this.friendFields(member.id) }
   }
 
   private async requireCardAccess(viewerId: string, ownerId: string) {

@@ -1,5 +1,14 @@
 # API 契约
 
+## 小程序发布内容审核
+
+小程序的活动发布及公开编辑、海报文案、圈子图文及评论、活动评论点评、参与者可见的报名填写项、昵称和名片文案，由业务 API 在写入可展示内容前调用微信文本安全检测。主动私下提供的手机号、联系方式和缴费凭证沿用各自的权限规则。
+
+- 文字、图片判定不通过时返回 `422 CONTENT_REJECTED`。上游服务不可用时返回 `503 CONTENT_CHECK_UNAVAILABLE`，发布保持原状态。
+- 活动和圈子配图、头像首次送审时返回 `409 CONTENT_REVIEW_PENDING`。用户可以保留同一图片并重试。只有收到通过回调后，相同身份、场景和文件才可以完成原上传。审核文件由临时取图地址提供，待审文件不会进入正常媒体接口。
+- 微信消息推送选择 **JSON** 与 **安全模式**。回调地址为部署的 HTTPS 域名下 `/api/v1/wechat/content/callback`。配置 `WECHAT_CONTENT_CALLBACK_TOKEN`、`WECHAT_CONTENT_CALLBACK_AES_KEY` 及 `WECHAT_CONTENT_MEDIA_ORIGIN`，取图入口为该 HTTPS Origin 下的 `/api/v1/wechat/content/media/:attempt`。取图路径只对待审文件在短有效期内返回内容，回调校验签名、AES 密文和 AppID。
+- 上线前在提审环境执行 `0040_wechat_content_safety_images`，用合成文字和图片验证微信服务实际返回、回调和公众读取顺序。视频发布与视频审核独立安排。
+
 ## 协议草稿、发布与用户同意
 
 公开 `GET /platform/legal` 继续返回 `development` 及 `terms`、`privacy` 两份正文、标题和版本。首发前生产环境返回 503 `LEGAL_NOT_PUBLISHED`。已登录会员明确同意时，`POST /platform/legal/accept` 提交本人看到的两份版本；旧版请求返回 403 `LEGAL_CONSENT_REQUIRED`。

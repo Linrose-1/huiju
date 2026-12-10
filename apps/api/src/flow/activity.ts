@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Inject, Injectable } from '@nestjs/common'
 import {
   and,
   asc,
@@ -14,6 +14,7 @@ import {
   sql
 } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
+import { ContentSafetyService } from '../content-safety/service.js'
 import { activities, registrationQuestions } from '../database/schema/activities.js'
 import { members } from '../database/schema/members.js'
 import { readingEvents, readingVisitors } from '../database/schema/interactions.js'
@@ -92,13 +93,21 @@ export function validateAnswers(questions: Question[], answers: AnswerInput[]) {
   }
 }
 
+function participantTextAnswers(questions: Question[], answers: AnswerInput[]) {
+  const textIds = new Set(questions.filter(question => question.publicToParticipants && !contactQuestion(question.prompt)
+    && (question.type === 'short_text' || question.type === 'long_text')).map(question => question.id))
+  return answers.flatMap(answer => textIds.has(answer.questionId) && typeof answer.value === 'string' && answer.value.trim()
+    ? [[answer.questionId, answer.value] as const] : [])
+}
+
 @Injectable()
 export class ActivityService {
   constructor(
     private readonly database: FlowDatabase,
     private readonly identity: IdentityService,
     private readonly recommendations: RecommendationRecordsService = new RecommendationRecordsService(database),
-    private readonly specialInvites: SpecialInviteService = new SpecialInviteService(database, identity)
+    private readonly specialInvites: SpecialInviteService = new SpecialInviteService(database, identity),
+    @Inject(ContentSafetyService) private readonly safety?: ContentSafetyService
   ) {}
 
   private async present(activity: Activity, memberId?: string): Promise<ActivityDto> {
@@ -418,6 +427,24 @@ export class ActivityService {
     }
   ) {
     const member = (await this.identity.require(header))!
+    let approved: ReturnType<typeof participantTextAnswers> = []
+    if (this.safety && action !== 'cancel') {
+      const db = this.database.db
+      const [activity] = await db.select().from(activities).where(eq(activities.id, id))
+      if (!activity || activity.lifecycle === 'draft') fail('NOT_FOUND', '活动不存在', 404)
+      const [existing] = await db.select({ status: registrations.status }).from(registrations)
+        .where(and(eq(registrations.activityId, id), eq(registrations.memberId, member.id)))
+      if (!(action === 'register' && existing?.status === 'active')) {
+        if (action === 'register' && !complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
+        requireRegistrationWindow(activity, new Date(), action === 'register')
+        if (action === 'register') await requireRegistrationScope(db, activity, member.id)
+        if (action === 'edit' && existing?.status !== 'active') fail('REGISTRATION_NOT_FOUND', '没有可修改的有效报名', 404)
+        const questions = await db.select().from(registrationQuestions).where(eq(registrationQuestions.activityId, id))
+        validateAnswers(questions, input!.answers)
+        approved = participantTextAnswers(questions, input!.answers)
+        if (approved.length) await this.safety.checkText(member.id, 3, approved.map(([, value]) => value))
+      }
+    }
     await this.database.db.transaction(async (tx) => {
       // All seat-changing actions lock the activity before the registration.
       // This serializes the last seat, cancellation and re-registration.
@@ -487,6 +514,9 @@ export class ActivityService {
         .from(registrationQuestions)
         .where(eq(registrationQuestions.activityId, id))
       validateAnswers(questions, input!.answers)
+      if (this.safety && JSON.stringify(approved) !== JSON.stringify(participantTextAnswers(questions, input!.answers))) {
+        fail('REGISTRATION_CHANGED_RETRY', '报名问题的公开范围已变化，请重新提交', 409)
+      }
       const registrationId = existing?.id ?? randomUUID()
       if (action === 'register') {
         const { contactPhone: rawPhone, specialInviteCode } = input as RegistrationInput

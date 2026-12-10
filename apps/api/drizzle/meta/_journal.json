@@ -281,6 +281,13 @@
       "when": 1796878617353,
       "tag": "0039_platform_legal_releases",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "5",
+      "when": 1796881929848,
+      "tag": "0040_wechat_content_safety_images",
+      "breakpoints": true
     }
   ]
 }

@@ -18,6 +18,7 @@ import { allocateInviteCode } from './invite-code.js'
 import { WechatAdapter } from './wechat.js'
 import { AvatarInput, MemberDto } from './dto.js'
 import { checkConsentInput, recordLegalConsent, requireLegalConsent, requireMemberConsent } from '../platform/legal.js'
+import { ContentSafetyService } from '../content-safety/service.js'
 export type Member = typeof members.$inferSelect
 
 export function complete(member: Pick<Member, 'boundPhone' | 'avatarUrl' | 'displayName' | 'avatarSetByUser' | 'nameSetByUser'>) {
@@ -69,7 +70,8 @@ export class IdentityService {
 
   constructor(
     private readonly database: FlowDatabase,
-    private readonly wechat: WechatAdapter
+    private readonly wechat: WechatAdapter,
+    private readonly contentSafety?: ContentSafetyService
   ) {}
 
   async identify(code: string, inviteCode?: string) {
@@ -226,9 +228,14 @@ export class IdentityService {
 
   async profile(header: string | undefined, displayName: string) {
     const member = (await this.require(header))!
+    const name = displayName.trim()
+    if (this.contentSafety) {
+      await requireMemberConsent(this.database.db, member.id, false)
+      await this.contentSafety.checkText(member.id, 1, [name])
+    }
     await this.database.db.transaction(async tx => {
       await requireMemberConsent(tx, member.id, true)
-      await tx.update(members).set({ displayName: displayName.trim(), nameSetByUser: true }).where(eq(members.id, member.id))
+      await tx.update(members).set({ displayName: name, nameSetByUser: true }).where(eq(members.id, member.id))
     })
     return this.me(header)
   }
@@ -262,10 +269,13 @@ export class IdentityService {
 
   async avatar(header: string | undefined, input: AvatarInput) {
     const member = (await this.require(header))!
+    await requireMemberConsent(this.database.db, member.id, false)
+    const bytes = await validAvatar(input)
+    const mimeType = input.mimeType === 'image/png' ? 'image/png' : 'image/jpeg'
+    if (this.contentSafety) await this.contentSafety.checkImage(member.id, 1, bytes, mimeType)
     await this.database.db.transaction(async tx => {
       await requireMemberConsent(tx, member.id, true)
-      const bytes = await validAvatar(input)
-      const name = `${randomUUID()}.${input.mimeType === 'image/png' ? 'png' : 'jpg'}`
+      const name = `${randomUUID()}.${mimeType === 'image/png' ? 'png' : 'jpg'}`
       await mkdir(this.directory(), { recursive: true })
       await writeFile(resolve(this.directory(), name), bytes, { flag: 'wx' })
       await tx.update(members).set({ avatarUrl: `/api/v1/media/avatars/${name}`, avatarSetByUser: true }).where(eq(members.id, member.id))

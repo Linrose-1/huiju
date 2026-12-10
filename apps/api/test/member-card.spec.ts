@@ -10,6 +10,7 @@ import { cardSettings, detailedCard, MemberCardService, publicCard } from '../sr
 import type { FlowDatabase } from '../src/flow/common.js'
 import type { IdentityService, Member } from '../src/flow/identity.js'
 import { legalConsents, platformLegalState } from '../src/database/schema/platform.js'
+import type { ContentSafetyService } from '../src/content-safety/service.js'
 
 const member = { id: 'owner', kind: 'member', memberNumber: '1001', avatarUrl: '/avatar.png', displayName: '当前名称', avatarSetByUser: true, nameSetByUser: true, boundPhone: '19900000001', realName: '姓名', email: 'a@example.com', hometown: '深圳', bio: '简介', resources: '资源', needs: '需求', inviteCode: 'private', wechatId: 'rose_wechat', personalTag: '保持好奇', wechatQrFile: null } as Member
 const all = { showRealName: true, showEmail: true, showBoundPhone: true, showHometown: true, showBio: true, showResources: true, showNeeds: true }
@@ -18,7 +19,7 @@ const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhi
 const validateProfile = (value: unknown) => pipe.transform(value, { type: 'body', metatype: ProfileDetailsInput })
 const validateSettings = (value: unknown) => pipe.transform(value, { type: 'body', metatype: CardSettingsDto })
 
-function fixture(results: unknown[][] = [], caller: Member = member, agreed = true) {
+function fixture(results: unknown[][] = [], caller: Member = member, agreed = true, safety?: ContentSafetyService) {
   const writes: unknown[] = []
   const query: Record<string, unknown> = {}
   let table: unknown
@@ -33,7 +34,7 @@ function fixture(results: unknown[][] = [], caller: Member = member, agreed = tr
     insert: vi.fn(() => ({ values: (values: unknown) => ({ onDuplicateKeyUpdate: async (update: unknown) => { writes.push({ values, update }) } }) })),
   }
   const requireIdentity = vi.fn().mockResolvedValue(caller)
-  const service = new MemberCardService({ db } as unknown as FlowDatabase, { require: requireIdentity } as unknown as IdentityService)
+  const service = new MemberCardService({ db } as unknown as FlowDatabase, { require: requireIdentity } as unknown as IdentityService, safety)
   return { service, db, writes, requireIdentity }
 }
 
@@ -112,6 +113,35 @@ describe('member card service authorization', () => {
   it('requires renewed consent before a details-only update', async () => {
     const f = fixture([], member, false)
     await expect(f.service.saveProfile({ ...empty, bio: '更新简介' }, 'session')).rejects.toMatchObject({ response: { code: 'LEGAL_CONSENT_REQUIRED' } })
+    expect(f.writes).toEqual([])
+  })
+
+  it('reviews profile descriptions before saving them, without sending contact identifiers', async () => {
+    const checkText = vi.fn().mockRejectedValue(new Error('CONTENT_REJECTED'))
+    const safety = { checkText } as unknown as ContentSafetyService
+    const f = fixture([], member, true, safety)
+    await expect(f.service.saveProfile({
+      ...empty, bio: '公开描述', email: 'member@example.com', wechatId: 'private-contact', schools: ['北大'],
+    }, 'session')).rejects.toThrow('CONTENT_REJECTED')
+    expect(checkText).toHaveBeenCalledExactlyOnceWith(member.id, 1, [null, '公开描述', null, null, undefined, undefined, '北大'])
+    expect(f.writes).toEqual([])
+  })
+
+  it('reviews old descriptions before exposing them on a public or friend card', async () => {
+    const checkText = vi.fn().mockRejectedValue(new Error('CONTENT_REJECTED'))
+    const safety = { checkText } as unknown as ContentSafetyService
+    const f = fixture([], { ...member, schools: ['北大'] }, true, safety)
+    await expect(f.service.saveSettings({ ...cardSettings(), showBio: true, showEmail: true, friendFields: ['schools', 'wechatQr'] }, 'session')).rejects.toThrow('CONTENT_REJECTED')
+    expect(checkText).toHaveBeenCalledExactlyOnceWith(member.id, 1, ['简介', '北大'])
+    expect(f.writes).toEqual([])
+  })
+
+  it('does not expose fields that change between review and the visibility write', async () => {
+    const checkText = vi.fn().mockResolvedValue(undefined)
+    const safety = { checkText } as unknown as ContentSafetyService
+    const f = fixture([[{ ...member, bio: '新简介' }]], member, true, safety)
+    await expect(f.service.saveSettings({ ...cardSettings(), showBio: true }, 'session')).rejects.toMatchObject({ response: { code: 'PROFILE_CHANGED' } })
+    expect(checkText).toHaveBeenCalledExactlyOnceWith(member.id, 1, ['简介'])
     expect(f.writes).toEqual([])
   })
 

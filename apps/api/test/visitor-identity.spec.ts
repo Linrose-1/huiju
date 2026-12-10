@@ -5,6 +5,8 @@ import { MySqlDialect } from 'drizzle-orm/mysql-core'
 import { IdentityService, type Member } from '../src/flow/identity.js'
 import type { FlowDatabase } from '../src/flow/common.js'
 import type { WechatAdapter } from '../src/flow/wechat.js'
+import type { ContentSafetyService } from '../src/content-safety/service.js'
+import sharp from 'sharp'
 import { members, memberSessions, wechatIdentities } from '../src/database/schema/members.js'
 import { communities } from '../src/database/schema/communities.js'
 import { legalConsents, platformLegalState } from '../src/database/schema/platform.js'
@@ -112,7 +114,7 @@ describe('visitor silent identification without real database or WeChat', () => 
 })
 
 describe('profile writes require explicit current legal consent', () => {
-  function consentFixture(agreed = false, revision = 0) {
+  function consentFixture(agreed = false, revision = 0, safety?: ContentSafetyService) {
     const where = vi.fn(), update = vi.fn(), phone = vi.fn()
     const queries: { sql: string; params: unknown[] }[] = []
     const db = {
@@ -129,7 +131,7 @@ describe('profile writes require explicit current legal consent', () => {
       update: update.mockReturnValue({ set: () => ({ where }) }),
       transaction: async <T>(work: (tx: unknown) => Promise<T>) => work(db),
     }
-    const service = new IdentityService({ db } as unknown as FlowDatabase, { phone } as unknown as WechatAdapter)
+    const service = new IdentityService({ db } as unknown as FlowDatabase, { phone } as unknown as WechatAdapter, safety)
     vi.spyOn(service, 'require').mockResolvedValue({ id: 'visitor', boundPhone: null } as Member)
     return { service, update, where, phone, queries }
   }
@@ -155,5 +157,30 @@ describe('profile writes require explicit current legal consent', () => {
     expect(f.update).toHaveBeenCalledExactlyOnceWith(members)
     expect(f.where).toHaveBeenCalledOnce()
     expect(f.queries[0].params).toEqual(['visitor', 'v2', 'v2'])
+  })
+
+  it('checks consent first and does not write a rejected name', async () => {
+    const checkText = vi.fn().mockRejectedValue(new Error('CONTENT_REJECTED'))
+    const safety = { checkText } as unknown as ContentSafetyService
+    const stale = consentFixture(false, 2, safety)
+    await expect(stale.service.profile('Bearer visitor', '名称')).rejects.toMatchObject({ response: { code: 'LEGAL_CONSENT_REQUIRED' } })
+    expect(checkText).not.toHaveBeenCalled()
+    const current = consentFixture(true, 2, safety)
+    await expect(current.service.profile('Bearer visitor', ' 名称 ')).rejects.toThrow('CONTENT_REJECTED')
+    expect(checkText).toHaveBeenCalledExactlyOnceWith('visitor', 1, ['名称'])
+    expect(current.update).not.toHaveBeenCalled()
+  })
+
+  it('keeps pending avatar bytes out of public storage and member fields', async () => {
+    const checkImage = vi.fn().mockRejectedValue(new Error('CONTENT_REVIEW_PENDING'))
+    const safety = { checkImage } as unknown as ContentSafetyService
+    const f = consentFixture(true, 2, safety)
+    const bytes = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'white' } }).png().toBuffer()
+    const base64 = bytes.toString('base64')
+    await expect(f.service.avatar('Bearer visitor', { base64, mimeType: 'image/png' })).rejects.toThrow('CONTENT_REVIEW_PENDING')
+    expect(checkImage).toHaveBeenCalledExactlyOnceWith('visitor', 1, bytes, 'image/png')
+    expect(f.update).not.toHaveBeenCalled()
+    expect(mkdir).not.toHaveBeenCalled()
+    expect(writeFile).not.toHaveBeenCalled()
   })
 })

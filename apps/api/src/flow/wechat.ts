@@ -2,11 +2,15 @@ import { HttpException, Injectable, Logger } from '@nestjs/common'
 import { fail } from './common.js'
 
 type WechatDiagnostic = {
-  stage: 'config' | 'token' | 'code'
+  stage: 'config' | 'token' | 'code' | 'content'
   reason: 'missing_config' | 'invalid_environment' | 'network' | 'timeout' | 'http' | 'upstream_error' | 'invalid_json' | 'invalid_response' | 'oversized' | 'empty_response' | 'invalid_image'
   httpStatus?: number
   upstreamCode?: number
 }
+export type WechatContentScene = 1 | 2 | 3 | 4
+export type WechatContentSuggestion = 'pass' | 'review' | 'risky'
+const contentUnavailable = () => fail('CONTENT_CHECK_UNAVAILABLE', '内容审核暂不可用，请稍后重试', 503)
+
 const logger = new Logger('WechatAdapter')
 const timeoutError = (error: unknown) => error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)
 
@@ -133,6 +137,56 @@ export class WechatAdapter {
     this.tokenRequest = request
     try { return await request }
     finally { if (this.tokenRequest === request) this.tokenRequest = undefined }
+  }
+
+  private async contentRequest(endpoint: 'msg_sec_check' | 'media_check_async', body: object) {
+    try {
+      const token = await this.accessToken()
+      const response = await fetch(`https://api.weixin.qq.com/wxa/${endpoint}?access_token=${encodeURIComponent(token)}`, {
+        method: 'POST', signal: AbortSignal.timeout(10000), redirect: 'error',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      })
+      if (!response.ok) {
+        await response.body?.cancel()
+        return contentUnavailable()
+      }
+      const bytes = await readResponse(response, 64 * 1024, { stage: 'content', reason: 'invalid_response' })
+      const data: unknown = JSON.parse(bytes.toString('utf8'))
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return contentUnavailable()
+      const result = data as Record<string, unknown>
+      if (this.token?.value === token && [40001, 40014, 42001].includes(Number(result.errcode))) this.token = undefined
+      return result
+    } catch {
+      return contentUnavailable()
+    }
+  }
+
+  async checkContentText(openId: string, scene: WechatContentScene, text: string): Promise<WechatContentSuggestion> {
+    if (!openId || !text.trim() || Array.from(text).length > 2500) return contentUnavailable()
+    const data = await this.contentRequest('msg_sec_check', { version: 2, openid: openId, scene, content: text })
+    if (data.errcode === 87014) return 'risky'
+    const suggestion = (data.result as { suggest?: unknown } | undefined)?.suggest
+    if (data.errcode !== 0 || (suggestion !== 'pass' && suggestion !== 'review' && suggestion !== 'risky')) {
+      return contentUnavailable()
+    }
+    return suggestion
+  }
+
+  async submitImageCheck(openId: string, scene: WechatContentScene, mediaUrl: string): Promise<string> {
+    if (!openId) return contentUnavailable()
+    try {
+      const url = new URL(mediaUrl)
+      if (url.protocol !== 'https:' || url.username || url.password || url.hash) return contentUnavailable()
+    } catch {
+      return contentUnavailable()
+    }
+    const data = await this.contentRequest('media_check_async', {
+      version: 2, openid: openId, scene, media_type: 2, media_url: mediaUrl
+    })
+    if (data.errcode !== 0 || typeof data.trace_id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(data.trace_id)) {
+      return contentUnavailable()
+    }
+    return data.trace_id
   }
 
   async activityCode(scene: string): Promise<{ base64: string; mimeType: 'image/png' | 'image/jpeg' }> {

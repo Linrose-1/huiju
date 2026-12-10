@@ -18,6 +18,7 @@ import type { GatherDraft, GatherField, GatherQuestion, GatherTurn } from '@/ser
 import { loginPage, navigate, requireProfile, routes } from '@/services/navigation'
 import { activityTimeRangeWeekday, feeDisclaimer, registrationScopeText } from '@/services/presentation'
 import { useSessionStore } from '@/stores/session'
+import { usePendingImageReview } from '@/services/pending-image-review'
 
 const session = useSessionStore()
 const idea = ref('')
@@ -36,6 +37,8 @@ const descriptionCandidate = ref<string | null>(null), confirmedDescription = re
 const settingsDecision = ref<GatherChatSnapshot['settingsDecision']>(null)
 const managingImages = ref(false)
 const cropper = ref<InstanceType<typeof ActivityCoverCropper> | null>(null)
+const { pending: pendingImage, run: runImageUpload } = usePendingImageReview()
+watch(draft, () => { pendingImage.value = undefined }, { flush: 'sync' })
 const error = ref('')
 const busy = ref(false)
 const writingDescription = ref(false)
@@ -487,6 +490,7 @@ async function acceptDescription() {
 }
 async function finishImages() {
   if (stage.value !== 'images' || busy.value || checking.value || !current(version)) return
+  if (pendingImage.value) { error.value = '请先重试或移除仍在检测的图片'; return }
   imagesDecided.value = true; managingImages.value = false; persist()
   if (!descriptionReady.value && descriptionCandidate.value === null) await writeDescription()
 }
@@ -498,6 +502,7 @@ async function addGatherImages() {
   const d = draft.value, request = version
   if (!d || busy.value || checking.value || createdId.value || !current(request)) return
   busy.value = true; error.value = ''
+  const valid = () => current(request) && draft.value === d
   try {
     const paths = await chooseActivityImagePaths(9 - (d.imageUrls?.length || 0))
     for (const selected of paths.slice(0,9 - (d.imageUrls?.length || 0))) {
@@ -506,38 +511,58 @@ async function addGatherImages() {
       const path = first ? await cropper.value?.open(selected) : selected
       if (!path || !current(request)) return
       let originalUrl = ''
-      if (first) {
-        const original = await readActivityImage(selected)
-        if (!current(request)) return
-        originalUrl = (await api.uploadCover(original.base64,original.mimeType)).coverUrl
-      }
-      if (!current(request)) return
-      const image = await readActivityImage(path)
-      if (!current(request)) return
-      const uploaded = await api.uploadCover(image.base64,image.mimeType)
-      if (!current(request)) return
-      d.imageUrls = [...(d.imageUrls || []), uploaded.coverUrl]
-      if (first) { d.coverUrl = uploaded.coverUrl; d.coverSourceUrl = originalUrl }
-      confirmedDescription.value = ''; descriptionCandidate.value = null
-      persist()
+      await runImageUpload(d.imageUrls?.length || 0, async reviewCurrent => {
+        if (first && !originalUrl) {
+          const original = await readActivityImage(selected)
+          if (!reviewCurrent()) return
+          originalUrl = (await api.uploadCover(original.base64, original.mimeType)).coverUrl
+        }
+        if (!reviewCurrent()) return
+        const image = await readActivityImage(path)
+        if (!reviewCurrent()) return
+        const uploaded = await api.uploadCover(image.base64, image.mimeType)
+        if (!reviewCurrent()) return
+        d.imageUrls = [...(d.imageUrls || []), uploaded.coverUrl]
+        if (first) { d.coverUrl = uploaded.coverUrl; d.coverSourceUrl = originalUrl }
+        confirmedDescription.value = ''; descriptionCandidate.value = null
+        persist()
+      }, valid)
     }
   } catch (e) { if (current(request)) error.value = errorMessage(e) + '；已上传的图片已保留' }
   finally { if (current(request)) busy.value = false }
 }
+async function retryGatherImage() {
+  const selected = pendingImage.value, request = version, d = draft.value
+  if (!selected || !d || busy.value || checking.value || createdId.value || !current(request)) return
+  const valid = () => current(request) && draft.value === d
+  busy.value = true; error.value = ''
+  try { await runImageUpload(selected.index, selected.upload, valid) }
+  catch (e) { if (valid()) error.value = errorMessage(e) }
+  finally { if (valid()) busy.value = false }
+}
+function discardPendingImage() {
+  pendingImage.value = undefined
+  error.value = ''
+}
 async function removeGatherImage(index: number) {
   const d = draft.value, request = version
   if (!d || busy.value || createdId.value || !current(request) || !d.imageUrls?.[index]) return
+  pendingImage.value = undefined
   if (index === 0 && d.imageUrls.length > 1) {
     busy.value = true
     try {
       const original = d.imageUrls[1]
       const path = await cropper.value?.open(mediaUrl(original))
       if (!path || !current(request)) return
-      const image = await readActivityImage(path)
-      if (!current(request)) return
-      const uploaded = await api.uploadCover(image.base64,image.mimeType)
-      if (!current(request)) return
-      d.imageUrls = [uploaded.coverUrl,...d.imageUrls.slice(2)]; d.coverSourceUrl = original
+      await runImageUpload(index, async valid => {
+        const image = await readActivityImage(path)
+        if (!valid()) return
+        const uploaded = await api.uploadCover(image.base64, image.mimeType)
+        if (!valid() || !d.imageUrls) return
+        d.imageUrls = [uploaded.coverUrl, ...d.imageUrls.slice(2)]
+        d.coverUrl = uploaded.coverUrl; d.coverSourceUrl = original
+        confirmedDescription.value = ''; descriptionCandidate.value = null; persist()
+      }, () => current(request) && draft.value === d)
     } catch(e) { if (current(request)) error.value = errorMessage(e) }
     finally { if (current(request)) busy.value = false }
   } else d.imageUrls = d.imageUrls.filter((_,position) => position !== index)
@@ -686,6 +711,8 @@ onUnload(() => { cropper.value?.cancel(); persist(); disposed = true; globalThis
         </view>
         <view class="review-actions">
           <button v-if="(!draft.imageUrls?.length || managingImages) && (draft.imageUrls?.length || 0) < 9" class="utility-button" :disabled="busy || checking || !!createdId" @click="addGatherImages">添加图片</button>
+          <button v-if="pendingImage" class="utility-button" :disabled="busy || checking || !!createdId" @click="retryGatherImage">重试所选图片</button>
+          <button v-if="pendingImage" class="utility-button" :disabled="busy || checking || !!createdId" @click="discardPendingImage">移除待审图片</button>
           <button v-if="draft.imageUrls?.length && !managingImages && !createdId" class="utility-button" :disabled="busy || checking" @click="managingImages = true">管理图片</button>
           <button class="utility-button retry-primary" :disabled="busy || checking" @click="finishImages">{{ draft.imageUrls?.length ? '继续' : '暂不添加' }}</button>
         </view>

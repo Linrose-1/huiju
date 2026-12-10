@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common'
+import { Inject, Injectable } from '@nestjs/common'
 import { and, asc, count, countDistinct, desc, eq, exists, gt, inArray, isNull, lt, lte, max, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { ContentSafetyService } from '../content-safety/service.js'
 import { FlowDatabase, fail } from '../flow/common.js'
 import { complete, IdentityService, validAvatar } from '../flow/identity.js'
 import { members, adminAccounts } from '../database/schema/members.js'
@@ -37,7 +38,8 @@ export function postValues(input: CircleWriteInput) {
 }
 @Injectable()
 export class CircleService {
-  constructor(private readonly database: FlowDatabase, private readonly identity: IdentityService) {}
+  constructor(private readonly database: FlowDatabase, private readonly identity: IdentityService,
+    @Inject(ContentSafetyService) private readonly safety?: ContentSafetyService) {}
   private directory() { return resolve(process.env.LOCAL_CIRCLE_DIRECTORY || '.local-uploads/circle') }
   private async profile(tx: CircleTx, memberId: string) {
     const [member] = await tx.select().from(members).where(eq(members.id, memberId)).for('update')
@@ -131,6 +133,14 @@ export class CircleService {
     const member = (await this.identity.require(header))!
     const requestId = input.requestId?.toLowerCase() ?? randomUUID()
     const body = input.body.trim(), parentId = input.parentId?.toLowerCase() ?? null
+    if (this.safety) {
+      if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
+      const [post] = await this.database.db.select().from(circlePosts).where(eq(circlePosts.id, id))
+      if (!post || post.moderation === 'removed') fail('NOT_FOUND', '帖子不存在或已下架', 404)
+      const [existing] = input.requestId ? await this.database.db.select().from(circleComments).where(and(
+        eq(circleComments.postId, post.id), eq(circleComments.authorMemberId, member.id), eq(circleComments.requestId, requestId))) : []
+      if (!existing) await this.safety.checkText(member.id, 2, [body])
+    }
     return this.database.db.transaction(async tx => {
       await this.profile(tx, member.id)
       const [post] = await tx.select().from(circlePosts).where(eq(circlePosts.id, id)).for('update')
@@ -245,14 +255,53 @@ export class CircleService {
     await tx.delete(circlePostImages).where(eq(circlePostImages.postId, postId))
     if (imageIds.length) await tx.insert(circlePostImages).values(imageIds.map((imageId, position) => ({ id: randomUUID(), postId, imageId, position })))
   }
+
+  private async checkNewPostImages(imageIds: string[], memberId: string, previousId?: string): Promise<string[]> {
+    if (!this.safety || !imageIds.length) return []
+    const saved = previousId ? await this.database.db.select({ id: circlePostImages.imageId }).from(circlePostImages)
+      .where(eq(circlePostImages.postId, previousId)) : []
+    const retained = saved.map(row => row.id).filter(id => imageIds.includes(id))
+    const pending = imageIds.filter(id => !saved.some(old => old.id === id))
+    if (!pending.length) return retained
+    const images = await this.database.db.select().from(circleImages).where(inArray(circleImages.id, pending))
+    if (images.length !== pending.length || images.some(image => image.ownerId !== memberId)) fail('INVALID_IMAGE', '请选择本人上传的图片')
+    for (const image of images) {
+      if (!/^[a-f0-9-]{36}\.(png|jpg)$/.test(image.filename)) fail('INVALID_IMAGE', '请重新上传需要审核的图片')
+      const bytes = await readFile(resolve(this.directory(), image.filename)).catch(() => fail('INVALID_IMAGE', '请重新上传需要审核的图片'))
+      await this.safety.checkImage(memberId, 3, bytes, image.filename.endsWith('.png') ? 'image/png' : 'image/jpeg')
+    }
+    return retained
+  }
+
   async save(input: CircleWriteInput, header?: string, id?: string) {
     const member = (await this.identity.require(header))!, values = postValues(input)
+    let retained: string[] = []
+    if (this.safety) {
+      if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
+      if (id) {
+        const [post] = await this.database.db.select().from(circlePosts).where(eq(circlePosts.id, id))
+        requireAuthor(post, member.id)
+        if (post.lifecycle === 'ended' && post.moderation !== 'removed') fail('POST_ENDED', '帖子已结束，不能修改', 409)
+      } else {
+        const [existing] = await this.database.db.select().from(circlePosts).where(and(eq(circlePosts.authorId, member.id), eq(circlePosts.requestId, input.requestId)))
+        if (existing) return this.detail(existing.id, header, true)
+      }
+      await this.safety.checkText(member.id, 3, [values.title, values.body, values.location, values.area, values.price, values.storeName])
+      retained = await this.checkNewPostImages(input.imageIds, member.id, id)
+    }
     const postId = await this.database.db.transaction(async tx => {
       await this.profile(tx, member.id)
       if (id) {
         const [post] = await tx.select().from(circlePosts).where(eq(circlePosts.id, id)).for('update')
         requireAuthor(post, member.id)
         if (post.lifecycle === 'ended' && post.moderation !== 'removed') fail('POST_ENDED', '帖子已结束，不能修改', 409)
+        if (retained.length) {
+          const attached = await tx.select({ id: circlePostImages.imageId }).from(circlePostImages)
+            .where(eq(circlePostImages.postId, id)).for('update')
+          if (retained.some(imageId => !attached.some(row => row.id === imageId))) {
+            fail('POST_CHANGED_RETRY', '帖子图片已变化，请重新保存', 409)
+          }
+        }
         await tx.update(circlePosts).set({ ...values, updatedAt: new Date() }).where(eq(circlePosts.id, id))
       } else {
         const [existing] = await tx.select().from(circlePosts).where(and(eq(circlePosts.authorId, member.id), eq(circlePosts.requestId, input.requestId)))
@@ -317,6 +366,7 @@ export class CircleService {
     const member = (await this.identity.require(header))!
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先完善资料', 403)
     const bytes = await validAvatar(input), id = randomUUID(), filename = id + (input.mimeType === 'image/png' ? '.png' : '.jpg')
+    await this.safety?.checkImage(member.id, 3, bytes, input.mimeType === 'image/png' ? 'image/png' : 'image/jpeg')
     await mkdir(this.directory(), { recursive: true })
     const path = resolve(this.directory(), filename)
     await writeFile(path, bytes, { flag: 'wx' })

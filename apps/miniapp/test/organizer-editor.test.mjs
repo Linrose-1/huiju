@@ -1,5 +1,6 @@
 import * as avatarArea from './avatar-area-fixture.mjs'
 import activityImages from './activity-images-fixture.mjs'
+import { pendingImageReviewFixture } from './pending-image-review-fixture.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
@@ -49,6 +50,7 @@ function harness({ loadOptions = {}, stagedDraft = null, storage = new Map(), sh
     '@dcloudio/uni-app': { onLoad(callback) { callback(loadOptions) }, onShow() {}, onHide() {}, onUnload(callback) { onUnload = callback } },
     '@/services/api': { api, ApiError, errorMessage: e => e.message },
     '@/services/activity-images': activityImages,
+    '@/services/pending-image-review': pendingImageReviewFixture(ApiError),
     '@/services/ai-draft': { takeActivityDraft: () => stagedDraft },
     '@/services/circle': { newRequestId: randomUUID },
     '@/services/presentation': { ...presentation, feeDisclaimer: '', activityTimeRangeWeekday: (start,end) => start + ' — ' + end },
@@ -60,7 +62,7 @@ function harness({ loadOptions = {}, stagedDraft = null, storage = new Map(), sh
     },
     '@/stores/session': { useSessionStore: () => session },
   }
-  const code = ts.transpileModule(script + '\nexport { optionalOnly, locationCoordinates, applyAiDraft, toggleAudience, previewAudience, optionRows, writeOption, addOption, addImages, promoteImage, questionLocked, visibilityDisabled, changeVisibility, commonQuestions, selectCommonQuestion, flushManualDraft, closeQuestion, selectQuestionTemplate, loadQuestionHistory, retryQuestionHistory, clearQuestionHistory, historyItems, historyHasMore, historyError, historyLoading, historyOpen, selectLocation, locationError, selectingLocation, descriptionDelta, registrationNotice, updateDescription, richValid, changeImage, removeImage, extraImages, cropper, coverUrl, coverSourceUrl, coverError, load, submit, timestamp, dateParts, id, form, source, questions, locked, editable, started, payload, loading, busy, error, membershipRequired, showForm, submitError, beginQuestion, saveQuestion, editingQuestion, questionError, removeQuestion, moveQuestion, setCapacityLimited, capacityLimited, startQuestionDrag, moveQuestionDrag, endQuestionDrag, step, changeStep, openDate, confirmDate, clearDeadline, pickerDate, pickerTime, dateField, customDeadline, reviewed, confirmPublish, previewTime, previewQuestionTypes };', {
+  const code = ts.transpileModule(script + '\nexport { pendingImage, retryImageUpload, optionalOnly, locationCoordinates, applyAiDraft, toggleAudience, previewAudience, optionRows, writeOption, addOption, addImages, promoteImage, questionLocked, visibilityDisabled, changeVisibility, commonQuestions, selectCommonQuestion, flushManualDraft, closeQuestion, selectQuestionTemplate, loadQuestionHistory, retryQuestionHistory, clearQuestionHistory, historyItems, historyHasMore, historyError, historyLoading, historyOpen, selectLocation, locationError, selectingLocation, descriptionDelta, registrationNotice, updateDescription, richValid, changeImage, removeImage, extraImages, cropper, coverUrl, coverSourceUrl, coverError, load, submit, timestamp, dateParts, id, form, source, questions, locked, editable, started, payload, loading, busy, error, membershipRequired, showForm, submitError, beginQuestion, saveQuestion, editingQuestion, questionError, removeQuestion, moveQuestion, setCapacityLimited, capacityLimited, startQuestionDrag, moveQuestionDrag, endQuestionDrag, step, changeStep, openDate, confirmDate, clearDeadline, pickerDate, pickerTime, dateField, customDeadline, reviewed, confirmPublish, previewTime, previewQuestionTypes };', {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText
   const page = {}
@@ -630,6 +632,44 @@ test('cover uploads persist in payload, invalidate review and preserve previous 
   assert.equal(h.page.busy.value, false)
   await h.page.submit()
   assert.equal(h.creates[0].coverUrl, '/api/v1/media/covers/new.png')
+  h.unload()
+})
+
+test('pending cover review retains the same crop without reopening the album or replacing the visible cover', async () => {
+  const uploads = []
+  let selections = 0, crops = 0, waiting = true
+  const h = harness({
+    chooseCover: async () => { selections++; return { base64: 'original-image', mimeType: 'image/png' } },
+    apiOverrides: {
+      uploadCover: async (base64, mimeType) => {
+        uploads.push([base64, mimeType])
+        if (base64 === 'cropped-image' && waiting) {
+          throw new ApiError('CONTENT_REVIEW_PENDING', '图片正在进行安全检测', 409)
+        }
+        return { coverUrl: '/api/v1/media/covers/' + base64 + '.png' }
+      },
+    },
+  })
+  await h.page.load(); h.fill()
+  h.page.cropper.value.open = async () => { crops++; return { base64: 'cropped-image', mimeType: 'image/png' } }
+  await h.page.changeImage(0)
+  assert.equal(h.page.pendingImage.value.index, 0)
+  assert.equal(h.page.coverUrl.value, '')
+  assert.equal(h.page.coverSourceUrl.value, '')
+  await h.page.submit()
+  assert.deepEqual(h.creates, [])
+
+  waiting = false
+  await h.page.retryImageUpload()
+  assert.deepEqual(uploads, [
+    ['original-image', 'image/png'], ['cropped-image', 'image/png'], ['cropped-image', 'image/png'],
+  ])
+  assert.equal(selections, 1)
+  assert.equal(crops, 1)
+  assert.equal(h.page.pendingImage.value, undefined)
+  assert.equal(h.page.coverUrl.value, '/api/v1/media/covers/cropped-image.png')
+  assert.equal(h.page.coverSourceUrl.value, '/api/v1/media/covers/original-image.png')
+  assert.equal(h.page.form.title, '交流活动')
   h.unload()
 })
 
