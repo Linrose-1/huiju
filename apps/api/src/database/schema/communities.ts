@@ -54,11 +54,13 @@ export const communityMembershipApplications = mysqlTable('community_membership_
   proofMimeType: mysqlEnum('proof_mime_type', ['image/png', 'image/jpeg']),
   proof: mediumBlob('proof'),
   status: mysqlEnum('status', ['pending_review', 'approved']).notNull().default('pending_review'),
+  // Archived applications use NULL so the unique key admits multiple historical rows.
+  current: boolean('is_current').default(true),
   createdAt: datetime('created_at', { mode: 'date', fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
   approvedBy: char('approved_by', { length: 36 }),
   approvedAt: datetime('approved_at', { mode: 'date', fsp: 3 }),
 }, table => [
-  uniqueIndex('membership_applications_community_member_uq').on(table.communityId, table.memberId),
+  uniqueIndex('membership_applications_current_uq').on(table.communityId, table.memberId, table.current),
   index('membership_applications_pending_mode_idx').on(table.communityId, table.status, table.mode, table.createdAt, table.id),
   foreignKey({ name: 'membership_applications_approved_by_fk', columns: [table.approvedBy], foreignColumns: [adminAccounts.id] }),
 ])

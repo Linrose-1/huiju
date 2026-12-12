@@ -92,6 +92,25 @@ test('saving shows the first missing field and scrolls to it before writing', as
   h.unload()
 })
 
+test('retry after a saved draft failed to publish preserves explicit preset markers', async () => {
+  const h = harness({ apiOverrides: { publishActivity: async () => { throw new ApiError('CONTENT_CHECK_UNAVAILABLE', '暂不可用', 503) } } })
+  await h.page.load()
+  h.fill()
+  for (const preset of [true, false]) {
+    h.page.beginQuestion()
+    if (preset) h.page.selectCommonQuestion('职位')
+    else h.page.editingQuestion.value.prompt = '职位'
+    h.page.editingQuestion.value.requirementConfirmed = true
+    h.page.saveQuestion()
+  }
+  await h.page.submit(true)
+  assert.equal(h.page.submitError.value, '暂不可用')
+  await h.page.submit(true)
+  assert.equal(h.creates.length, 1)
+  assert.deepEqual(h.updates[0][1].questions.map(q => q.commonField), ['position', null])
+  h.unload()
+})
+
 test('an activity with a cover enters review from one publication request', async () => {
   const submitted = []
   const h = harness({ apiOverrides: { publishActivityForReview: async id => {

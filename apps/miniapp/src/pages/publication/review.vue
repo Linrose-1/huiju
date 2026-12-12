@@ -131,7 +131,7 @@ onLoad(params => { id.value = String(params?.id || '') })
 onShow(() => { visible = true; if (replacing.value < 0) void load() })
 onHide(() => {
   visible = false; stopPolling()
-  if (replacing.value < 0) { generation++; loading.value = false; loadingMore.value = false }
+  if (replacing.value < 0) { generation++; loading.value = false; loadingMore.value = false; retrying.value = false }
 })
 onUnload(() => { disposed = true; clear(); cropper.value?.cancel() })
 watch(() => [session.token, session.epoch], ([token], [previous]) => {

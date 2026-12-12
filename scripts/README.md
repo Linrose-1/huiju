@@ -45,6 +45,10 @@ corepack pnpm verify:plan --level full
 
 `api:check` 从当前源码先构建，避免直接比对陈旧 dist；完整 `verify` 已构建 API，内部直接调用比较脚本以避免重复构建。契约导出组装 Nest 应用但不监听端口，模块初始化必须保持无数据库写入和外部调用副作用。
 
+## 会员重新申请隔离验证
+
+在已授权的本机 `huiju_isolated_test` 完成 0042 迁移并构建当前 API 后，可在仓库根目录用 `NODE_ENV=development` 和明确的 `TEST_DATABASE_URL` 执行 `node apps/api/scripts/membership-reapplication-isolated-test.mjs --local-test`。脚本校验目标后短暂启动本机回环 HTTP 服务，使用合成组织、会员、管理员和凭证，检查并发申请、撤销与跨组织审批、会费调整和历史保留，结束后清理合成记录。后台审批通过服务层调用，不验证浏览器或后台登录。
+
 ## 推荐数据清理（执行需单独授权）
 
 `apps/api/scripts/recommendation-cleanup.mjs` 调用推荐记录模块的清理方法，清除超过30分钟的结果载荷及超过90天的效果明细。它不会加载环境文件，不由服务启动或普通测试调用。先构建 API 并确认推荐迁移已应用，再在获授权的环境中显式提供 `DATABASE_URL`，执行 `node apps/api/scripts/recommendation-cleanup.mjs --apply --database-target=<主机:端口/库名>`；如需环境文件，由操作者显式使用 Node `--env-file`。目标必须与连接严格一致，不接受URL查询参数。禁止把连接串或密码放入命令参数。

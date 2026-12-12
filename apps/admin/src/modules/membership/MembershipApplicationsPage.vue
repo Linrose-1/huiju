@@ -237,7 +237,7 @@ onScopeDispose(releaseProofUrl)
         </div>
         <el-table v-loading="loading" :data="items" row-key="id" :empty-text="listError || (isPaid ? '暂无待核对申请' : '暂无待审核申请')">
           <el-table-column prop="displayName" label="申请人" min-width="130" />
-          <el-table-column v-if="isPaid" label="应缴金额" min-width="110">
+          <el-table-column v-if="isPaid" label="提交时应缴" min-width="120">
             <template #default="{ row }">{{ currency.format(row.amountCents / 100) }}</template>
           </el-table-column>
           <el-table-column label="申请时间" min-width="160">
@@ -270,8 +270,9 @@ onScopeDispose(releaseProofUrl)
         <dl class="proof-details">
           <div><dt>申请组织</dt><dd>{{ organization?.name }}</dd></div>
           <div><dt>申请人</dt><dd>{{ selectedApplication.displayName }}</dd></div>
-          <div v-if="isPaid"><dt>应缴金额</dt><dd>{{ currency.format(selectedApplication.amountCents / 100) }}</dd></div>
+          <div v-if="isPaid"><dt>提交时应缴</dt><dd>{{ currency.format(selectedApplication.amountCents / 100) }}</dd></div>
         </dl>
+        <p v-if="isPaid">请核对收款方和实际到账金额。如有差额，请在线下收齐后再核对通过。</p>
         <p v-if="isPaid && (proofLoading || (proofUrl && !proofReady))" role="status">正在读取凭证…</p>
         <div v-if="isPaid && proofError" class="error-block">
           <el-alert :title="proofError" type="error" :closable="false" />

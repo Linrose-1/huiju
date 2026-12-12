@@ -68,11 +68,12 @@ const pendingStatusTag = computed(() => (
   currentApplication.value?.mode === 'free' ? '待审核' : '待核对'
 ))
 
-const pendingStatusCopy = computed(() => (
-  currentApplication.value?.mode === 'free'
-    ? '申请已提交，等待管理员审核。'
-    : '缴费凭证已提交，等待组织管理员核对。'
-))
+const pendingStatusCopy = computed(() => {
+  const record = currentApplication.value
+  if (record?.mode === 'free') return '申请已提交，等待管理员审核。'
+  const due = record?.amountCents == null ? '' : '提交时应缴 ¥' + (record.amountCents / 100).toFixed(2) + '。'
+  return due + '缴费凭证已提交，等待组织管理员核对。如有差额，请与组织线下核实并补齐。'
+})
 
 function ownerKey() {
   return session.member?.id || session.token || ''
@@ -463,6 +464,7 @@ onPullDownRefresh(() => {
         >
           请按该组织线下方式完成缴费后，上传支付成功的截图凭证。
         </view>
+        <view class="offline-copy">如会费或收款码有变，请先联系组织核对，差额由双方线下结清。</view>
       </view>
 
       <view

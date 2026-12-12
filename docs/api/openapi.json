@@ -19715,6 +19715,10 @@
               "approved"
             ]
           },
+          "amountCents": {
+            "type": "number",
+            "description": "提交申请时的应缴金额（分），不代表实收"
+          },
           "mode": {
             "type": "string",
             "enum": [
@@ -19728,6 +19732,7 @@
           "communityId",
           "communityName",
           "status",
+          "amountCents",
           "mode"
         ]
       },

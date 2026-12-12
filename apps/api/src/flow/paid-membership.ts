@@ -11,10 +11,15 @@ type Transaction = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[
 const relation = (communityId: string, memberId: string) =>
   and(eq(communityMembers.communityId, communityId), eq(communityMembers.memberId, memberId))
 const ownApplication = (communityId: string, memberId: string) =>
-  and(eq(applications.communityId, communityId), eq(applications.memberId, memberId))
+  and(eq(applications.communityId, communityId), eq(applications.memberId, memberId), eq(applications.current, true))
 const targetApplication = (communityId: string, applicationId: string) =>
-  and(eq(applications.communityId, communityId), eq(applications.id, applicationId))
-const statusFields = { id: applications.id, status: applications.status, mode: applications.mode }
+  and(eq(applications.communityId, communityId), eq(applications.id, applicationId), eq(applications.current, true))
+const statusFields = { id: applications.id, status: applications.status, mode: applications.mode, amountCents: applications.amountCents }
+
+// Called with the community member locked, in the same transaction as revocation.
+export async function archiveMembershipApplication(tx: Transaction, communityId: string, memberId: string) {
+  await tx.update(applications).set({ current: null }).where(ownApplication(communityId, memberId))
+}
 
 async function applicationProof(mode: 'free' | 'paid', { mimeType, base64 }: MembershipApplicationInput):
 Promise<Pick<typeof applications.$inferInsert, 'proof' | 'proofMimeType'>> {
@@ -66,8 +71,9 @@ export class PaidMembershipService {
       const { mode } = fee
       const proof = await applicationProof(mode, input)
       const id = randomUUID()
-      await tx.insert(applications).values({ id, communityId: community.id, memberId: caller.id, amountCents: mode === 'free' ? 0 : fee.amountCents!, mode, ...proof })
-      return { application: { ...organization, id, status: 'pending_review', mode } }
+      const amountCents = mode === 'free' ? 0 : fee.amountCents!
+      await tx.insert(applications).values({ id, communityId: community.id, memberId: caller.id, amountCents, mode, ...proof })
+      return { application: { ...organization, id, status: 'pending_review', mode, amountCents } }
     })
   }
 
@@ -84,7 +90,7 @@ export class PaidMembershipService {
         eq(communityAdminGrants.communityId, communities.id), eq(communityAdminGrants.canReviewMembershipApplications, true))).for('share'))
     const rows = await tx.select({ id: communities.id, name: communities.name }).from(communities)
       .where(and(reviewScope, exists(tx.select({ id: applications.id }).from(applications)
-        .where(and(eq(applications.communityId, communities.id), eq(applications.status, 'pending_review'), eq(applications.mode, page.mode))))))
+        .where(and(eq(applications.communityId, communities.id), eq(applications.current, true), eq(applications.status, 'pending_review'), eq(applications.mode, page.mode))))))
       .orderBy(asc(communities.id)).limit(page.limit + 1).offset(page.offset)
     return { items: rows.slice(0, page.limit), hasMore: rows.length > page.limit }
   }
@@ -92,7 +98,7 @@ export class PaidMembershipService {
   async pending(tx: Transaction, communityId: string, page: MembershipReviewQuery) {
     const rows = await tx.select({ id: applications.id, displayName: members.displayName, amountCents: applications.amountCents, createdAt: applications.createdAt })
       .from(applications).innerJoin(members, eq(members.id, applications.memberId))
-      .where(and(eq(applications.communityId, communityId), eq(applications.status, 'pending_review'), eq(applications.mode, page.mode)))
+      .where(and(eq(applications.communityId, communityId), eq(applications.current, true), eq(applications.status, 'pending_review'), eq(applications.mode, page.mode)))
       .orderBy(asc(applications.createdAt), asc(applications.id)).limit(page.limit + 1).offset(page.offset)
     return { items: rows.slice(0, page.limit).map(row => ({ ...row, createdAt: row.createdAt.toISOString() })), hasMore: rows.length > page.limit }
   }

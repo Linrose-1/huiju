@@ -20,6 +20,7 @@ export class PaidMembershipApplicationDto {
   @ApiProperty() communityId!: string
   @ApiProperty() communityName!: string
   @ApiProperty({ enum: paidApplicationStatuses }) status!: typeof paidApplicationStatuses[number]
+  @ApiProperty({ description: '提交申请时的应缴金额（分），不代表实收' }) amountCents!: number
   @ApiProperty({ enum: membershipModes }) mode!: MembershipApplicationMode
 }
 

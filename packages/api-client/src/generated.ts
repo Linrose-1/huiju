@@ -3519,6 +3519,8 @@ export interface components {
             communityName: string;
             /** @enum {string} */
             status: "pending_review" | "approved";
+            /** @description 提交申请时的应缴金额（分），不代表实收 */
+            amountCents: number;
             /** @enum {string} */
             mode: "free" | "paid";
         };

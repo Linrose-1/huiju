@@ -5,7 +5,7 @@
 小程序的活动发布及公开编辑、海报文案、圈子图文及评论、活动评论点评、参与者可见的报名填写项、昵称和名片文案，由业务 API 在写入可展示内容前调用微信文本安全检测。主动私下提供的手机号、联系方式和缴费凭证沿用各自的权限规则。
 
 - 文字、图片判定不通过时返回 `422 CONTENT_REJECTED`。上游服务不可用时返回 `503 CONTENT_CHECK_UNAVAILABLE`，发布保持原状态。
-- 新建带图活动和圈子帖子使用 `/media/covers/for-review` 或 `/circle/images/for-review` 暂存图片，然后调用 `/activities/:id/publish-for-review` 或 `/circle/posts/publish-for-review` 提交一次。服务端持久化审核状态，所有引用图都通过后自动公开。作者从 `GET /publication-reviews` 或 `GET /publication-reviews/:id` 查看状态，以 `POST /publication-reviews/:id/replace` 提交指定的图片序号和新的暂存引用。序号从零开始。失败后可以通过 `POST /publication-reviews/:id/retry` 重试同一份提交。
+- 新建带图活动和圈子帖子使用 `/media/covers/for-review` 或 `/circle/images/for-review` 暂存图片，然后调用 `/activities/:id/publish-for-review` 或 `/circle/posts/publish-for-review` 提交一次。服务端持久化审核状态，所有引用图都通过后自动公开。作者从 `GET /publication-reviews` 或 `GET /publication-reviews/:id` 查看状态，以 `POST /publication-reviews/:id/replace` 提交指定的图片序号和新的暂存引用。序号从零开始。失败后可以通过 `POST /publication-reviews/:id/retry` 重试同一份提交。活动失败后编辑再送审，默认请求键沿用活动 ID，草稿快照已变化时更新原审核记录并重新排队。
 - 头像、现有公开内容编辑使用原上传审核入口。首次送审返回 `409 CONTENT_REVIEW_PENDING` 时可保留同一图片重试。微信待审取图和回调继续使用受控的媒体地址。
 - 微信消息推送选择 **JSON** 与 **安全模式**。回调地址为部署的 HTTPS 域名下 `/api/v1/wechat/content/callback`。配置 `WECHAT_CONTENT_CALLBACK_TOKEN`、`WECHAT_CONTENT_CALLBACK_AES_KEY` 及 `WECHAT_CONTENT_MEDIA_ORIGIN`，取图入口为该 HTTPS Origin 下的 `/api/v1/wechat/content/media/:attempt`。取图路径只对待审文件在短有效期内返回内容，回调校验签名、AES 密文和 AppID。
 - 上线前在提审环境执行 `0040_wechat_content_safety_images` 和 `0041_publication_reviews`，用合成文字和图片验证微信服务实际返回、回调和公众读取顺序。视频发布与视频审核独立安排。
@@ -37,7 +37,7 @@
 
 ### 免费入会审核与收费入会核对
 
-- 小程序以 Bearer 会话访问 `GET /membership-application/organizations/:communityId/application`。响应为 `{ application: null | { id, communityId, communityName, mode, status } }`。模式为 `free` 或 `paid`，状态为 `pending_review` 或 `approved`，历史收费记录为 `paid`。本人获批后的申请仍可在此恢复，即使原会费说明接口因已在册而返回 404。
+- 小程序以 Bearer 会话访问 `GET /membership-application/organizations/:communityId/application`。响应为 `{ application: null | { id, communityId, communityName, mode, status, amountCents } }`。模式为 `free` 或 `paid`，状态为 `pending_review` 或 `approved`。GET 和 POST 均返回本轮申请提交时的应缴金额（分，免费为 0）。已获批且仍在册可恢复该次申请。撤销在册后旧申请归档，GET 返回 `application: null`，可按当前设置重新申请。旧申请不再出现在待处理名单，凭证读取和审批返回 404。
 - 同路径 `POST` 以组织已保存的模式为准。免费提交空对象 `{}`，收费提交 `{ mimeType, base64 }`，仅一张可解码的 PNG/JPG，最多 2 MB。组织未配置入会费用时返回 409 `MEMBERSHIP_FEE_NOT_CONFIGURED`。新申请要求资料完整、与目标组织关联且尚未在册。成功响应 200，`application` 始终存在。本人对同一组织重试返回已有申请，保留首次模式、金额和凭证。
 - `GET /admin/membership-applications/access` 返回当前后台会话在审核入口的 `canReview`。超管可审核所有组织，普通管理员仅可审核被明确授予申请审核权限的组织。`GET /admin/membership-applications/organizations` 按授权筛选后再分页，按 `GET /admin/membership-applications/organizations/:communityId` 取待处理名单。两个列表均支持 `offset`、`limit` 和 `mode`，省略模式默认 `paid`。免费申请金额为 0，收费凭证通过同组织路径的 `/:applicationId/proof` 读取。
 - 同组织路径下的 `POST /:applicationId/approve` 校验后台会话、组织审核权限、来源及 CSRF。确认后在同一事务中记录审核人和时间，并置为本组织在册。重试保留首次审核信息。待处理名单、凭证和审核均按当前组织复核权限。

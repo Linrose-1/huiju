@@ -50,6 +50,25 @@ test('review checks status while visible and opens the automatically published r
   h.hooks.onUnload()
 })
 
+test('hide during retry releases the next refresh and ignores its late response', async () => {
+  let reads = 0, finish
+  const h = harness({
+    publicationReview: async () => ({ ...base, state: ++reads === 1 ? 'failed' : 'published' }),
+    retryPublicationReview: () => new Promise(resolve => { finish = resolve }),
+  })
+  await setImmediate()
+  const retry = h.page.retry()
+  h.hooks.onHide()
+  h.hooks.onShow()
+  await setImmediate()
+  finish(base)
+  await retry
+  assert.equal(reads, 2)
+  assert.equal(h.page.detail.value.state, 'published')
+  assert.equal(h.timers.size, 0)
+  h.hooks.onUnload()
+})
+
 test('a rejected image replacement updates only the reported index', async () => {
   const writes = []
   const h = harness({

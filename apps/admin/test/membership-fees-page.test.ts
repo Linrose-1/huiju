@@ -6,17 +6,19 @@ import * as vue from 'vue'
 const qrUrl = '/api/v1/admin/communities/trial/membership/payment-qr'
 const component = readFileSync(new URL('../src/modules/membership/MembershipFeesPage.vue', import.meta.url), 'utf8')
 const script = component.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1]
-const code = ts.transpileModule(script + '\nexport { load, save, canSave, upload, configs, amountYuan, previews, previewUnavailable };', {
+const code = ts.transpileModule(script + '\nexport { load, save, canSave, upload, configs, amountYuan, previews, previewUnavailable, operators, loadOperators, moreOperators, operatorError };', {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText
 
-function fixture(paid: boolean) {
+function fixture(paid: boolean, superAdmin = false) {
   const draft = { communityId: 'trial', mode: paid ? 'paid' : null, offlineInstructions: paid ? '线下联系' : null }
   const post = vi.fn().mockResolvedValue({ paymentQrUrl: qrUrl })
   const put = vi.fn().mockResolvedValue({ ok: true })
   const get = vi.fn().mockResolvedValueOnce({ items: [{ id: 'trial', name: '测试社群' }] })
     .mockResolvedValueOnce({ ...draft, amountCents: paid ? 32860 : null, paymentQrUrl: paid ? qrUrl : null })
   const page = {} as {
+    loadOperators(): Promise<void>; operators: vue.Ref<{ id: string }[]>
+    moreOperators: vue.Ref<boolean>; operatorError: vue.Ref<string>
     load(): Promise<void>; save(item: typeof draft): Promise<void>; canSave(item: typeof draft): boolean
     upload(item: typeof draft, event: unknown): Promise<void>; configs: vue.Ref<(typeof draft)[]>
     amountYuan: vue.Ref<Record<string, number | undefined>>; previews: vue.Ref<Record<string, string>>
@@ -25,12 +27,30 @@ function fixture(paid: boolean) {
   new Function('require', 'exports', 'window', code)((name: string) => {
     if (name === 'vue') return { ...vue, onMounted() {} }
     if (name === 'element-plus') return { ElMessage: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }
-    return { client: { GET: get, PUT: put, POST: post }, unwrap: (result: unknown) => result, options: () => ({}), session: {} }
+    return { client: { GET: get, PUT: put, POST: post }, unwrap: (result: unknown) => result, options: () => ({}), session: { account: { role: superAdmin ? 'super_admin' : 'operator' } } }
   }, page, { location: { origin: 'http://localhost' } })
-  return { page, put, post }
+  return { page, put, post, get }
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('pages by unfiltered account count and retries the same offset without duplicate requests', async () => {
+  const { page, get } = fixture(true, true)
+  const items = Array.from({ length: 100 }, (_, i) => ({ id: String(i), role: i ? 'basic' : 'operator' }))
+  get.mockReset().mockResolvedValueOnce({ items, hasMore: true })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ items: [items[0], { id: '101', role: 'operator' }], hasMore: false })
+  await Promise.all([page.loadOperators(), page.loadOperators()])
+  await page.loadOperators()
+  expect(page.operatorError.value).toBeTruthy()
+  expect(page.operators.value.map(a => a.id)).toEqual(['0'])
+  await page.loadOperators()
+  await page.loadOperators()
+  expect(get.mock.calls.map(([, options]) => options.params.query.offset)).toEqual([0, 100, 100])
+  expect(page.operators.value.map(a => a.id)).toEqual(['0', '101'])
+  expect(page.moreOperators.value).toBe(false)
+  expect(page.operatorError.value).toBe('')
+})
 
 it('enables saving only valid changes against the saved fee and sends integer cents', async () => {
   const { page, put } = fixture(false)

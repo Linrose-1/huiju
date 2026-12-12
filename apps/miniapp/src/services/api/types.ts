@@ -30,6 +30,7 @@ export interface MembershipApplicationRecord {
   communityName: string
   mode?: MembershipApplicationMode
   status: MembershipApplicationStatus
+  amountCents?: number
 }
 export interface MembershipApplicationState {
   application: MembershipApplicationRecord | null

@@ -487,12 +487,13 @@ test('Paid application supports voucher preview/replace, retry after failed subm
   // Retry succeeds -> switches to pending_review (paid -> 待核对) and clears voucher
   const retrySubmit = page.submitApplication()
   submitCalls[1].resolve({
-    application: { id: 'app-1', communityId: 'org-paid-2', communityName: '产业研习社', mode: 'paid', status: 'pending_review' },
+    application: { id: 'app-1', communityId: 'org-paid-2', communityName: '产业研习社', mode: 'paid', status: 'pending_review', amountCents: 20750 },
   })
   await retrySubmit
   assert.equal(page.currentApplication.value.status, 'pending_review')
   assert.equal(page.pendingStatusTag.value, '待核对')
   assert.match(page.pendingStatusCopy.value, /核对/)
+  assert.match(page.pendingStatusCopy.value, /207\.50.*线下/)
   assert.equal(page.voucher.value, null)
   assert.equal(page.showPaidSubmission.value, false)
   assert.equal(page.showSubmissionFooter.value, false)

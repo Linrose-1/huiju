@@ -30,7 +30,7 @@ test('return from a feature restores the same avatar and freshly loads its relat
   try {
     const area = scope.run(() => compile('../src/services/avatar-area.ts', deps).useAvatarArea())
     area.openAvatar(person)
-    const queries = [], navigations = []
+    const queries = [], navigations = [], events = []
     const props = vue.reactive({
       get target() { return area.avatarTarget.value || person },
       get active() { return area.avatarVisible.value && !!area.avatarTarget.value },
@@ -38,10 +38,12 @@ test('return from a feature restores the same avatar and freshly loads its relat
     })
     const component = scope.run(() => compile('../src/components/business/AvatarActions.vue', {
       ...deps,
-      '@/services/api': { api: { memberSocial(id) { return new Promise(resolve => queries.push({ id, resolve })) } }, errorMessage: e => e.message },
+      '@/services/api': { api: { memberSocial(id) { return new Promise(resolve => queries.push({ id, resolve })) },
+        async followMember(id, next) { assert.equal(id, person.memberId); assert.equal(next, false) },
+      }, errorMessage: e => e.message },
       '@/services/api/environment': { mediaUrl: url => url },
       '@/services/navigation': { navigate: url => navigations.push(url), routes: { memberCard: '/cards' } },
-    }, 'openCard, relation', { defineProps: () => props, withDefaults: value => value, defineEmits: () => {} }))
+    }, 'openCard, relation, mutate', { defineProps: () => props, withDefaults: value => value, defineEmits: () => name => events.push(name) }))
     assert.equal(queries[0].id, person.memberId)
     queries[0].resolve({ following: false, friendship: 'none' })
     await setImmediate()
@@ -58,6 +60,12 @@ test('return from a feature restores the same avatar and freshly loads its relat
     queries[1].resolve({ following: true, friendship: 'friends' })
     await setImmediate()
     assert.deepEqual(component.relation.value, { following: true, friendship: 'friends' })
+    const unfollow = component.mutate('follow')
+    await setImmediate()
+    assert.deepEqual(events, ['followChange'])
+    queries[2].resolve({ following: false, friendship: 'friends' })
+    await unfollow
+    assert.equal(component.relation.value.following, false)
   } finally { scope.stop() }
 })
 

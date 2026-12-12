@@ -16,6 +16,30 @@ type FeeSnapshot = Pick<FeeConfig, 'mode' | 'amountCents' | 'offlineInstructions
 const configs = ref<FeeConfig[]>([])
 const savedFees = ref<Partial<Record<string, FeeSnapshot>>>({})
 const operators = ref<Manager[]>([])
+const loadingOperators = ref(false)
+const operatorError = ref('')
+const moreOperators = ref(true)
+let operatorOffset = 0
+async function loadOperators() {
+  if (!isSuper.value || loadingOperators.value || !moreOperators.value) return
+  const epoch = session.epoch
+  loadingOperators.value = true
+  operatorError.value = ''
+  try {
+    const accounts = await unwrap(client.GET('/api/v1/admin/accounts', { ...options(), params: { query: { offset: operatorOffset, limit: 100 } } }))
+    if (session.epoch !== epoch || !isSuper.value) return
+    const known = new Set(operators.value.map(user => user.id))
+    for (const account of accounts.items) {
+      if (account.role !== 'operator' || known.has(account.id)) continue
+      operators.value.push({ id: account.id, displayName: account.displayName })
+      known.add(account.id)
+    }
+    operatorOffset += accounts.items.length
+    moreOperators.value = accounts.hasMore
+  } catch {
+    if (session.epoch === epoch) operatorError.value = '管理员加载失败'
+  } finally { loadingOperators.value = false }
+}
 const grants = ref<Record<string, ManagerGrant[]>>({})
 const selectedOperator = ref<Record<string, string>>({})
 const savingGrant = ref<Partial<Record<string, boolean>>>({})
@@ -45,10 +69,7 @@ async function load() {
   const directory = await unwrap(client.GET('/api/v1/admin/membership-fees/organizations', options()))
   if (!directory) throw new Error('无法读取组织列表')
   configs.value = directory.items.map(item => ({ communityId: item.id, communityName: item.name, mode: null, amountCents: null, offlineInstructions: null, paymentQrUrl: null }))
-  if (isSuper.value) {
-    const accounts = await unwrap(client.GET('/api/v1/admin/accounts', { ...options(), params: { query: { offset: 0, limit: 100 } } }))
-    operators.value = accounts.items.filter(a => a.role === 'operator').map(a => ({ id: a.id, displayName: a.displayName }))
-  }
+  if (isSuper.value) await loadOperators()
   await Promise.all(configs.value.map(async item => {
     const saved = await unwrap(client.GET('/api/v1/admin/communities/{communityId}/membership', { ...options(), params: { path: { communityId: item.communityId } } }))
     if (!saved) return
@@ -201,6 +222,10 @@ onMounted(() => { void load().catch(error => ElMessage.error(error instanceof Er
           <div class="grant-action"><el-select v-model="selectedOperator[item.communityId]" placeholder="选择普通管理员" :disabled="savingGrant[item.communityId]">
             <el-option v-for="user in operators.filter(user => !grants[item.communityId]?.some(manager => manager.id === user.id))" :key="user.id" :label="user.displayName" :value="user.id" />
           </el-select>
+            <el-button v-if="moreOperators" link :loading="loadingOperators" @click="loadOperators">
+              {{ loadingOperators ? '加载中' : operatorError ? '管理员加载失败，重试' : '加载更多管理员' }}
+            </el-button>
+            <span v-else class="manager-empty">{{ operators.length ? '没有更多管理员' : '暂无普通管理员' }}</span>
             <el-button
               v-for="(label, permission) in managerPermissions"
               :key="permission"

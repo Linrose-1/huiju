@@ -97,7 +97,10 @@ export class PublicationReviewService implements OnModuleInit, OnModuleDestroy {
         .onDuplicateKeyUpdate({ set: { id: sql`${reviews.id}` } })
       const [row] = await tx.select().from(reviews).where(key).limit(1).for('update')
       if (!row) fail('PUBLICATION_REQUEST_CONFLICT', '该发布请求已经用于其他内容，请重新提交', 409)
-      if (row.state === 'failed' && row.requestKey !== requestKey) {
+      // Older clients use the activity ID as the key even after editing a failed draft.
+      const edited = kind === 'activity' && requestKey === targetId
+        && (row.payload as { snapshot?: string } | null)?.snapshot !== (payload as { snapshot?: string } | null)?.snapshot
+      if (row.state === 'failed' && (row.requestKey !== requestKey || edited)) {
         await tx.update(reviews).set(next).where(eq(reviews.id, row.id))
         return present({ ...row, ...next })
       }

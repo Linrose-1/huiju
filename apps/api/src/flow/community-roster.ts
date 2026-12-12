@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { readPaymentQr } from './community-payment-qr.js'
+import { archiveMembershipApplication } from './paid-membership.js'
 import { and, asc, count, eq } from 'drizzle-orm'
 import { communities, communityMembers, communityMembershipFees, rosterPermissionAudit } from '../database/schema/communities.js'
 import { randomUUID } from 'node:crypto'
@@ -132,6 +133,7 @@ export class CommunityRosterService {
         .where(membership(targetId, communityId)).limit(1).for('update')
       if (!target) fail('COMMUNITY_MEMBER_NOT_FOUND', '在本社群找不到这位用户', 404)
       if (target.isRegistered !== isRegistered) {
+        if (!isRegistered) await archiveMembershipApplication(tx, communityId, targetId)
         await tx.update(communityMembers).set({ isRegistered }).where(membership(targetId, communityId))
       }
       return { ...target, isRegistered }

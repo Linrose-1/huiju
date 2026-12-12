@@ -9,7 +9,7 @@ import { OrganizerService } from '../src/flow/organizer.js'
 import type { FlowDatabase } from '../src/flow/common.js'
 import type { IdentityService } from '../src/flow/identity.js'
 import type { ContentSafetyService } from '../src/content-safety/service.js'
-import type { PublicationReviewJob, PublicationReviewService } from '../src/content-safety/publication-review.js'
+import { type PublicationReviewJob, PublicationReviewService } from '../src/content-safety/publication-review.js'
 
 const memberId = '11111111-1111-4111-8111-111111111111'
 const member = { id: memberId, boundPhone: '19900000000', avatarUrl: '/avatar.png', displayName: '合成会员',
@@ -41,6 +41,25 @@ function harness(...reads: unknown[][]) {
 }
 
 describe('activity image publication review', () => {
+  it('replaces a failed snapshot on edit even with the default activity key and deduplicates retries', async () => {
+    const saved = { id: 'review-id', kind: 'activity', memberId, targetId: activityId, requestKey: activityId,
+      title: '原活动', references: [cover], payload: { snapshot: 'old' }, state: 'failed', message: '审核超时', rejectedIndices: [] }
+    const set = vi.fn((values: object) => { Object.assign(saved, values); return { where: () => undefined } })
+    const tx = {
+      insert: () => tx, values: () => tx, onDuplicateKeyUpdate: () => undefined,
+      select: () => tx, from: () => tx, where: () => tx, limit: () => tx, for: () => [saved],
+      update: () => ({ set }),
+    }
+    const service = new PublicationReviewService({ db: { transaction: (fn: (t: typeof tx) => unknown) => fn(tx) } } as unknown as FlowDatabase)
+    const submit = (snapshot: string) => service.enqueue(memberId, 'activity', activityId, activityId, '新活动', [extra], { snapshot })
+    expect((await submit('old')).state).toBe('failed')
+    const edited = await submit('new')
+    expect(edited).toMatchObject({ id: 'review-id', state: 'pending', title: '新活动', references: [extra], message: null })
+    expect(saved.payload.snapshot).toBe('new')
+    expect(await submit('new')).toEqual(edited)
+    expect(set).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps staged bytes private until a public activity references them', async () => {
     const h = harness([], [{ id: activityId }])
     const temp = await mkdtemp(join(tmpdir(), 'huiju-activity-publication-review-'))

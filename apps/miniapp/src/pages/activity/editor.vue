@@ -814,7 +814,11 @@ async function submit(publish = false) {
       try { uni.removeStorageSync(key) } catch { uni.showToast({ title: '已保存，本机草稿清理失败', icon: 'none' }) }
     }
     source.value = activity
-    questions.value = activity.questions.map(question => ({ key: ++sequence, id: question.id, prompt: question.prompt, type: question.type as QuestionType, publicToParticipants: question.publicToParticipants ?? false, required: question.required, options: (question.options || []).join('\n') }))
+    questions.value = activity.questions.map(question => ({
+      key: ++sequence, id: question.id, prompt: question.prompt, type: question.type as QuestionType,
+      commonField: parseCommonField(question.commonField, question.type as QuestionType),
+      publicToParticipants: question.publicToParticipants ?? false, required: question.required, options: (question.options || []).join('\n'),
+    }))
     if (publish) {
       if (previewImages.value.length && activity.lifecycle === 'draft') {
         const review = await api.publishActivityForReview(activity.id)
