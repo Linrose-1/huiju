@@ -6,13 +6,34 @@
 | --- | --- |
 | `corepack pnpm dev:api:local-test` | 构建后启动仅监听 127.0.0.1:3001 的测试 API。读取 `TEST_DATABASE_URL`，只允许本机 3306 上的 `huiju_isolated_test`，使用模拟微信身份、手机号和独立媒体目录。启动不迁移数据库 |
 | `corepack pnpm dev:miniapp:local-test` | 生成并监听微信开发产物，固定连接3001测试API；登录页提供测试头像和模拟手机号，正常build不启用；`build --mode local-test`拒绝执行 |
-| `corepack pnpm verify:plan <文件...>` | 按显式相对路径输出建议检查及人工验收项，不执行检查、不读环境文件、不连接外部服务；未知路径非零退出 |
+| `corepack pnpm verify:plan [--level 范围] [--contract] <文件...>` | 按显式相对路径预览检查建议，不执行检查、不读取环境文件、不连接外部服务。未知路径非零退出 |
 | `corepack pnpm api:check` | 构建 API、导出临时 OpenAPI、生成临时客户端文本并比较现有产物；漂移非零退出，不覆盖仓库产物 |
 | `corepack pnpm api:generate` | 构建 API 并覆盖正式 OpenAPI、客户端生成文件；仅在契约确实需要同步时执行并审阅 diff |
 | `corepack pnpm test:scripts` | Node 内置测试；包含临时文件测试，完成后清理自身文件 |
 | `corepack pnpm verify` | lint、类型检查、脚本和应用测试、构建、迁移静态检查、契约比较；不会自动安装、迁移或部署 |
 
-示例：`corepack pnpm verify:plan apps/api/src/database/db.ts docs/architecture/database.md`。
+## 检查计划
+
+按目标选一条预览。输出中的 `commands` 供 PowerShell 使用，`manual` 提醒需核对的条件，`uncovered` 列出未识别路径。
+
+```powershell
+# 文案或样式微调，默认 basic
+corepack pnpm verify:plan apps/miniapp/src/pages/activity/index.vue
+# 接口与页面定向测试，仅运行建议中的指定用例文件
+corepack pnpm verify:plan --level targeted apps/api/test/circle.spec.ts apps/miniapp/test/circle-ui.test.mjs
+# 接口契约发生变化
+corepack pnpm verify:plan --contract apps/api/src/flow/dto.ts
+# 对应应用回归，可同时列出多个受影响应用的文件
+corepack pnpm verify:plan --level module apps/admin/src/App.vue
+# 全项目回归预览
+corepack pnpm verify:plan --level full
+```
+
+使用具体文件，避免通配符。定向模式识别 API 与后台 `test/` 下的 `*.spec.ts` 或 `*.test.ts`、小程序 `test/` 和根 `scripts/` 下的 `*.test.mjs`。漏填测试文件时返回非零，不回退到整端测试。模块模式按所列应用或根脚本选择套件，共享包变更须列出受影响的消费者。全项目模式仅建议一次完整回归。
+
+显式列出 OpenAPI 或生成客户端产物会建议 `api:check`，其他契约变更用 `--contract` 指明。schema 或迁移保留 `db:check`。规划器不读取差异，需自行判断实际风险和证据缺口。文件级差异检查不覆盖未跟踪文件，删除文件也无需运行 lint。
+
+## 本地运行与副作用
 
 本地模拟模式：先运行上述测试API命令，再在另一个终端启动测试小程序。微信工具打开`apps/miniapp/dist/dev/mp-weixin`，如新增模块未识别，刷新项目文件列表及编译缓存后完整编译。API脚本在NODE_ENV未设置时默认development，显式production/test一律拒绝。在“我的 → 切换测试身份”选择林舟、许知夏、陈嘉木、苏雨禾、周明远，或在“更多测试身份…”选择叶青、未完善资料游客，均标记“测试”。各身份在真实本地库独立保存资料、邀请、报名和意向，切换会清理旧会话并重新识别，不删除业务记录；清缓存也不删除库内记录。手机号19900000001–19900000007为模拟号码，不代表已通过微信认证。未完善身份可在资料页主动使用测试头像、对应身份的模拟手机号并设置测试名称；完成后会改变该游客在本地库的状态。启动脚本不自动导入或清空数据，仅使用明确标记的本地测试活动。
 
@@ -20,7 +41,7 @@
 
 2026-10-20 的本机操作见十月实现日志中的[模拟账号与测试数据清理记录](../docs/implementation-log/2026-10.md#2026-10-20清理本地模拟账号及测试互动保留演示内容)和[小程序、编译监听及 API 停服回执](../docs/implementation-log/2026-10.md#2026-10-20本轮改动整理文档同步与git交付)。
 
-计划器是轻量建议器，不扫描 Git、不证明所选文件已修改，也不自动识别完整依赖影响；调用前核对本次文件范围。输入路径只用于选择检查类别，推荐命令可能扫描整个模块或仓库，例如根 lint 和 `git diff --check`；其他脏文件导致的失败应单独注明归属。数据库实际验证、真机与页面视觉仍按[验证矩阵](../docs/testing/README.md)进行。
+数据库、真机和页面验证按[验证矩阵](../docs/testing/README.md#最小验证矩阵)及已有授权执行。出现其他工作区改动引起的失败时单独注明归属。
 
 `api:check` 从当前源码先构建，避免直接比对陈旧 dist；完整 `verify` 已构建 API，内部直接调用比较脚本以避免重复构建。契约导出组装 Nest 应用但不监听端口，模块初始化必须保持无数据库写入和外部调用副作用。
 

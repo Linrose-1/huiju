@@ -33,15 +33,16 @@
 
 ## 常用检查
 
-已有依赖时，在根目录执行：
+在根目录按目标选择一条命令，以下示例均只预览检查计划。
 
 ```powershell
 corepack pnpm verify:plan apps/miniapp/src/pages/activity/index.vue
-corepack pnpm api:check
-corepack pnpm verify
+corepack pnpm verify:plan --level targeted apps/miniapp/test/activity-search.test.mjs
+corepack pnpm verify:plan --level module apps/admin/src/App.vue
+corepack pnpm verify:plan --level full
 ```
 
-第一条仅预览建议；第二条检查接口与生成客户端是否一致；第三条检查完整工程基线。具体覆盖和副作用见验证文档，均不自动迁移数据库。
+日常修改按[最小验证矩阵](docs/testing/README.md#最小验证矩阵)选择基础检查或定向测试。完整工程回归使用 `corepack pnpm verify`。详见[检查计划](scripts/README.md#检查计划)。
 
 ## 目录职责
 
