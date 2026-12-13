@@ -43,10 +43,15 @@ test('return from a feature restores the same avatar and freshly loads its relat
       }, errorMessage: e => e.message },
       '@/services/api/environment': { mediaUrl: url => url },
       '@/services/navigation': { navigate: url => navigations.push(url), routes: { memberCard: '/cards' } },
-    }, 'openCard, relation, mutate', { defineProps: () => props, withDefaults: value => value, defineEmits: () => name => events.push(name) }))
+    }, 'openCard, relation, mutate, followDisabled, friendDisabled, friendText', { defineProps: () => props, withDefaults: value => value, defineEmits: () => name => events.push(name) }))
     assert.equal(queries[0].id, person.memberId)
-    queries[0].resolve({ following: false, friendship: 'none' })
+    assert.equal(component.followDisabled.value, true)
+    assert.equal(component.friendDisabled.value, true)
+    queries[0].resolve({ following: false, friendship: 'outgoing' })
     await setImmediate()
+    assert.equal(component.friendText.value, '待通过')
+    assert.equal(component.friendDisabled.value, true)
+    assert.equal(component.followDisabled.value, false)
     component.openCard()
     assert.deepEqual(navigations, ['/cards?id=target-a&mode=simple'])
     hooks.hide()
@@ -60,6 +65,7 @@ test('return from a feature restores the same avatar and freshly loads its relat
     queries[1].resolve({ following: true, friendship: 'friends' })
     await setImmediate()
     assert.deepEqual(component.relation.value, { following: true, friendship: 'friends' })
+    assert.equal(component.friendDisabled.value, false)
     const unfollow = component.mutate('follow')
     await setImmediate()
     assert.deepEqual(events, ['followChange'])

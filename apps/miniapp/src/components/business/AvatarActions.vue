@@ -77,7 +77,8 @@ const friendText = computed(() => {
   if (relation.value?.friendship === 'outgoing') return '待通过'
   return '加为好友'
 })
-const unresolved = computed(() => !!session.member?.profileComplete && !relation.value)
+const followDisabled = computed(() => busy.value || (!!session.member?.profileComplete && !relation.value))
+const friendDisabled = computed(() => followDisabled.value || relation.value?.friendship === 'outgoing')
 watch(() => [props.target.memberId, props.revision, props.active, session.token, session.epoch, session.member?.profileComplete], refresh, { immediate: true })
 </script>
 
@@ -85,38 +86,51 @@ watch(() => [props.target.memberId, props.revision, props.active, session.token,
   <view v-if="active" class="avatar-overlay">
     <view class="avatar-backdrop" @click="$emit('close')" @touchmove.stop.prevent />
     <view class="avatar-area" role="dialog" aria-label="头像功能区" @touchmove.stop.prevent>
-      <view class="avatar-header">
-        <image v-if="target.avatarUrl" class="avatar-portrait" :src="mediaUrl(target.avatarUrl)" mode="aspectFill" />
-        <view v-else class="avatar-portrait avatar-initial">{{ target.displayName?.slice(0, 1) || '友' }}</view>
-        <text class="avatar-name">{{ target.displayName || '商友' }}</text>
-        <button class="avatar-close" aria-label="关闭头像功能区" @click="$emit('close')">×</button>
+      <view class="avatar-heading">
+        <view class="avatar-handle" aria-hidden="true" />
+        <view class="avatar-header">
+          <image v-if="target.avatarUrl" class="avatar-portrait" :src="mediaUrl(target.avatarUrl)" mode="aspectFill" />
+          <view v-else class="avatar-portrait avatar-initial">{{ target.displayName?.slice(0, 1) || '友' }}</view>
+          <text class="avatar-name">{{ target.displayName || '商友' }}</text>
+          <button class="avatar-close" aria-label="关闭头像功能区" @click="$emit('close')">
+            <text class="avatar-close-mark">×</text>
+          </button>
+        </view>
       </view>
-      <button class="avatar-action" @click="openCard(self)">
-        <uni-icons type="contact" size="36rpx" color="#146148" />
-        <text>{{ self ? '我的名片' : '数字名片' }}</text>
-        <text class="avatar-arrow">›</text>
-      </button>
-      <button v-if="self" class="avatar-action" @click="openOwnSettings">
-        <uni-icons type="gear" size="36rpx" color="#146148" />
-        <text>名片设置</text>
-        <text class="avatar-arrow">›</text>
-      </button>
-      <template v-else>
-        <button class="avatar-action" @click="openConnection">
-          <uni-icons type="personadd" size="36rpx" color="#146148" />
-          <text>人脉链路</text>
-          <text class="avatar-arrow">›</text>
+      <view class="avatar-actions">
+        <button class="avatar-action" hover-class="avatar-action-pressed" @click="openCard(self)">
+          <view class="avatar-action-icon avatar-icon-card">
+            <uni-icons type="contact" size="40rpx" color="#146148" />
+          </view>
+          <text>{{ self ? '我的名片' : '数字名片' }}</text>
         </button>
-        <button class="avatar-action" :class="{ 'avatar-action-disabled': busy || unresolved }" :disabled="busy || unresolved" @click="mutate('follow')">
-          <uni-icons type="heart" size="36rpx" color="#146148" />
-          <text>{{ relation?.following ? '取消关注' : '关注商友' }}</text>
+        <button v-if="self" class="avatar-action" hover-class="avatar-action-pressed" @click="openOwnSettings">
+          <view class="avatar-action-icon avatar-icon-connection">
+            <uni-icons type="gear" size="40rpx" color="#37618a" />
+          </view>
+          <text>名片设置</text>
         </button>
-        <button class="avatar-action" :class="{ 'avatar-action-disabled': busy || unresolved || relation?.friendship === 'outgoing' }" :disabled="busy || unresolved || relation?.friendship === 'outgoing'" @click="friend">
-          <uni-icons type="personadd" size="36rpx" color="#146148" />
-          <text>{{ friendText }}</text>
-          <text v-if="relation?.friendship === 'friends' || relation?.friendship === 'incoming'" class="avatar-arrow">›</text>
-        </button>
-      </template>
+        <template v-else>
+          <button class="avatar-action" hover-class="avatar-action-pressed" @click="openConnection">
+            <view class="avatar-action-icon avatar-icon-connection">
+              <uni-icons type="link" size="40rpx" color="#37618a" />
+            </view>
+            <text>人脉链路</text>
+          </button>
+          <button class="avatar-action" hover-class="avatar-action-pressed" :class="{ 'avatar-action-disabled': followDisabled }" :disabled="followDisabled" @click="mutate('follow')">
+            <view class="avatar-action-icon avatar-icon-follow">
+              <uni-icons :type="relation?.following ? 'heart-filled' : 'heart'" size="40rpx" :color="followDisabled ? '#536f62' : '#96465b'" />
+            </view>
+            <text>{{ relation?.following ? '取消关注' : '关注商友' }}</text>
+          </button>
+          <button class="avatar-action" hover-class="avatar-action-pressed" :class="{ 'avatar-action-disabled': friendDisabled }" :disabled="friendDisabled" @click="friend">
+            <view class="avatar-action-icon avatar-icon-friend">
+              <uni-icons type="personadd" size="40rpx" :color="friendDisabled ? '#536f62' : '#8b551b'" />
+            </view>
+            <text>{{ friendText }}</text>
+          </button>
+        </template>
+      </view>
       <text v-if="loading" class="avatar-status">正在同步关系状态…</text>
       <view v-if="error" class="avatar-error">
         <text>{{ error }}</text>
@@ -129,17 +143,27 @@ watch(() => [props.target.memberId, props.revision, props.active, session.token,
 <style scoped>
 .avatar-overlay{position:fixed;inset:0;z-index:100;display:flex;align-items:flex-end}
 .avatar-backdrop{position:absolute;inset:0;background:#12271d58}
-.avatar-area{position:relative;width:100%;padding:24rpx 30rpx calc(22rpx + env(safe-area-inset-bottom));border-radius:30rpx 30rpx 0 0;background:#f8fbf9;box-sizing:border-box}
-.avatar-header{display:flex;align-items:center;gap:20rpx;padding:4rpx 0 22rpx;border-bottom:1rpx solid #e3ede7}
-.avatar-portrait{width:76rpx;height:76rpx;flex:none;border-radius:50%}
-.avatar-initial{display:flex;align-items:center;justify-content:center;background:#e6f0e9;font-size:32rpx;color:#1a664e}
-.avatar-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:34rpx;font-weight:650;color:#20372e}
-.avatar-close{margin:0;width:78rpx;height:78rpx;line-height:78rpx;background:transparent;color:#536f62;font-size:46rpx;padding:0}
-.avatar-action{margin:0;padding:0 12rpx;min-height:87rpx;display:flex;align-items:center;gap:20rpx;text-align:left;background:transparent;color:#243d31;border-bottom:1rpx solid #e3ede7;font-size:30rpx}
+.avatar-area{position:relative;width:100%;padding-bottom:calc(18rpx + env(safe-area-inset-bottom));border-radius:38rpx 38rpx 0 0;background:#fff;box-sizing:border-box;overflow:hidden}
+.avatar-heading{padding:18rpx 30rpx 30rpx;background:#e3f0e7}
+.avatar-handle{width:64rpx;height:8rpx;margin:0 auto 24rpx;border-radius:4rpx;background:#b8d1c1}
+.avatar-header{display:flex;align-items:center;gap:24rpx}
+.avatar-portrait{box-sizing:border-box;width:96rpx;height:96rpx;flex:none;border:5rpx solid #fff;border-radius:50%}
+.avatar-initial{display:flex;align-items:center;justify-content:center;background:#c2ddcb;font-size:36rpx;color:#14563e}
+.avatar-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:36rpx;font-weight:650;color:#183a2b}
+.avatar-close{display:flex;align-items:center;justify-content:center;flex:none;margin:0;width:84rpx;height:84rpx;background:transparent;padding:0}
+.avatar-close-mark{width:62rpx;height:62rpx;line-height:58rpx;border-radius:50%;background:#d5e7da;color:#355f4c;font-size:44rpx;text-align:center}
+.avatar-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:4rpx 30rpx 0}
+.avatar-action{box-sizing:border-box;width:100%;min-width:0;min-height:144rpx;margin:0;padding:10rpx 8rpx;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8rpx;text-align:center;background:transparent;color:#20372e;border:0;border-radius:20rpx;font-size:28rpx;font-weight:650;line-height:1.3}
+.avatar-action.avatar-action-pressed{background:#f2f6f3}
+.avatar-action-icon{display:flex;align-items:center;justify-content:center;width:80rpx;height:80rpx;border-radius:50%}
+.avatar-icon-card{background:#ddefe3}
+.avatar-icon-connection{background:#e7f0fb}
+.avatar-icon-follow{background:#fae9ee}
+.avatar-icon-friend{background:#fff0df}
 .avatar-action::after,.avatar-close::after{border:0}
-.avatar-action-disabled{color:#687d72;background:transparent}
-.avatar-arrow{margin-left:auto;color:#547565;font-size:36rpx}
-.avatar-status,.avatar-error{display:block;padding:16rpx 10rpx 0;color:#536f62;font-size:24rpx}
+.avatar-action.avatar-action-disabled{color:#536f62;background:transparent}
+.avatar-action-disabled .avatar-action-icon{background:#f0f5f1}
+.avatar-status,.avatar-error{display:block;padding:16rpx 30rpx 0;color:#536f62;font-size:24rpx}
 .avatar-error{display:flex;align-items:center;justify-content:space-between;gap:14rpx;color:#9a472b}
 .avatar-retry{margin:0;flex:none;min-height:68rpx}
 </style>
