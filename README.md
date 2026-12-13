@@ -59,7 +59,7 @@ corepack pnpm verify:plan --level full
 
 正式迁移在 [apps/api/drizzle/](apps/api/drizzle/)。其中的 SQL 记录表结构变更，`meta/` 保存 Drizzle 的迁移顺序和结构快照。从仓库根目录做静态检查时，运行 `corepack pnpm --filter @huiju/api db:check`，让工具在 API 工作目录下解析 `./drizzle`。[迁移配置](apps/api/drizzle.config.ts) · [迁移流程](docs/architecture/engineering-baseline.md)
 
-根目录的 `drizzle/` 是一次历史检查留下的本机目录。2026-10-29 核对报名名单公开字段时，工具首次从仓库根目录运行，创建了 `drizzle/meta/_journal.json`。该文件的 `entries` 为空，目录中没有迁移 SQL。随后已从 API 工作目录重新检查通过。这个目录保留原位，查找或新增迁移请使用上面的正式目录。[当次实现记录](docs/implementation-log/2026-10.md#2026-10-29第5项报名名单公开字段代码与l1完成待本地迁移验收)
+2026-10-29 从错误工作目录运行工具时，在仓库根目录生成了空的 Drizzle 日志。2026-12-13 已清理该本机残留。请始终从 API 工作目录检查迁移。[当次实现记录](docs/implementation-log/2026-10.md#2026-10-29第5项报名名单公开字段代码与l1完成待本地迁移验收)
 
 ### 本机运行文件
 
