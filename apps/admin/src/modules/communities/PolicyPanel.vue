@@ -1,16 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import { client } from '../../services/admin'
-import { bearer, readOffice, officeError as errorMessage, type OfficeTypes } from '../../services/office'
+import { officeApi, officeError as errorMessage, type OfficeTypes } from '../../services/office'
 type Policy = OfficeTypes['PolicyDto']
 const props = defineProps<{ group: string; token: string }>()
-const params = (id: string) => ({ path:{id}, header:bearer(props.token) })
-const api = {
-  async policy(id: string) { return readOffice(await client.GET('/api/v1/office/communities/{id}/policy',{params:params(id)})) },
-  async savePolicy(id: string, input: Policy) { return readOffice(await client.POST('/api/v1/office/communities/{id}/policy',{params:params(id),body:{...input,confirmed:true}})) },
-}
-const ask = (text: string) => ElMessageBox.confirm(text, '请确认', { type:'warning' }).then(()=>true,()=>false)
+const api = officeApi(props.token)
+const ask = (text: string) => ElMessageBox.confirm(text, '请确认', { type:'warning', confirmButtonText:'确认', cancelButtonText:'取消' }).then(()=>true,()=>false)
 const storage = globalThis.localStorage
 const emit = defineEmits<{ saved: [value:Policy] }>()
 const form = ref<Policy>(), busy = ref(false), error = ref(''), editing = ref(false)

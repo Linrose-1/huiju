@@ -1,13 +1,15 @@
 <script setup lang="ts">
+import AdmissionPanel from './AdmissionPanel.vue'
 import PolicyPanel from './PolicyPanel.vue'
 import ChairsPanel from './ChairsPanel.vue'
 import { ref } from 'vue'
 import { onShow, onHide, onUnload, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import { api, errorMessage } from '@/services/api'
 import type { OfficeList } from '@/services/api/types'
-import { requireProfile, routes } from '@/services/navigation'
+import { navigate, requireProfile, routes } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 type Row = OfficeList['items'][number]
+const bottom = ref(0)
 const session = useSessionStore(), rows = ref<Row[]>([]), selected = ref<Row>()
 const error = ref(''), notice = ref(''), busy = ref(false), more = ref(false), saving = ref(false)
 const password = ref(''), repeat = ref(''), editing = ref(false), ready = ref(false)
@@ -34,6 +36,16 @@ function pick(event: { detail: { value: string | number } }) {
   selected.value = rows.value[Number(event.detail.value)]
   last = selected.value?.communityId || ''
 }
+async function groupEntry() {
+  if (!selected.value || busy.value) return
+  const id = selected.value.communityId, current = generation
+  busy.value = true
+  try {
+    const code = await api.inviteGroup(id)
+    if (current === generation && selected.value?.communityId === id) navigate(routes.joinGroup + '?scene=' + code.scene)
+  } catch (e) { if (generation===current) error.value = errorMessage(e) }
+  finally { if (generation===current) busy.value = false }
+}
 function close() {
   editing.value = false
   password.value = repeat.value = notice.value = ''
@@ -52,7 +64,7 @@ async function save() {
 function hide() { generation++; close(); rows.value = []; selected.value = undefined; ready.value = false }
 onShow(() => load())
 onPullDownRefresh(() => load().finally(() => uni.stopPullDownRefresh()))
-onReachBottom(() => { if (!error.value) void load(true) })
+onReachBottom(() => { bottom.value++; if (!error.value) void load(true) })
 onHide(hide)
 onUnload(hide)
 </script>
@@ -64,15 +76,17 @@ onUnload(hide)
         <view class="desc">点此切换管理社群</view>
       </picker>
       <view v-if="selected">{{ selected.owner ? '负责人' : '会长管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</view>
+      <button v-if="selected" class="link" :disabled="busy" @click="groupEntry">{{ selected.joined ? '邀请成员' : '本人加入或邀请成员' }}</button>
       <view v-if="busy" class="desc">正在加载…</view>
       <template v-else-if="error"><view class="note">{{ error }}</view><button class="link" @click="load(!!rows.length)">重试</button></template>
       <view v-else-if="!rows.length" class="desc">暂无可管理的社群</view>
       <button v-else-if="more" class="link" @click="load(true)">加载更多社群</button>
       <view v-else class="desc">已显示全部管理社群</view>
     </view>
+    <AdmissionPanel v-if="selected" :group="selected.communityId" :bottom="bottom" />
     <PolicyPanel v-if="selected?.owner" :key="'policy-' + selected.communityId" :group="selected.communityId" @saved="load()" />
-    <ChairsPanel v-if="selected" :key="selected.communityId" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
-    <ChairsPanel v-if="ready" @changed="load()" />
+    <ChairsPanel v-if="selected" :bottom="bottom" :key="selected.communityId" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
+    <ChairsPanel v-if="ready" :bottom="bottom" @changed="load()" />
     <view v-if="ready" class="sheet">
       <view class="title">电脑登录</view>
       <view class="desc">个人用户编号 {{ session.member?.memberNumber }}</view>

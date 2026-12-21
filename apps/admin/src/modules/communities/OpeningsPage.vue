@@ -54,7 +54,7 @@ function toggle() {
   const gate = data.value
   if (!gate) return
   void act(async () => {
-    await ElMessageBox.confirm(gate.enabled ? '将停止接收新申请，已提交的申请仍可处理。' : '已完善资料的会员可以在小程序提交开户申请。', gate.enabled ? '关闭自主开户' : '开启自主开户')
+    await ElMessageBox.confirm(gate.enabled ? '将停止接收新申请，已提交的申请仍可处理。' : '已完善资料的会员可以在小程序提交开户申请。', gate.enabled ? '关闭自主开户' : '开启自主开户',{ confirmButtonText:'确认', cancelButtonText:'取消' })
     if (current()) await openingsApi.toggle(!gate.enabled, gate.version)
   }, '自主开户设置已更新')
 }
@@ -82,7 +82,7 @@ function pilot() {
     const owner = await openingsApi.owner(item.memberNumber)
     if (!owner) throw new Error('找不到该编号的完整会员，请在会员查询中核对')
     if (!current()) return
-    await ElMessageBox.confirm('将为「' + item.name + '」开通免费私域试点，负责人为 ' + owner.displayName + '（' + owner.memberNumber + '）。确认资料无误？', '核对负责人')
+    await ElMessageBox.confirm('将为「' + item.name + '」开通免费私域试点，负责人为 ' + owner.displayName + '（' + owner.memberNumber + '）。确认资料无误？', '核对负责人',{ confirmButtonText:'确认', cancelButtonText:'取消' })
     if (current()) await openingsApi.pilot(item)
   }, '已开通独立私域社群')
 }

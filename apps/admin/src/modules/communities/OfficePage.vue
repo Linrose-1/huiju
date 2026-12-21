@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onUnmounted } from 'vue'
-import { client } from '../../services/admin'
-import { bearer, readOffice, officeError, OfficeError, type OfficeTypes } from '../../services/office'
+import { officeApi, officeLogin, officeError, OfficeError, type OfficeTypes } from '../../services/office'
+import AdmissionPanel from './AdmissionPanel.vue'
 import PolicyPanel from './PolicyPanel.vue'
 import ChairsPanel from './ChairsPanel.vue'
 import OfficeCode from './OfficeCode.vue'
@@ -22,7 +22,7 @@ async function login() {
   busy.value = true
   error.value = ''
   try {
-    const info = readOffice(await client.POST('/api/v1/office/login', { body: { username: username.value.trim(), password: password.value, method: tab.value } }))
+    const info = await officeLogin.signIn({ username:username.value.trim(),password:password.value,method:tab.value })
     if (id === generation) signed(info)
   } catch (e) { if (id === generation) error.value = officeError(e) }
   finally { password.value = ''; if (id === generation) busy.value = false }
@@ -39,7 +39,7 @@ async function logout() {
   const user = actor.value
   if (!user) return
   reset()
-  try { readOffice(await client.POST('/api/v1/office/logout', { params: { header: bearer(user.token) } })) }
+  try { await officeApi(user.token).logout() }
   catch { if (!actor.value) error.value = '本页已退出，服务器退出状态未确认' }
 }
 async function load(append = false) {
@@ -50,7 +50,7 @@ async function load(append = false) {
   if (!append) { selected.value = undefined; rows.value = []; more.value = false }
   error.value = ''
   try {
-    const result = readOffice(await client.GET('/api/v1/office/communities', { params: { header: bearer(actor.value.token), query: { offset: rows.value.length, limit: 20 } } }))
+    const result = await officeApi(actor.value.token).groups(rows.value.length)
     if (id !== generation) return
     rows.value.push(...result.items.filter(item => !rows.value.some(r => r.communityId === item.communityId)))
     more.value = result.hasMore
@@ -93,6 +93,7 @@ onUnmounted(() => { void logout(); generation++ })
       <article v-if="selected" :key="selected.communityId">
         <h2>{{ selected.name }}</h2>
         <p>{{ selected.owner ? '负责人' : '会长管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</p>
+        <AdmissionPanel :group="selected.communityId" :token="actor.token" />
         <PolicyPanel v-if="selected.owner" :group="selected.communityId" :token="actor.token" @saved="load()" />
         <ChairsPanel :token="actor.token" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
       </article>

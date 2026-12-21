@@ -1,21 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
-import { client } from '../../services/admin'
-import { bearer, readOffice, officeError as errorMessage, type OfficeTypes } from '../../services/office'
+import { officeApi, officeError as errorMessage, type OfficeTypes } from '../../services/office'
 type Chair = OfficeTypes['ChairDto']
 type Handover = OfficeTypes['HandoverDto']
 type ChairInput = OfficeTypes['ChairInput']
 type HandoverReply = OfficeTypes['HandoverReply']
 const props = defineProps<{ token: string; group?: string; owner?: boolean }>()
-const header = bearer(props.token)
-const api = {
-  async chairs(id: string, offset: number) { return readOffice(await client.GET('/api/v1/office/communities/{id}/chairs', { params: { path: { id }, header, query:{ offset } } })) },
-  async handovers(offset: number) { return readOffice(await client.GET('/api/v1/office/handovers', { params: { header, query:{ offset } } })) },
-  async changeChair(id: string, body: ChairInput) { return readOffice(await client.POST('/api/v1/office/communities/{id}/chairs', { params: { path: { id }, header }, body })) },
-  async replyHandover(id: string, body: HandoverReply) { return readOffice(await client.POST('/api/v1/office/communities/{id}/handovers', { params: { path: { id }, header }, body })) },
-}
-const ask = (content: string) => ElMessageBox.confirm(content,'请核对', { type:'warning' }).then(() => true, () => false)
+const api = officeApi(props.token)
+const ask = (content: string) => ElMessageBox.confirm(content,'请核对', { type:'warning', confirmButtonText:'确认', cancelButtonText:'取消' }).then(() => true, () => false)
 const emit = defineEmits<{ changed: [] }>()
 const states = { invited:'待接收', review:'待平台审核', accepted:'交接完成', rejected:'未通过或已拒绝', withdrawn:'已撤回', expired:'已过期', invalid:'已失效' }
 const chairs = ref<Chair[]>([]), cases = ref<Handover[]>([])

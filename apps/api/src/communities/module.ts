@@ -11,9 +11,12 @@ import { AssistanceController, HandoverController } from './handover-controller.
 import { HandoverService } from './handover.js'
 
 import { PolicyController } from './policy.js'
+import { AdmissionController } from './admission-controller.js'
+import { AdmissionService } from './admission.js'
+
 @Module({
   imports: [DatabaseModule, IdentityModule, AdminModule],
-  controllers: [OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController, PolicyController],
-  providers: [OpeningService, OfficeAccount, HandoverService],
+  controllers: [OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController, PolicyController, AdmissionController],
+  providers: [OpeningService, OfficeAccount, HandoverService, AdmissionService],
 })
 export class CommunitiesModule {}

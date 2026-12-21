@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted } from 'vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
-import { client, options, session, unwrap, errorMessage } from '../../services/admin'
-import type { OfficeTypes } from '../../services/office'
+import { session, errorMessage } from '../../services/admin'
+import { assistedApi, type OfficeTypes } from '../../services/office'
 type Item = OfficeTypes['HandoverDto']
 const states = { invited:'待接收', review:'待平台审核', accepted:'交接完成', rejected:'未通过或已拒绝', withdrawn:'已撤回', expired:'已过期', invalid:'已失效' }
 const open = ref(false), rows = ref<Item[]>([]), more = ref(false), offset = ref(0), busy = ref(false), error = ref('')
@@ -23,7 +23,7 @@ async function start(item?: Item) {
   let draft
   try { draft = globalThis.localStorage.getItem(key()) } catch { draft = null }
   form.value = empty()
-  if (draft && await ElMessageBox.confirm('恢复上次未提交的登记信息？','发现草稿').then(()=>true,()=>false)) {
+  if (draft && await ElMessageBox.confirm('恢复上次未提交的登记信息？','发现草稿',{confirmButtonText:'恢复',cancelButtonText:'放弃'}).then(()=>true,()=>false)) {
     try { form.value = { ...empty(), ...JSON.parse(draft) } } catch { form.value = empty() }
   }
   editing.value = true
@@ -33,7 +33,7 @@ async function list(next = 0) {
   busy.value = true
   error.value = ''
   try {
-    const data = await unwrap(client.GET('/api/v1/admin/handovers',{ ...options(), params:{ query:{ offset:next, limit:10 } } }))
+    const data = await assistedApi.list(next)
     rows.value = data.items
     more.value = data.hasMore
     offset.value = next
@@ -43,13 +43,12 @@ async function list(next = 0) {
 async function send(approve: boolean) {
   if (busy.value) return
   const item = reviewing.value
-  if (!await ElMessageBox.confirm(item ? (approve ? '立即变更负责人并使其他待处理邀请失效？' : '驳回申请并保留原负责人？') : '已核对接收人编号，发送确认邀请？','人工交接').then(()=>true,()=>false) || !alive) return
+  if (!await ElMessageBox.confirm(item ? (approve ? '立即变更负责人并使其他待处理邀请失效？' : '驳回申请并保留原负责人？') : '已核对接收人编号，发送确认邀请？','人工交接',{ confirmButtonText:'确认', cancelButtonText:'取消' }).then(()=>true,()=>false) || !alive) return
   busy.value = true
-  const params = { header:{ 'X-CSRF-Token':session.csrfToken } }
   const { communityId, number, evidence, contact, reason } = form.value
   try {
-    if (item) await unwrap(client.POST('/api/v1/admin/handovers/review',{ ...options(), params, body:{ communityId:item.communityId, id:item.id, approve, contact, reason, verified:checked.value } }))
-    else await unwrap(client.POST('/api/v1/admin/handovers',{ ...options(), params, body:{ communityId:communityId.trim(), number:number.trim(), evidence, authorizedApplicant:checked.value } }))
+    if (item) await assistedApi.decide({communityId:item.communityId,id:item.id,approve,contact,reason,verified:checked.value})
+    else await assistedApi.intake({communityId:communityId.trim(),number:number.trim(),evidence,authorizedApplicant:checked.value})
     if (!alive) return
     editing.value = false
     try { globalThis.localStorage.removeItem(key()) } catch { /* 已提交 */ }

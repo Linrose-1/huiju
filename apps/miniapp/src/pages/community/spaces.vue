@@ -4,7 +4,7 @@ import { onShow, onHide, onUnload, onPullDownRefresh, onReachBottom } from '@dcl
 import { api, errorMessage } from '@/services/api'
 import type { Space } from '@/services/api/types'
 import { activeSpace, selectSpace } from '@/services/space-context'
-import { requireProfile, routes } from '@/services/navigation'
+import { navigate, requireProfile, routes } from '@/services/navigation'
 const items = ref<Space[]>([]), busy = ref(false), error = ref(''), more = ref(false)
 let revision = 0
 function hide() { revision++; busy.value = false; items.value = [] }
@@ -38,12 +38,14 @@ onUnload(hide)
     <view class="sheet">
       <view class="title">我的社群</view>
       <view class="desc">选择后，首页和聚会列表只展示该社群的内容。</view>
+      <button class="primary" @click="navigate(routes.discoverGroups)">发现社群、输入邀请码或查看申请</button>
       <button v-if="activeSpace" class="link" @click="enter()">返回平台首页</button>
     </view>
     <view v-for="item in items" :key="item.id" class="sheet">
       <view class="title">{{ item.name }}</view>
       <view class="desc">{{ item.registered ? '正式在册会员' : '普通成员' }} · {{ item.mode === 'private' ? '独立私域' : '开放运营' }}</view>
       <button class="primary" @click="enter(item)">{{ activeSpace?.id === item.id ? '进入当前社群' : '进入社群' }}</button>
+      <button class="link" @click="navigate(routes.joinGroup + '?id=' + item.id)">社群详情与邀请</button>
     </view>
     <view v-if="busy" class="desc">正在加载…</view>
     <view v-else-if="error" class="note" @click="load(!!items.length)">{{ error }} · 重试</view>

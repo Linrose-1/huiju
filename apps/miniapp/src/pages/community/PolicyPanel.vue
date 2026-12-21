@@ -17,7 +17,7 @@ const index = computed(() => ({
   join:options.join.findIndex(v=>v.value===form.value?.join),
   invite:options.invite.findIndex(v=>v.value===form.value?.invite),
 }))
-let alive = true, base: Policy | undefined
+let revision = 0, alive = true, base: Policy | undefined
 const key = () => 'office-policy:'+props.group+':'+base?.version
 const preview = computed(() => {
   if (!form.value) return ''
@@ -34,38 +34,43 @@ watch(form, value => {
 }, {deep:true})
 onUnmounted(()=>{ alive = false })
 async function load() {
+  const id = ++revision
+  form.value = undefined
   busy.value = true
   error.value = ''
   editing.value = false
   try {
-    base = await api.policy(props.group)
-    if (!alive) return
+    const current = await api.policy(props.group)
+    if (!alive || id !== revision) return
+    base = current
     form.value = {...base}
     let draft: Policy | null
     try { draft = JSON.parse(storage.getItem(key()) || 'null') as Policy | null } catch { draft = null }
     if (draft && options.mode.some(v=>v.value===draft?.mode) && options.invite.some(v=>v.value===draft?.invite)
-      && options.join.some(v=>v.value===draft?.join) && await ask('恢复上次未提交的运营设置？')) form.value = {...draft,version:base.version}
-    editing.value = true
-  } catch (e) { error.value = errorMessage(e) }
-  finally { busy.value = false }
+      && options.join.some(v=>v.value===draft?.join) && await ask('恢复上次未提交的运营设置？') && id === revision) form.value = {...draft,version:current.version}
+    if (id === revision) editing.value = true
+  } catch (e) { if (id === revision) error.value = errorMessage(e) }
+  finally { if (id === revision) busy.value = false }
 }
 async function save() {
   if (busy.value || !form.value) return
+  const group = props.group, id = revision
   const input = {...form.value, circleName:form.value.circleName.trim()}
   busy.value = true
   error.value = ''
   try {
-    if (!await ask('确认生效？' + preview.value + ' 首页名称为' + (input.circleName || '平台默认名称')) || !alive) return
-    const result = await api.savePolicy(props.group,input)
-    if (!alive) return
+    if (!await ask('确认生效？' + preview.value + ' 首页名称为' + (input.circleName || '平台默认名称')) || !alive || id !== revision) return
+    const result = await api.savePolicy(group,input)
+    if (!alive || id !== revision) return
     editing.value = false
     try { storage.removeItem(key()) } catch { /* 版本已变化 */ }
     base = result
     form.value = {...result}
     emit('saved',result)
-  } catch (e) { error.value = errorMessage(e) }
-  finally { busy.value = false }
+  } catch (e) { if (id === revision) error.value = errorMessage(e) }
+  finally { if (id === revision) busy.value = false }
 }
+watch(()=>props.group,()=>load(),{flush:'sync'})
 onMounted(load)
 </script>
 <template>

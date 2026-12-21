@@ -1,5 +1,19 @@
 # API 契约
 
+## 自用版社群运营（阶段 1.2–1.6）
+
+以下路径以 `/api/v1` 为前缀。按 [迁移说明](../architecture/database.md#self-16) 升级后使用。接口字段、分页和错误以生成的 OpenAPI 及客户端为准。
+
+| 入口 | 接口及边界 |
+| --- | --- |
+| 社群开户 | 平台超级管理员通过 `/admin/community-openings` 控制入口、代开试点及审核。小程序会员通过 `/community-openings` 申请及查看本人记录。自主审核通过只到待付费。 |
+| 社群登录 | 小程序通过 `/office/password` 设置电脑密码。电脑通过 `/office/login` 或 `/office/code` 和 `/office/poll` 获得社群专用令牌。扫码者通过 `/office/preview` 核对再 `/office/confirm`。旧账号关联使用 `/admin/office-binding`，需要近期平台登录、手机确认和原电脑会话复核。 |
+| 社群管理 | 两端通过 `/office/communities` 获取授权社群，按 `/{id}/chairs`、`/{id}/handovers`、`/{id}/policy` 操作。交接通知使用本人 `/office/handovers`，人工登记及复核使用 `/admin/handovers`。平台管理员写入必须使用平台会话及 CSRF 令牌。 |
+| 成员访问 | `/office/spaces` 只列已加入社群。公开发现使用 `/admissions/discover`，会员核对 `/admissions/preview/{ref}` 后显式提交 `/admissions/confirm/{ref}`，携带版本与本人确认。ref 为社群编号或邀请场景码。申请进度在 `/admissions/mine`，社群管理员通过 `/admissions/{id}/queue` 审核。 |
+| 邀请与退出 | `/admissions/{id}/invite` 生成可分享邀请码，`/code` 后缀用于微信出码，`/leave` 用于普通成员主动退出。社群邀请场景码与微信登录码分开处理，不将社群码当作平台邀请人。 |
+
+新建社群内容可传 `visibility`。默认 `members`，仅在册范围为 `registered`。选择 `platform` 必须在开放模式下提交对应社群当前 `policyVersion`，异步图片审核完成后仍复核。切换私域时已有公开内容改为成员可见，再次开放不会恢复。活动报名条件另行核验。
+
 ## 自用版社群归属（阶段 1.1）
 
 活动及商友圈列表、新建活动、发帖和发帖送审可传 `communityId`。新建指定社群的内容默认仅成员可见。再聚一次沿用来源社群及范围，禁止跨群复制。编辑帖子不可变更归属。活动要求本群正式在册，发帖要求已加入。不同社群的相同创建请求号分别去重。同一帖子图片异步审核完成时重新校验入群状态。

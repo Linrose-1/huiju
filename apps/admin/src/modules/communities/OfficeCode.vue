@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { client, session } from '../../services/admin'
-import { readOffice, officeError, type OfficeTypes } from '../../services/office'
+import { officeLogin, officeError, type OfficeTypes } from '../../services/office'
 const props = defineProps<{ binding?: boolean }>()
 const emit = defineEmits<{ bound: []; signed: [OfficeTypes['OfficeLoginDto']] }>()
 const error = ref(''), image = ref(''), member = ref(''), busy = ref(false)
@@ -18,14 +17,12 @@ function failed(err: unknown) {
   busy.value = false
   error.value = officeError(err)
 }
-function params() { return { header: { 'X-CSRF-Token': session.csrfToken } } }
 async function start() {
   stop()
   const id = sequence
   error.value = ''
   try {
-    const code = props.binding ? readOffice(await client.POST('/api/v1/admin/office-binding/code', { params: params() }))
-      : readOffice(await client.POST('/api/v1/office/code'))
+    const code = await officeLogin.code(props.binding)
     if (id !== sequence) return
     image.value = code.image
     secret = code.secret
@@ -37,8 +34,7 @@ async function poll(accept?: boolean) {
   const id = sequence
   busy.value = true
   try {
-    const result = props.binding ? readOffice(await client.POST('/api/v1/admin/office-binding/poll', { params: params(), body: { secret, accept } }))
-      : readOffice(await client.POST('/api/v1/office/poll', { body: { secret } }))
+    const result = await officeLogin.poll(secret,props.binding,accept)
     if (id !== sequence) return
     if (result.status === 'waiting') timer = globalThis.setTimeout(() => void poll(), 2000)
     else if (result.status === 'confirm') member.value = result.displayName || ''

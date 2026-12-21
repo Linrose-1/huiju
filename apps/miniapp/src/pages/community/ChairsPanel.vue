@@ -1,48 +1,59 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { api, errorMessage } from '@/services/api'
 import type { Chair, Handover, ChairInput, HandoverReply } from '@/services/api/types'
-const props = defineProps<{ group?: string; owner?: boolean }>()
+const props = defineProps<{ group?: string; owner?: boolean; bottom: number }>()
 const ask = (content: string) => new Promise<boolean>(resolve => uni.showModal({ title:'请核对', content, success:r=>resolve(r.confirm), fail:()=>resolve(false) }))
 const emit = defineEmits<{ changed: [] }>()
 const states = { invited:'待接收', review:'待平台审核', accepted:'交接完成', rejected:'未通过或已拒绝', withdrawn:'已撤回', expired:'已过期', invalid:'已失效' }
 const chairs = ref<Chair[]>([]), cases = ref<Handover[]>([])
 const number = ref(''), chosen = ref<Chair>(), password = ref(''), error = ref(''), more = ref(false), busy = ref(false)
-let alive = true
+let alive = true, revision = 0
 onUnmounted(() => { alive = false; password.value = '' })
 function date(value: string) { return new Date(value).toLocaleString() }
 async function load() {
   if (busy.value) return
+  const id = revision
   busy.value = true
   error.value = ''
   try {
     if (props.group) {
       const data = await api.chairs(props.group, chairs.value.length)
-      if (!alive) return
+      if (!alive || id !== revision) return
       chairs.value.push(...data.items)
       more.value = data.hasMore
     } else {
       const data = await api.handovers(cases.value.length)
-      if (!alive) return
+      if (!alive || id !== revision) return
       cases.value.push(...data.items)
       more.value = data.hasMore
     }
-  } catch (e) { error.value = errorMessage(e) }
-  finally { busy.value = false }
+  } catch (e) { if (id === revision) error.value = errorMessage(e) }
+  finally { if (id === revision) busy.value = false }
 }
+watch(()=>props.bottom,()=>{ if (more.value && !error.value) void load() })
+watch(()=>props.group,()=>{
+  revision++
+  chairs.value = []
+  chosen.value = undefined
+  number.value = password.value = ''
+  busy.value = more.value = false
+  void load()
+},{flush:'sync'})
 onMounted(load)
 async function run(text: string, submit: () => Promise<unknown>) {
   if (busy.value) return
+  const id = revision
   busy.value = true
   error.value = ''
   try {
-    if (!await ask(text) || !alive) return
+    if (!await ask(text) || !alive || id !== revision) return
     await submit()
-    if (!alive) return
+    if (!alive || id !== revision) return
     uni.showToast({ title:'已处理' })
     emit('changed')
-  } catch (e) { if (alive) error.value = errorMessage(e) }
-  finally { busy.value = false; password.value = '' }
+  } catch (e) { if (alive && id === revision) error.value = errorMessage(e) }
+  finally { if (id === revision) {busy.value = false; password.value = ''} }
 }
 function change(action: ChairInput['action'], chair?: Chair) {
   const code = chair?.number || number.value.trim()
