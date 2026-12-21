@@ -13,6 +13,7 @@ export class ConnectionQuery {
 }
 
 export class FellowSummaryDto {
+  @ApiProperty({required:false}) identityLabel?:string
   @ApiProperty({ type: String, nullable: true }) memberId!: string | null
   @ApiProperty() displayName!: string
   @ApiProperty({ type: String, nullable: true }) avatarUrl!: string | null

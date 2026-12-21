@@ -113,6 +113,7 @@ onReachBottom(() => { if (!moreError.value) void load(true) })
           <view class="identity">
             <view class="name">{{ row.displayName || '未设置名称' }}</view>
             <view class="number">{{ row.userNumber }}</view>
+            <view v-for="(label,index) in row.identityLabels" :key="label" class="number">{{ index?'兼任 ':'' }}{{ label }}</view>
             <text class="status" :class="{ registered: row.isRegistered }">{{ row.isRegistered ? '在册会员' : '非会用户' }}</text>
           </view>
           <button v-if="canRecognizeMembers" class="action" :class="{ revoke: row.isRegistered }" :disabled="!!busyId || loadingMore" @click="change(row)">

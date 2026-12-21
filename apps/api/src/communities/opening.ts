@@ -1,3 +1,4 @@
+import { initTitles } from './title-state.js'
 import { Injectable } from '@nestjs/common'
 import { and, desc, eq, ne } from 'drizzle-orm'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -75,6 +76,7 @@ export class OpeningService {
     if (communityId && pilot) {
       await tx.insert(communities).values({ id: communityId, name, numberPrefix: pilot.prefix })
       await tx.insert(offices).values({ communityId, ownerId: applicantId, accountId: randomUUID() })
+      await initTitles(tx,communityId)
       await tx.insert(chairs).values({ communityId, memberId: applicantId })
     }
     const data = { name, contact, reason: null, version: input.version + 1, updatedAt: new Date() }

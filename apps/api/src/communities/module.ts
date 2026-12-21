@@ -23,9 +23,16 @@ import { ActivitiesModule } from '../flow/activities.module.js'
 import { CircleModule } from '../circle/circle.module.js'
 import { FeedbackModule } from '../flow/feedback.module.js'
 
+import { TitlesController } from './titles-controller.js'
+import { TitlesService } from './titles.js'
+
+import { APP_INTERCEPTOR } from '@nestjs/core'
+import { TitlePresenter } from './title-presenter.js'
+import { PersonalTitlesController } from './personal-titles.js'
+
 @Module({
   imports: [ActivitiesModule, CircleModule, FeedbackModule, DatabaseModule, IdentityModule, AdminModule],
-  controllers: [WorkController, DelegationController, OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController, PolicyController, AdmissionController],
-  providers: [WorkService, DelegationService, OpeningService, OfficeAccount, HandoverService, AdmissionService],
+  controllers: [PersonalTitlesController, TitlesController, WorkController, DelegationController, OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController, PolicyController, AdmissionController],
+  providers: [{provide:APP_INTERCEPTOR,useClass:TitlePresenter}, TitlesService, WorkService, DelegationService, OpeningService, OfficeAccount, HandoverService, AdmissionService],
 })
 export class CommunitiesModule {}

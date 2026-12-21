@@ -221,7 +221,7 @@ onShareTimeline(shareTimeline)
             <button v-if="post.author" class="circle-avatar detail-avatar" aria-label="头像功能区" @click="post.author && openAvatar({ ...post.author, memberId: post.author.id })">
               <image v-if="post.author.avatarUrl" :src="mediaUrl(post.author.avatarUrl)" mode="aspectFill" />
               <text v-else>{{ post.author.displayName?.slice(0, 1) || '友' }}</text>
-            </button><view><view>{{ post.author?.displayName || '学友' }}</view><text class="circle-muted">{{ circleTime(post.createdAt) }}</text></view>
+            </button><view><view>{{ post.author?.displayName || '学友' }} <text v-if="post.author?.identityLabel" class="circle-muted">{{ post.author.identityLabel }}</text></view><text class="circle-muted">{{ circleTime(post.createdAt) }}</text></view>
           </view>
           <view class="detail-facts"><view v-if="post.location">位置 <text>{{ post.location }}</text></view><view v-if="post.area">面积 <text>{{ post.area }}</text></view><view v-if="post.price">价格 / 预算 <text>{{ post.price }}</text></view><view v-if="post.validUntil">有效期 <text>{{ post.validUntil }}</text></view><view v-if="post.storeName">门店名称 <text>{{ post.storeName }}</text></view></view>
           <view class="circle-copy detail-body">{{ post.body }}</view>

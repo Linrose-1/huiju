@@ -1,3 +1,4 @@
+import { ShowTitles } from '../communities/title-presenter.js'
 import { Body, Controller, Get, Header, Headers, HttpCode, HttpException, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common'
 import { ApiBearerAuth, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { ActivityService } from './activity.js'
@@ -44,12 +45,14 @@ export class FlowController {
   @Header('Cache-Control', 'private, no-store')
   @Get('activities')
   @ApiOkResponse({ type: ActivityListDto })
+  @ShowTitles('activities')
   list(@Query() query: ActivityListQuery, @Headers('authorization') header?: string) { return query.communityId ? this.activity.list(query, header) : this.activity.list(query) }
 
   @ApiOperation({ security: [{}, { bearer: [] }] })
   @Header('Cache-Control', 'private, no-store')
   @Get('activities/:id')
   @ApiOkResponse({ type: ActivityDto })
+  @ShowTitles('activities')
   detail(
     @Param('id', ParseUUIDPipe)
     id: string,
@@ -60,6 +63,7 @@ export class FlowController {
   @Get('activities/:id/registrations')
   @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ type: PublicRosterDto })
+  @ShowTitles('attendees')
   roster(
     @Param('id', ParseUUIDPipe)
     id: string, @Query() query: PageQuery, @Headers('authorization') header?: string) { return this.activity.roster(id, query, header) }
@@ -93,6 +97,7 @@ export class FlowController {
 
   @Get('members/me/registrations')
   @ApiOkResponse({ type: RegistrationListDto })
+  @ShowTitles('activities')
   allMine(
     @Query() query: MyRegistrationQuery,
     @Headers('authorization')

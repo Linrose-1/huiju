@@ -1,3 +1,4 @@
+import { registrationChanged } from '../communities/title-state.js'
 import { Injectable } from '@nestjs/common'
 import { rosterRelation } from './community-scope.js'
 import { readPaymentQr } from './community-payment-qr.js'
@@ -136,6 +137,7 @@ export class CommunityRosterService {
       if (target.isRegistered !== isRegistered) {
         if (!isRegistered) await archiveMembershipApplication(tx, communityId, targetId)
         await tx.update(communityMembers).set({ isRegistered }).where(membership(targetId, communityId))
+        await registrationChanged(tx,communityId,targetId,isRegistered,{memberId:callerId})
       }
       return { ...target, isRegistered }
     })

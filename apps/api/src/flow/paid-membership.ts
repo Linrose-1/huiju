@@ -1,3 +1,4 @@
+import { registrationChanged } from '../communities/title-state.js'
 import { Injectable } from '@nestjs/common'
 import { rosterRelation } from './community-scope.js'
 import { randomUUID } from 'node:crypto'
@@ -122,7 +123,10 @@ export class PaidMembershipService {
     if (!current) fail('MEMBERSHIP_APPLICATION_NOT_FOUND', '找不到该组织的入会申请', 404)
     if (current.status === 'approved') return { ok: true as const }
     if (!member) fail('COMMUNITY_MEMBER_NOT_FOUND', '找不到该申请人的组织关联', 409)
-    if (!member.isRegistered) await tx.update(communityMembers).set({ isRegistered: true }).where(membership)
+    if (!member.isRegistered) {
+      await tx.update(communityMembers).set({ isRegistered: true }).where(membership)
+      await registrationChanged(tx,communityId,application.memberId,true,typeof actorId==='string'?{adminId:actorId}:actorId)
+    }
     await tx.update(applications).set({ status: 'approved', ...(typeof actorId==='string'?{approvedBy:actorId}:{approvedByMember:actorId.memberId}), approvedAt: new Date() }).where(target)
     return { ok: true as const }
   }

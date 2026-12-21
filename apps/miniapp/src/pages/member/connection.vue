@@ -115,7 +115,7 @@ onPullDownRefresh(load)
               :name="node.member.displayName"
               :avatar-url="node.member.avatarUrl"
               :clickable="node.member.canOpenCard"
-              :subtitle="subtitle(node.index)"
+              :subtitle="node.member.identityLabel ? node.member.identityLabel+' '+subtitle(node.index) : subtitle(node.index)"
               @open="open(node.member)"
             />
           </view>

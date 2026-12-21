@@ -1,3 +1,4 @@
+import { registrationChanged } from '../communities/title-state.js'
 import { and, eq } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -13,7 +14,7 @@ import type { Tx } from '../communities/common.js'
 import type { OfficeFeeInput } from '../communities/work-dto.js'
 
 export const stale = () => fail('OFFICE_STATE_CHANGED','记录已变化或不属于本社群，请刷新后重试',409)
-export async function changeMembership(tx:Tx,id:string,target:string,action:'register'|'revoke'|'remove') {
+export async function changeMembership(tx:Tx,id:string,target:string,actor:string,action:'register'|'revoke'|'remove') {
   const where = and(eq(cm.communityId,id),eq(cm.memberId,target),currentCommunityMember)
   const [row] = await tx.select({relation:cm,person:members}).from(cm)
     .innerJoin(members,eq(members.id,cm.memberId)).where(where).for('update')
@@ -28,6 +29,7 @@ export async function changeMembership(tx:Tx,id:string,target:string,action:'reg
     if (action==='register' && !complete(row.person)) fail('PROFILE_INCOMPLETE','会员资料未完善',409)
     if (action==='revoke') await archiveMembershipApplication(tx,id,target)
     await tx.update(cm).set({isRegistered:action==='register'}).where(where)
+    await registrationChanged(tx,id,target,action==='register',{memberId:actor})
   }
 }
 

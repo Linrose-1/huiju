@@ -95,7 +95,7 @@ onPullDownRefresh(() => { void load() })
             />
           </view>
           <view class="person-name">
-            {{ person.displayName || '有聚点会员' }}<template v-if="kind === 'roster'">
+            {{ person.displayName || '有聚点会员' }}<view v-if="person.identityLabel" class="public-answer">{{ person.identityLabel }}</view><template v-if="kind === 'roster'">
               <view
                 v-for="answer in person.publicAnswers || []"
                 :key="answer.questionId"

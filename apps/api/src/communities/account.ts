@@ -19,7 +19,7 @@ import type { OfficeLoginInput, OfficePoll, OfficePollDto, OfficeListDto, Office
 const expired = () => fail('OFFICE_TICKET_EXPIRED', '二维码已失效，请在电脑重新获取', 409)
 const invalid = () => fail('OFFICE_LOGIN_FAILED', '账号、密码或绑定状态不正确', 401)
 const mask = (value: string) => value.slice(0, 1) + '***' + (value.length > 2 ? value.slice(-1) : '')
-const deskToken = (header?: string) => header?.match(/^Bearer desk\.([a-f0-9]{64})$/)?.[1]
+export const deskToken = (header?: string) => header?.match(/^Bearer desk\.([a-f0-9]{64})$/)?.[1]
 async function issue(tx: Tx, memberId: string, adminId?: string) {
   const [person] = await tx.select().from(members).where(and(eq(members.id, memberId), eq(members.kind, 'member'))).for('share')
   if (!person || !complete(person)) return invalid()

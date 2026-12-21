@@ -13,5 +13,5 @@ import { PaidMembershipController } from './paid-membership-controller.js'
 import { PaidMembershipService } from './paid-membership.js'
 
 @Module({ imports: [DatabaseModule, WechatModule], controllers: [IdentityController, MemberCardController, FellowsController, CommunityRosterController, ApplicationOrganizationController, PaidMembershipController],
-  providers: [IdentityService, MemberCardService, FellowsService, CommunityRosterService, PaidMembershipService], exports: [IdentityService, WechatModule, CommunityRosterService, PaidMembershipService] })
+  providers: [IdentityService, MemberCardService, FellowsService, CommunityRosterService, PaidMembershipService], exports: [IdentityService, MemberCardService, WechatModule, CommunityRosterService, PaidMembershipService] })
 export class IdentityModule {}

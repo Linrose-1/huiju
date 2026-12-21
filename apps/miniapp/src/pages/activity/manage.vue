@@ -363,7 +363,7 @@ onShareAppMessage(shareMessage)
               </view>
               <view class="grow">
                 <view>
-                  {{ item.member.displayName || '会员' }} <text
+                  {{ item.member.displayName || '会员' }} <text v-if="item.member.identityLabel" class="muted small">{{ item.member.identityLabel }}</text> <text
                     v-if="item.feeQualification==='invited_free'"
                     class="tag"
                   >

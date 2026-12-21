@@ -1,4 +1,5 @@
 import 'reflect-metadata'
+import { checkTitles } from './community-title-checks.mjs'
 import { checkDelegation } from './community-delegation-checks.mjs'
 import assert from 'node:assert/strict'
 import console from 'node:console'
@@ -324,6 +325,7 @@ try {
   assert.equal((await call(route+'discover?q='+suffix)).items.length,0)
   console.log('1.6 passed: discovery, personal consent, invitations, admission race, rejection, cross-community denial, exit, immutable attribution and membership number')
   await checkDelegation({call,rows,admin,platform,operator,desk,review,pilot,a,b,owner,guest,current,guestDesk,applicant,other,member,publishedActivity,publishedPost})
+  await checkTitles({a,b,call,rows,owner,current,applicant,guest,guestDesk,other,publishedActivity,publishedPost})
 } finally {
   await app?.close()
   await db.end()

@@ -21,6 +21,29 @@ function panel(name,variables,api,permissions=[],answers=[]) {
   return {page,dispose,messages,props}
 }
 
+test('identity changes keep the main title first, exclude disabled entries and require consent',async()=>{
+  const calls=[]
+  const person={name:'李',number:'M1',memberId:'m',revision:8,titles:[{id:'a',name:'会员'}]}
+  const {page,messages}=panel('TitleAssignment','show,start,select,save,options,rows,editing',{
+    titleRoster:async()=>({items:[person],version:7,hasMore:false}),
+    titleCatalog:async()=>({items:[{id:'b',name:'理事',active:true},{id:'c',name:'停用',active:false}],settings:{version:7},hasMore:false}),
+    titleAssign:async (group,input)=>{calls.push([group,input])},
+  },[],[false,true])
+  page.show()
+  await vue.nextTick()
+  page.start(page.rows.value[0])
+  await vue.nextTick()
+  assert.deepEqual(page.options.value.map(row=>row.id),['b'])
+  page.select(page.options.value[0],true)
+  await page.save()
+  assert.equal(calls.length,0)
+  assert.equal(page.editing.value,true)
+  assert.match(messages[0].content,/主要 理事、兼任 会员/)
+  await page.save()
+  assert.deepEqual(calls,[['group-a',{version:7,ids:['b','a'],targets:[{memberId:'m',revision:8}]}]])
+  assert.equal(page.editing.value,false)
+})
+
 const sample={number:'member-1',role:'assistant',name:'示例会员',revision:'',permissions:[]}
 const catalog=[
   {key:'members.list',group:'会员',preset:true,sensitive:false,label:'名单'},

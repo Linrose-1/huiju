@@ -173,6 +173,7 @@ export class QuestionDto {
 }
 
 export class PublicMemberDto {
+  @ApiProperty({required:false}) identityLabel?:string
   @ApiProperty({ format: 'uuid' })
   memberId!: string
 

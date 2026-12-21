@@ -1,3 +1,4 @@
+import { groupLabels } from './title-display.js'
 import { and, count, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { activities as a, registrationQuestions as questions } from '../database/schema/activities.js'
@@ -19,13 +20,13 @@ function item(id:string,cells:unknown[],action?:WorkRow['action']):WorkRow {
   return {id,cells:cells.map(v=>v instanceof Date?v.toISOString():String(v??'—')),action}
 }
 
-async function roster(tx:Tx,id:string,input:WorkInput,rights:string[]):Promise<WorkPage> {
+async function roster(tx:Tx,id:string,input:WorkInput,rights:string[],viewer:string):Promise<WorkPage> {
   const activityId = input.activity
   if (!activityId) return stale()
   const [activity] = await tx.select({title:a.title}).from(a).where(and(eq(a.communityId,id),eq(a.id,activityId),ne(a.lifecycle,'draft')))
   if (!activity) return stale()
   const contact = rights.includes('activity.contact'), custom = rights.includes('activity.answers')
-  const rows = await tx.select({id:reg.id,name:m.displayName,number:m.memberNumber,attended:reg.attended,
+  const rows = await tx.select({id:reg.id,memberId:m.id,name:m.displayName,number:m.memberNumber,attended:reg.attended,
     ...(contact?{phone:reg.contactPhone}:{})}).from(reg).innerJoin(m,eq(m.id,reg.memberId))
     .where(and(eq(reg.activityId,activityId),eq(reg.status,'active'))).orderBy(reg.currentRegisteredAt,reg.id)
     .limit(input.limit+1).offset(input.offset)
@@ -34,9 +35,10 @@ async function roster(tx:Tx,id:string,input:WorkInput,rights:string[]):Promise<W
   const values = fields.length && rows.length ? await tx.select().from(answers).where(and(
     inArray(answers.registrationId,rows.map(r=>r.id)),inArray(answers.questionId,fields.map(q=>q.id)))) : []
   const byField = new Map(values.map(v=>[v.registrationId+v.questionId,v.answer]))
-  return {columns:['用户编号','名称','到场',...contact?['报名电话']:[],...fields.map(q=>q.prompt)],
+  const labels=input.download?new Map():await groupLabels(tx,viewer,rows.map(r=>r.memberId),[id])
+  return {columns:['用户编号','名称','到场',...labels.size?['主要身份']:[],...contact?['报名电话']:[],...fields.map(q=>q.prompt)],
     note:activity.title,hasMore:rows.length>input.limit,items:rows.slice(0,input.limit).map(r=>item(r.id,
-      [r.number,r.name,r.attended?'已到场':'未到场',...contact?[r.phone]:[],...fields.map(q=>byField.get(r.id+q.id))]))}
+      [r.number,r.name,r.attended?'已到场':'未到场',...labels.size?[labels.get(id+'/'+r.memberId)?.[0]]:[],...contact?[r.phone]:[],...fields.map(q=>byField.get(r.id+q.id))]))}
 }
 
 // Only events that can be attributed to this community. No platform-wide activity or invitation data.
@@ -58,7 +60,7 @@ async function engagement(tx:Tx,id:string,input:WorkInput):Promise<WorkPage> {
     items:rows.slice(0,input.limit).map(r=>item(r.id,[r.number,r.name,r.total,r.last]))}
 }
 
-export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[]):Promise<WorkPage> {
+export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[],viewer:string):Promise<WorkPage> {
   const {section:s,offset,limit} = input
   const page = (columns:string[],rows:WorkRow[],note?:string)=>({columns,items:rows.slice(0,limit),hasMore:rows.length>limit,note})
   const activity = and(eq(a.communityId,id),ne(a.lifecycle,'draft'))
@@ -90,8 +92,9 @@ export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[]):
         ...(profile?{account:m.memberNumber,industry:m.industry}:{}),...(contact?{phone:m.boundPhone}:{})})
         .from(cm).innerJoin(m,eq(m.id,cm.memberId)).where(and(membership,action?eq(cm.isRegistered,action==='revoke'):undefined))
         .orderBy(cm.sequenceNo).limit(limit+1).offset(offset)
-      return page(['会员编号','名称','资格',...profile?['用户编号','行业']:[],...contact?['绑定电话']:[]],
-        rows.map(r=>item(r.id,[r.number,r.name,r.registered?'正式在册':'普通成员',...profile?[r.account,r.industry]:[],...contact?[r.phone]:[]],action)))
+      const labels=action||input.download?new Map():await groupLabels(tx,viewer,rows.map(r=>r.id),[id])
+      return page(['会员编号','名称','资格',...labels.size?['身份（主要在前）']:[],...profile?['用户编号','行业']:[],...contact?['绑定电话']:[]],
+        rows.map(r=>item(r.id,[r.number,r.name,r.registered?'正式在册':'普通成员',...labels.size?[labels.get(id+'/'+r.id)?.join('、')]:[],...profile?[r.account,r.industry]:[],...contact?[r.phone]:[]],action)))
     }
     case 'members.free': case 'fees.review': case 'fees.follow': case 'fees.ledger': {
       const free = s==='members.free', review = free || s==='fees.review', follow = s==='fees.follow'
@@ -123,7 +126,7 @@ export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[]):
         [r.title,r.at,r.state==='removed'?'已下架':'正常',...details?[r.ends,r.location,r.description]:[]],
         s==='activity.roster'?'open':details?undefined:r.state==='removed'?'restore':'unpublish')))
     }
-    case 'registrations': return roster(tx,id,input,rights)
+    case 'registrations': return roster(tx,id,input,rights,viewer)
     case 'activity.feedback': case 'reviews': {
       const f=s==='reviews'?activityReviews:activityComments
       const rows=await tx.select({id:f.id,title:a.title,content:f.content}).from(f).innerJoin(a,eq(a.id,f.activityId))

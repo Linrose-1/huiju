@@ -43,6 +43,7 @@ export class CircleCommentInput {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() requestId?: string
 }
 export class CircleCommentAuthorDto {
+  @ApiProperty({required:false}) identityLabel?:string
   @ApiProperty() memberId!: string
   @ApiProperty({ type: String, nullable: true }) displayName!: string | null
   @ApiProperty({ type: String, nullable: true }) avatarUrl!: string | null
@@ -77,6 +78,7 @@ export class CircleReasonInput {
   @ApiProperty() @IsString() @Length(1, 1000) @Matches(/\S/) reason!: string
 }
 export class CircleAuthorDto {
+  @ApiProperty({required:false}) identityLabel?:string
   @ApiProperty() id!: string
   @ApiProperty({ type: String, nullable: true }) displayName!: string | null
   @ApiProperty({ type: String, nullable: true }) avatarUrl!: string | null

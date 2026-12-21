@@ -188,7 +188,7 @@ onShareAppMessage(shareMessage)
               />
             </view>
             <text class="organizer-label">发起人</text>
-            <text class="organizer-username">{{ activity.organizer.displayName }}</text>
+            <text class="organizer-username">{{ activity.organizer.displayName }}{{ activity.organizer.identityLabel?' '+activity.organizer.identityLabel:'' }}</text>
           </button>
           <button
             class="text-button detail-link"
@@ -313,7 +313,7 @@ onShareAppMessage(shareMessage)
                 class="organizer-name"
                 @click="organizer"
               >
-                {{ activity.organizer?.displayName || '活动发起人' }} <text class="organizer-tag">发起人</text>
+                {{ activity.organizer?.displayName || '活动发起人' }} {{ activity.organizer?.identityLabel }} <text class="organizer-tag">发起人</text>
               </view><text
                 class="contact"
                 user-select

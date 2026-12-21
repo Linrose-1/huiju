@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /* global getCurrentPages: readonly */
+import MemberTitles from '@/components/business/MemberTitles.vue'
 import TabHeader from '@/components/base/TabHeader.vue'
 import { defaultBrandName, usePlatformBrand } from '@/services/platform-brand'
 import { computed, ref, watch } from 'vue'
@@ -136,8 +137,9 @@ finally {
     summary.value = null
 } }
 watch(() => [session.token, session.epoch], () => { summary.value = null; unreadCount.value = 0; loading.value = false; canEditContent.value = false; manageAccess.value = false; canViewRoster.value = false; targetOrganization.value = null }, { flush: 'sync' })
-onShow(() => { active = true; void load() })
-onHide(() => { active = false; generation++ })
+const showTitles = ref(false)
+onShow(() => { showTitles.value=true; active = true; void load() })
+onHide(() => { showTitles.value=false; active = false; generation++ })
 onUnload(() => { active = false; generation++ })
 </script>
 <template>
@@ -224,6 +226,7 @@ onUnload(() => { active = false; generation++ })
           重试
         </button>
       </view>
+      <MemberTitles v-if="showTitles && session.member?.profileComplete" />
       <view class="namecard row">
         <view
           class="namecard-icon"

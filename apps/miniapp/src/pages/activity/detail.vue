@@ -159,6 +159,7 @@ function openPeople(kind: 'roster' | 'readers') { navigate(routes.activityPeople
 const { shareReady, shareError, shareBusy, retryShare, shareMessage, shareTimeline } = usePageShare(() => activity.value && !['removed', 'cancelled'].includes(activity.value.registrationState) ? {path: routes.detail, id: id.value, title: activity.value.title} : null, true)
 onShareAppMessage(shareMessage)
 onShareTimeline(shareTimeline)
+const hasRosterTitles=computed(()=>roster.value.slice(0,8).some(r=>r.identityLabel))
 </script>
 <template>
   <view class="page-pad with-footer activity-detail">
@@ -239,7 +240,7 @@ onShareTimeline(shareTimeline)
               type="person"
               size="32rpx"
             />
-          </view><text>发起人</text><text class="organizer-name">{{ activity.organizer.displayName || '有聚点会员' }}</text><uni-icons
+          </view><text>发起人</text><text class="organizer-name">{{ activity.organizer.displayName || '有聚点会员' }}<text v-if="activity.organizer.identityLabel" class="office-identity">{{ activity.organizer.identityLabel }}</text></text><uni-icons
             type="arrow-right"
             size="28rpx"
             color="#818791"
@@ -325,7 +326,7 @@ onShareTimeline(shareTimeline)
           还没有人报名
         </view><view
           v-else
-          class="roster"
+          class="roster" :class="{titled:hasRosterTitles}"
         >
           <view
             v-for="person in roster.slice(0,8)"
@@ -345,6 +346,7 @@ onShareTimeline(shareTimeline)
                 color="#82968a"
               />
             </view><text>{{ person.displayName || '有聚点会员' }}</text>
+            <text v-if="person.identityLabel" class="office-identity">{{ person.identityLabel }}</text>
           </view>
         </view>
       </view>
@@ -480,6 +482,7 @@ onShareTimeline(shareTimeline)
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8rpx; margin-bottom: 8rpx; }
 .section-heading .section-title { margin-bottom: 0; }
 .view-all { display: flex; align-items: center; flex-shrink: 0; background: transparent; color: #1d654e; font-size: 26rpx; min-height: 48rpx; line-height: 48rpx; padding: 0; }
+.office-identity{display:block;color:#21684d;font-size:24rpx;line-height:1.45;overflow-wrap:anywhere}.roster.titled{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:20rpx}.titled .person .office-identity{white-space:normal;text-align:center}
 .roster { display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); gap: 14rpx 6rpx; }
 .person { display: flex; flex-direction: column; align-items: center; min-width: 0; font-size: 24rpx; line-height: 34rpx; gap: 6rpx; }
 .person text { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

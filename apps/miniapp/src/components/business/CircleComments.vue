@@ -147,7 +147,7 @@ async function send() {
     if (!items.value.some(comment => comment.id === posted.id)) items.value.push(posted)
     if (request.parentId) {
       const wait = keyboardSettledAt - Date.now()
-      if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait))
+      if (wait > 0) await new Promise(resolve => globalThis.setTimeout(resolve, wait))
       await scrollToComment(posted.id, valid)
     }
   } catch (e) {
@@ -216,7 +216,7 @@ watch(() => props.visible, shown => {
         <text v-else>{{ comment.author.displayName?.slice(0, 1) || '友' }}</text>
       </button>
       <view class="comment-content">
-        <view class="comment-name">{{ comment.author.displayName || '学友' }}</view>
+        <view class="comment-name">{{ comment.author.displayName || '学友' }} <text v-if="comment.author.identityLabel" class="circle-muted">{{ comment.author.identityLabel }}</text></view>
         <view class="comment-body"><text v-if="comment.parentId" class="comment-reply">回复 {{ comment.replyToDisplayName || '学友' }}：</text>{{ comment.body }}</view>
         <view class="comment-meta"><text>{{ circleTime(comment.createdAt) }}</text><button class="text-button" :disabled="!!pending" @click="startReply(comment)">回复</button></view>
       </view>

@@ -1,3 +1,4 @@
+import { ShowTitles } from '../communities/title-presenter.js'
 import { Controller, Get, Header, Headers, Query, Body, Put, Param, StreamableFile } from '@nestjs/common'
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger'
 import { CommunityAccessDto, CommunityMemberRouteParams, CommunityRecognitionInput, CommunityRosterDto, CommunityRosterMemberDto, CommunityRouteParams } from './community-roster-dto.js'
@@ -41,12 +42,14 @@ export class CommunityRosterController {
 
   @Get('members') @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ type: CommunityRosterDto })
+  @ShowTitles('members')
   list(@Param() params: CommunityRouteParams, @Query() query: PageQuery, @Headers('authorization') header?: string) {
     return this.roster.list(query, header, params.communityId)
   }
 
   @Put('members/:memberId') @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ type: CommunityRosterMemberDto })
+  @ShowTitles('members')
   recognize(@Param() params: CommunityMemberRouteParams, @Body() input: CommunityRecognitionInput, @Headers('authorization') header?: string) {
     return this.roster.recognize(params.memberId, input.isRegistered, header, params.communityId)
   }

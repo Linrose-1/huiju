@@ -99,7 +99,7 @@ void load()
         <button :disabled="busy" :class="{primary:role==='operator'}" @click="select('operator')">运营管理员</button>
         <button :disabled="busy" :class="{primary:role==='assistant'}" @click="select('assistant')">助理管理员</button>
       </view>
-      <view class="desc">已选 {{ checked.length }} 项。全选只包含常规权限。看板及会员身份功能将在对应阶段开放。</view>
+      <view class="desc">已选 {{ checked.length }} 项。全选只包含常规权限。设置会员身份不含改名权限。运营看板将在第四阶段开放。</view>
       <view v-for="g in groups" :key="g.name" class="entry">
         <view class="bar">
           <button :disabled="busy" @click="expanded=expanded===g.name?'':g.name">{{ expanded===g.name?'收起':'展开' }} {{ g.name }} · {{ g.count }}</button>

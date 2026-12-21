@@ -1,3 +1,4 @@
+import { ShowTitles } from '../communities/title-presenter.js'
 import { Body, Controller, Get, Header, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, StreamableFile } from '@nestjs/common'
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
 import { PublicationReviewDto } from '../content-safety/publication-review-dto.js'
@@ -46,15 +47,18 @@ export class OrganizerController {
   }
 
   @Get('members/me/activities') @ApiOkResponse({ type: ManagedActivityListDto })
+  @ShowTitles('activities')
   list(@Query() query: MyActivityQuery, @Headers('authorization') header?: string) { return this.organizer.list(header, query) }
 
   @Get('members/me/activity-question-history') @ApiOkResponse({ type: ActivityQuestionHistoryDto })
   questionHistory(@Query() query: PageQuery, @Headers('authorization') header?: string) { return this.organizer.questionHistory(header, query) }
 
   @Get('activities/:id/manage') @ApiOkResponse({ type: ManagedActivityDto })
+  @ShowTitles('activities')
   detail(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') header?: string) { return this.organizer.detail(id, header) }
 
   @Get('activities/:id/registrations/manage') @ApiOkResponse({ type: OrganizerRosterDto })
+  @ShowTitles('attendees')
   roster(@Param('id', ParseUUIDPipe) id: string, @Query() query: RosterQuery, @Headers('authorization') header?: string) { return this.organizer.roster(id, header, query) }
 
   @Post('activities/:id/registrations/:registrationId/attendance') @HttpCode(200) @ApiOkResponse({ type: AttendanceDto })

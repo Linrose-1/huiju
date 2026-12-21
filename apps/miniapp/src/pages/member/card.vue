@@ -7,6 +7,7 @@ import type { MemberCard as Card } from '@/services/api/types'
 import { routes, loginPage, navigate } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
 import RequestState from '@/components/base/RequestState.vue'
+import MemberTitles from '@/components/business/MemberTitles.vue'
 import MemberCard from '@/components/business/MemberCard.vue'
 import AvatarActions from '@/components/business/AvatarActions.vue'
 import { useAvatarArea } from '@/services/avatar-area'
@@ -75,6 +76,7 @@ onUnload(() => { generation++; stop() })
       <view class="gate-heading">仅限本社群在册会员查看</view>
       <view class="gate-copy">你仍可查看非会用户开放的名片信息。</view>
     </view>
+    <MemberTitles v-if="card" :member-id="id" :mode="mode" />
     <MemberCard
       v-if="card"
       :card="card"

@@ -57,6 +57,7 @@ export class ApplicationOrganizationDetailDto extends ApplicationOrganizationDto
 }
 
 export class CommunityRosterMemberDto {
+  @ApiProperty({required:false,type:[String]}) identityLabels?:string[]
   @ApiProperty() memberId!: string
   @ApiProperty() userNumber!: string
   @ApiProperty({ type: String, nullable: true }) displayName!: string | null

@@ -50,7 +50,7 @@ export class WorkService {
         if (!extra || !rights.includes(extra)) return denied()
         await record(tx,{memberId},'data.export',{section,offset:input.offset,activity:input.activity},id)
       }
-      return workData(tx,id,input,rights)
+      return workData(tx,id,input,rights,memberId)
     })
   }
   proof(id:string,input:ProofInput,header?:string) {
@@ -77,7 +77,7 @@ export class WorkService {
           const [grant]=await tx.select().from(delegates).where(delegated(id,target))
           if (chair || grant) fail('OFFICE_APPOINTED','请先解除管理员任命',409)
         }
-        await changeMembership(tx,id,target,action)
+        await changeMembership(tx,id,target,memberId,action)
       } else if (action==='paid' || action==='free') {
         const [row]=await tx.select({applicant:apps.memberId}).from(apps).where(and(eq(apps.communityId,id),eq(apps.id,target),
           eq(apps.current,true),eq(apps.status,'pending_review'),eq(apps.mode,action))).for('update')

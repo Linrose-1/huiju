@@ -200,7 +200,7 @@ onShareTimeline(shareTimeline)
               <image v-if="post.author.avatarUrl" class="circle-avatar" :src="mediaUrl(post.author.avatarUrl)" mode="aspectFill" />
               <text v-else class="circle-avatar avatar-initial">{{ post.author.displayName?.slice(0, 1) || '友' }}</text>
             </button>
-            <text class="post-name">{{ post.author?.displayName || '学友' }}</text>
+            <text class="post-name">{{ post.author?.displayName || '学友' }} <text v-if="post.author?.identityLabel" class="circle-muted">{{ post.author.identityLabel }}</text></text>
             <text v-if="post.state==='ended'" class="ended-label">{{ stateLabel(post.state) }}</text>
           </view>
           <CircleReadersEntry :post="post" />

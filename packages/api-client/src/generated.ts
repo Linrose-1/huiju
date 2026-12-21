@@ -2788,6 +2788,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/member-titles/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PersonalTitlesController_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/member-titles/card/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PersonalTitlesController_card"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/member-titles/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PersonalTitlesController_favorite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/communities/{id}/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TitlesController_catalog"];
+        put?: never;
+        post: operations["TitlesController_edit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/communities/{id}/title-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TitlesController_settings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/communities/{id}/title-members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TitlesController_roster"];
+        put?: never;
+        post: operations["TitlesController_assign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/communities/{id}/title-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TitlesController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/office/communities/{id}/work": {
         parameters: {
             query?: never;
@@ -3426,6 +3538,7 @@ export interface components {
             requestId: string;
         };
         PublicMemberDto: {
+            identityLabel?: string;
             /** Format: uuid */
             memberId: string;
             avatarUrl: string | null;
@@ -3546,6 +3659,7 @@ export interface components {
             prompt: string;
         };
         PublicRosterMemberDto: {
+            identityLabel?: string;
             /** Format: uuid */
             memberId: string;
             avatarUrl: string | null;
@@ -4076,12 +4190,14 @@ export interface components {
             schools?: string[];
         };
         FellowSummaryDto: {
+            identityLabel?: string;
             memberId: string | null;
             displayName: string;
             avatarUrl: string | null;
             canOpenCard: boolean;
         };
         InvitedFellowDto: {
+            identityLabel?: string;
             memberId: string | null;
             displayName: string;
             avatarUrl: string | null;
@@ -4122,6 +4238,7 @@ export interface components {
             isRegistered: boolean;
         };
         CommunityRosterMemberDto: {
+            identityLabels?: string[];
             memberId: string;
             userNumber: string;
             displayName: string | null;
@@ -4537,6 +4654,7 @@ export interface components {
             recentReaders: components["schemas"]["ReaderDto"][];
         };
         CircleAuthorDto: {
+            identityLabel?: string;
             id: string;
             displayName: string | null;
             avatarUrl: string | null;
@@ -4695,6 +4813,7 @@ export interface components {
             hasMore: boolean;
         };
         CircleCommentAuthorDto: {
+            identityLabel?: string;
             memberId: string;
             displayName: string | null;
             avatarUrl: string | null;
@@ -5235,6 +5354,84 @@ export interface components {
         ReplacePublicationImageInput: {
             index: number;
             reference: string;
+        };
+        PersonalTitle: {
+            label: string;
+            names: string[];
+            communityId?: string;
+            preferred?: boolean;
+        };
+        PersonalTitlesPage: {
+            items: components["schemas"]["PersonalTitle"][];
+            hasMore: boolean;
+        };
+        FavoriteInput: {
+            communityId: string;
+        };
+        TitleItem: {
+            id: string;
+            name: string;
+            sort: number;
+            active: boolean;
+        };
+        TitleSettings: {
+            version: number;
+            shortName: string;
+            automatic: boolean;
+            defaultId: string;
+            /** @enum {string} */
+            scope: "public" | "platform" | "registered" | "private";
+            circle: boolean;
+        };
+        TitlePage: {
+            items: components["schemas"]["TitleItem"][];
+            hasMore: boolean;
+            settings: components["schemas"]["TitleSettings"];
+            defaultName: string;
+        };
+        TitleEdit: {
+            version: number;
+            id: string;
+            name: string;
+            sort: number;
+            active: boolean;
+        };
+        TitleName: {
+            id: string;
+            name: string;
+        };
+        TitleMember: {
+            memberId: string;
+            revision: string;
+            number: string;
+            name: string;
+            titles: components["schemas"]["TitleName"][];
+        };
+        TitleMembersPage: {
+            version: number;
+            items: components["schemas"]["TitleMember"][];
+            hasMore: boolean;
+        };
+        TitleTarget: {
+            memberId: string;
+            revision: string;
+        };
+        Appointment: {
+            version: number;
+            targets: components["schemas"]["TitleTarget"][];
+            ids: string[];
+        };
+        TitleEvent: {
+            id: string;
+            name: string;
+            action: string;
+            before: string;
+            after: string;
+            time: string;
+        };
+        TitleHistoryPage: {
+            items: components["schemas"]["TitleEvent"][];
+            hasMore: boolean;
         };
         WorkInput: {
             /** @default 0 */
@@ -15992,6 +16189,241 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationReviewDto"];
+                };
+            };
+        };
+    };
+    PersonalTitlesController_mine: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalTitlesPage"];
+                };
+            };
+        };
+    };
+    PersonalTitlesController_card: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                mode?: "simple" | "full";
+            };
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalTitlesPage"];
+                };
+            };
+        };
+    };
+    PersonalTitlesController_favorite: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavoriteInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    TitlesController_catalog: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitlePage"];
+                };
+            };
+        };
+    };
+    TitlesController_edit: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TitleEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    TitlesController_settings: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TitleSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    TitlesController_roster: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleMembersPage"];
+                };
+            };
+        };
+    };
+    TitlesController_assign: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Appointment"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    TitlesController_history: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleHistoryPage"];
                 };
             };
         };

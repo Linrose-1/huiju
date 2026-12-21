@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, onUnmounted } from 'vue'
 import { officeApi, officeLogin, officeError, OfficeError, type OfficeTypes } from '../../services/office'
+import TitleAssignment from './TitleAssignment.vue'
+import TitleSettingsPanel from './TitleSettingsPanel.vue'
 import WorkPanel from './WorkPanel.vue'
 import DelegatePanel from './DelegatePanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
@@ -8,6 +10,7 @@ import PolicyPanel from './PolicyPanel.vue'
 import ChairsPanel from './ChairsPanel.vue'
 import OfficeCode from './OfficeCode.vue'
 
+const titleRevision=ref(0)
 type Row = OfficeTypes['OfficeSummaryDto']
 const actor = ref<OfficeTypes['OfficeLoginDto']>(), selected = ref<Row>(), rows = ref<Row[]>([])
 const tab = ref<'personal'|'linked'|'qr'>('personal'), username = ref(''), password = ref('')
@@ -120,7 +123,9 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
         <h2>{{ selected.name }}</h2>
         <p>{{ selected.owner ? '负责人' : selected.role==='chair'?'会长管理员':selected.role==='operator'?'运营管理员':'助理管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</p>
         <p v-if="selected && !selected.permissions.length" class="desc">暂未分配管理权限，请联系会长管理员</p>
-        <WorkPanel :permissions="selected.permissions" :group="selected.communityId" :token="actor.token" />
+        <TitleSettingsPanel v-if="selected.role==='chair'" :group="selected.communityId" :token="actor.token" @changed="titleRevision++" />
+        <TitleAssignment v-if="selected.permissions.includes('members.title')" :key="titleRevision" :group="selected.communityId" :token="actor.token" />
+        <WorkPanel :key="'daily-'+titleRevision" :permissions="selected.permissions" :group="selected.communityId" :token="actor.token" />
         <AdmissionPanel v-if="selected.permissions.includes('members.join')" :group="selected.communityId" :token="actor.token" />
         <PolicyPanel v-if="selected.owner" :group="selected.communityId" :token="actor.token" @saved="load()" />
         <DelegatePanel v-if="selected.role==='chair'" :token="actor.token" :group="selected.communityId" />

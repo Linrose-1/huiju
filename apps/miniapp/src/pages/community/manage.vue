@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TitleAssignment from './TitleAssignment.vue'
 import WorkPanel from './WorkPanel.vue'
 import DelegatePanel from './DelegatePanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
@@ -127,6 +128,7 @@ onUnload(()=>globalThis.clearInterval(timer))
       <view v-else class="desc">已显示全部管理社群</view>
     </view>
     <view v-if="selected && !selected.permissions.length" class="desc">暂未分配管理权限，请联系会长管理员</view>
+    <TitleAssignment v-if="selected?.permissions.includes('members.title')" :key="'titles-'+selected.communityId" :group="selected.communityId" :bottom="bottom" />
     <WorkPanel v-if="selected" :key="'work-'+selected.communityId+'-'+selected.revision" :permissions="selected.permissions" :group="selected.communityId" :bottom="bottom" @picking="onPickImage" />
     <AdmissionPanel v-if="selected?.permissions.includes('members.join')"  :group="selected.communityId" :bottom="bottom" />
     <PolicyPanel v-if="selected?.owner" :key="'policy-' + selected.communityId" :group="selected.communityId" @saved="load()" />

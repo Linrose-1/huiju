@@ -1,3 +1,4 @@
+import { ShowTitles } from '../communities/title-presenter.js'
 import { Controller, Get, Header, Headers, Param, ParseUUIDPipe, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger'
 import { ConnectionPathDto, ConnectionQuery, FellowListDto } from './fellows-dto.js'
@@ -15,5 +16,6 @@ export class FellowsController {
 
   @Get(':id/connection-path') @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ type: ConnectionPathDto })
+  @ShowTitles('connection')
   path(@Param('id', ParseUUIDPipe) id: string, @Query() query: ConnectionQuery, @Headers('authorization') header?: string) { return this.fellows.path(id, query, header) }
 }
