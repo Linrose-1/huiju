@@ -1,3 +1,4 @@
+import { displayTime } from './board-period.js'
 import { groupLabels } from './title-display.js'
 import { and, count, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
@@ -17,18 +18,18 @@ import type { WorkInput, WorkPage, WorkRow } from './work-dto.js'
 const currency = (amount:number)=>(amount/100).toFixed(2)
 export const dataImage = (file:{type:string;bytes:Buffer})=>'data:'+file.type+';base64,'+file.bytes.toString('base64')
 function item(id:string,cells:unknown[],action?:WorkRow['action']):WorkRow {
-  return {id,cells:cells.map(v=>v instanceof Date?v.toISOString():String(v??'—')),action}
+  return {id,cells:cells.map(v=>v instanceof Date?displayTime(v.getTime()):String(v??'—')),action}
 }
 
 async function roster(tx:Tx,id:string,input:WorkInput,rights:string[],viewer:string):Promise<WorkPage> {
   const activityId = input.activity
   if (!activityId) return stale()
-  const [activity] = await tx.select({title:a.title}).from(a).where(and(eq(a.communityId,id),eq(a.id,activityId),ne(a.lifecycle,'draft')))
+  const [activity] = await tx.select({title:a.title,state:a.lifecycle}).from(a).where(and(eq(a.communityId,id),eq(a.id,activityId),ne(a.lifecycle,'draft')))
   if (!activity) return stale()
   const contact = rights.includes('activity.contact'), custom = rights.includes('activity.answers')
-  const rows = await tx.select({id:reg.id,memberId:m.id,name:m.displayName,number:m.memberNumber,attended:reg.attended,
+  const rows = await tx.select({id:reg.id,memberId:m.id,name:m.displayName,number:m.memberNumber,status:reg.status,attended:reg.attended,registered:reg.currentRegisteredAt,attendedAt:reg.attendedAt,
     ...(contact?{phone:reg.contactPhone}:{})}).from(reg).innerJoin(m,eq(m.id,reg.memberId))
-    .where(and(eq(reg.activityId,activityId),eq(reg.status,'active'))).orderBy(reg.currentRegisteredAt,reg.id)
+    .where(and(eq(reg.activityId,activityId),input.status==='all'?undefined:eq(reg.status,input.status??'active'))).orderBy(reg.currentRegisteredAt,reg.id)
     .limit(input.limit+1).offset(input.offset)
   const fields = custom ? await tx.select({id:questions.id,prompt:questions.prompt}).from(questions)
     .where(eq(questions.activityId,activityId)).orderBy(questions.sortOrder,questions.id) : []
@@ -36,9 +37,11 @@ async function roster(tx:Tx,id:string,input:WorkInput,rights:string[],viewer:str
     inArray(answers.registrationId,rows.map(r=>r.id)),inArray(answers.questionId,fields.map(q=>q.id)))) : []
   const byField = new Map(values.map(v=>[v.registrationId+v.questionId,v.answer]))
   const labels=input.download?new Map():await groupLabels(tx,viewer,rows.map(r=>r.memberId),[id])
-  return {columns:['用户编号','名称','到场',...labels.size?['主要身份']:[],...contact?['报名电话']:[],...fields.map(q=>q.prompt)],
+  const showTitle=!input.download && (!!input.status || labels.size>0)
+  return {columns:['用户编号','名称','到场',...showTitle?['主要身份']:[],...contact?['报名电话']:[],...fields.map(q=>q.prompt),...input.status?['报名状态','报名时间','到场时间']:[]],
     note:activity.title,hasMore:rows.length>input.limit,items:rows.slice(0,input.limit).map(r=>item(r.id,
-      [r.number,r.name,r.attended?'已到场':'未到场',...labels.size?[labels.get(id+'/'+r.memberId)?.[0]]:[],...contact?[r.phone]:[],...fields.map(q=>byField.get(r.id+q.id))]))}
+      [r.number,r.name,activity.state!=='cancelled' && r.status==='active' && r.attended && r.attendedAt && r.attendedAt>=r.registered?'已到场':'未到场',...showTitle?[labels.get(id+'/'+r.memberId)?.[0]]:[],...contact?[r.phone]:[],...fields.map(q=>byField.get(r.id+q.id)??''),...input.status?[activity.state==='cancelled'?'活动已取消':r.status==='active'?'有效报名':'已取消',
+        displayTime(r.registered.getTime()),activity.state!=='cancelled' && r.status==='active' && r.attendedAt && r.attendedAt>=r.registered?displayTime(r.attendedAt.getTime()):'']:[]]))}
 }
 
 // Only events that can be attributed to this community. No platform-wide activity or invitation data.
@@ -53,7 +56,7 @@ async function engagement(tx:Tx,id:string,input:WorkInput):Promise<WorkPage> {
       .innerJoin(events,eq(events.person,cm.memberId)).where(where)
     return {note,columns:['有记录的成员数'],items:[item(id,[row!.total])],hasMore:false}
   }
-  const rows = await tx.select({id:m.id,name:m.displayName,number:cm.userNumber,total:count(),last:sql<string>`MAX(${events.at})`})
+  const rows = await tx.select({id:m.id,name:m.displayName,number:cm.userNumber,total:count(),last:sql<string>`date_format(MAX(${events.at}) + interval 8 hour,'%Y-%m-%d %H:%i:%s')`})
     .from(cm).innerJoin(m,eq(cm.memberId,m.id)).innerJoin(events,eq(events.person,cm.memberId)).where(where)
     .groupBy(m.id,cm.userNumber,m.displayName).orderBy(desc(count()),m.id).limit(input.limit+1).offset(input.offset)
   return {note,columns:['会员编号','名称','行为次数','最近活跃时间'],hasMore:rows.length>input.limit,
@@ -120,7 +123,8 @@ export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[],v
     case 'activity.list': case 'activity.moderate': case 'activity.roster': {
       const details = s==='activity.list'
       const rows = await tx.select({id:a.id,title:a.title,at:a.startsAt,state:a.moderation,
-        ...details?{location:a.location,description:a.description,ends:a.endsAt}:{}}).from(a).where(activity)
+        ...details?{location:a.location,description:a.description,ends:a.endsAt}:{}}).from(a).where(and(activity,
+          input.upcoming?sql`${a.lifecycle}='published' and ${a.startsAt}>=utc_timestamp(3) and ${a.startsAt}<utc_timestamp(3)+interval 24 hour`:undefined))
         .orderBy(desc(a.startsAt),a.id).limit(limit+1).offset(offset)
       return page(['活动','开始时间','展示状态',...details?['结束时间','地点','介绍']:[]],rows.map(r=>item(r.id,
         [r.title,r.at,r.state==='removed'?'已下架':'正常',...details?[r.ends,r.location,r.description]:[]],

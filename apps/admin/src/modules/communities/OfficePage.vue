@@ -3,6 +3,7 @@ import { ref, onUnmounted } from 'vue'
 import { officeApi, officeLogin, officeError, OfficeError, type OfficeTypes } from '../../services/office'
 import TitleAssignment from './TitleAssignment.vue'
 import TitleSettingsPanel from './TitleSettingsPanel.vue'
+import BoardPanel from './BoardPanel.vue'
 import WorkPanel from './WorkPanel.vue'
 import DelegatePanel from './DelegatePanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
@@ -123,9 +124,10 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
         <h2>{{ selected.name }}</h2>
         <p>{{ selected.owner ? '负责人' : selected.role==='chair'?'会长管理员':selected.role==='operator'?'运营管理员':'助理管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</p>
         <p v-if="selected && !selected.permissions.length" class="desc">暂未分配管理权限，请联系会长管理员</p>
+        <BoardPanel v-if="selected.permissions.includes('board.entry')" :key="'board-'+selected.revision" :group="selected.communityId" :token="actor.token" :permissions="selected.permissions" :chair="selected.role==='chair'" />
         <TitleSettingsPanel v-if="selected.role==='chair'" :group="selected.communityId" :token="actor.token" @changed="titleRevision++" />
         <TitleAssignment v-if="selected.permissions.includes('members.title')" :key="titleRevision" :group="selected.communityId" :token="actor.token" />
-        <WorkPanel :key="'daily-'+titleRevision" :permissions="selected.permissions" :group="selected.communityId" :token="actor.token" />
+        <WorkPanel :initial="selected.permissions.includes('board.entry')?undefined:'first'" :key="'daily-'+titleRevision" :permissions="selected.permissions" :group="selected.communityId" :token="actor.token" />
         <AdmissionPanel v-if="selected.permissions.includes('members.join')" :group="selected.communityId" :token="actor.token" />
         <PolicyPanel v-if="selected.owner" :group="selected.communityId" :token="actor.token" @saved="load()" />
         <DelegatePanel v-if="selected.role==='chair'" :token="actor.token" :group="selected.communityId" />
@@ -136,7 +138,7 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
   </main>
 </template>
 <style scoped>
-.office { max-width:960px; margin:auto; padding:32px 20px; color:#193b32; }
+.office { max-width:1100px; margin:auto; padding:32px 20px; color:#193b32; }
 header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; }
 section { background:white; padding:28px; border-radius:16px; box-shadow:0 8px 32px #143d3010; }
 .signin { max-width:420px; margin:5vh auto; }

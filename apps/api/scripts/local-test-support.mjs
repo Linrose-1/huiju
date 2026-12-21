@@ -14,6 +14,17 @@ export const localActors = [
   { key: 'visitor', openId: 'local-member-7', phone: '19900000007', displayName: '未完善资料（测试）' }
 ]
 
+// Only registration suites opt into the disposable self-use server. Keep the normal local target unchanged.
+export function registrationTestTarget(env,args) {
+  if(!args.includes('--self-use-test')) return {databaseUrl:assertLocalTestTarget(env,args),databaseName:'huiju_isolated_test'}
+  const target=new URL(env.TEST_DATABASE_URL || 'invalid:')
+  if(env.NODE_ENV!=='development' || target.protocol!=='mysql:' || target.username!=='selftest' ||
+    target.host!=='127.0.0.1:3328' || target.pathname!=='/yjd_self_11_test' || target.search || target.hash) {
+    throw new Error('Registration suite requires a dedicated self-use test database')
+  }
+  return {databaseUrl:target.href,databaseName:'yjd_self_11_test'}
+}
+
 export function assertLocalTestTarget(env, args) {
   if (env.NODE_ENV !== 'development' || !args.includes('--local-test')) {
     throw new Error('Local test requires NODE_ENV=development and --local-test')

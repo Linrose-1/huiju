@@ -6,6 +6,7 @@ type Item = JoinQueue['items'][number]
 const props = defineProps<{group:string; bottom:number}>()
 const ask = (content:string) => new Promise<boolean>(resolve=>uni.showModal({ title:'处理入群申请',content,success:r=>resolve(r.confirm),fail:()=>resolve(false) }))
 watch(()=>props.bottom,()=>{if (more.value && !error.value) void load(true)})
+const beijingTime = (value:string) => new Date(Date.parse(value)+8*3600000).toISOString().slice(0,16).replace('T',' ')
 const busy = ref(false), more = ref(false), rows = ref<Item[]>([]), error = ref('')
 let generation = 0
 async function load(append = false) {
@@ -45,7 +46,7 @@ onUnmounted(()=>{ generation++ })
     <view class="desc">通过后成为普通成员，不授予在册资格。</view>
     <view v-for="item in rows" :key="item.id" class="entry">
       <view>{{ item.name }} · {{ item.number }}</view>
-      <view class="desc">{{ item.createdAt.slice(0,10) }} · {{ item.invited ? '受邀申请' : '自主申请' }}</view>
+      <view class="desc">{{ beijingTime(item.createdAt) }} · {{ item.invited ? '受邀申请' : '自主申请' }}</view>
       <button class="link" :disabled="busy" @click="decide(item,true)">通过</button>
       <button class="link" :disabled="busy" @click="decide(item,false)">拒绝</button>
     </view>

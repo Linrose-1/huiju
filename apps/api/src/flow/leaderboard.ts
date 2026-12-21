@@ -1,3 +1,4 @@
+import { effectiveAttendance } from './attendance.js'
 import { visibleActivity } from './community-scope.js'
 import { and, asc, count, desc, eq, gte, lt, ne, sql } from 'drizzle-orm'
 import { activities } from '../database/schema/activities.js'
@@ -7,7 +8,7 @@ import { FlowDatabase } from './common.js'
 import type { LeaderboardDto, LeaderboardQuery } from './leaderboard-dto.js'
 
 export const publishedForCount = and(visibleActivity(), eq(activities.lifecycle, 'published'))
-export const attendedForCount = and(publishedForCount, eq(registrations.attended, true), eq(registrations.status, 'active'))
+export const attendedForCount = and(publishedForCount, effectiveAttendance)
 
 export function beijingMonth(now: Date) {
   const offset = 8 * 60 * 60 * 1000

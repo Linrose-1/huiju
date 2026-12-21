@@ -15,7 +15,7 @@ const dialect = new MySqlDialect()
 // This repository double verifies service decisions and query scope, not MySQL locking.
 function fixture() {
   const activity = { id: 'activity', organizerMemberId: 'owner', lifecycle: 'published', moderation: 'normal', activeRegistrationCount: 2, endsAt: new Date('2020-01-01') }
-  const registration = { id: 'registration', activityId: activity.id, status: 'active', attended: false, attendedAt: null as Date | null, attendanceMarkedByMemberId: null as string | null }
+  const registration = { id: 'registration', activityId: activity.id, status: 'active', currentRegisteredAt:new Date(0), attended: false, attendedAt: null as Date | null, attendanceMarkedByMemberId: null as string | null }
   const member = { ...completeMember }
   const locks: unknown[] = []
   const writes: { table: unknown; values: Record<string, unknown> }[] = []

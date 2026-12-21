@@ -11,7 +11,7 @@ import type { IdentityService, Member } from '../src/flow/identity.js'
 
 const member = { id: 'member', kind: 'member', memberNumber: '1001', avatarUrl: '/current.png', displayName: '当前名称', avatarSetByUser: true, nameSetByUser: true, boundPhone: '19900000001' } as Member
 const activity = { id: 'activity', organizerMemberId: member.id, lifecycle: 'published', moderation: 'normal', endsAt: new Date(0) } as typeof activities.$inferSelect
-const registration = { id: 'registration', activityId: activity.id, memberId: member.id, status: 'active', attended: true } as typeof registrations.$inferSelect
+const registration = { id: 'registration', activityId: activity.id, memberId: member.id, status: 'active', attended: true, attendedAt:new Date(100),currentRegisteredAt:new Date(0) } as typeof registrations.$inferSelect
 const comment = { id: 'comment', activityId: activity.id, memberId: member.id, content: '正文', hiddenAt: null, deletedAt: null, createdAt: new Date(0), updatedAt: new Date(0) } as typeof activityComments.$inferSelect
 const review = { ...comment, id: 'review', score: 4 } as typeof activityReviews.$inferSelect
 const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true })
@@ -48,6 +48,9 @@ describe('feedback input and eligibility', () => {
     for (const state of [{ lifecycle: 'cancelled' }, { moderation: 'removed' }]) expect(feedbackReason({ ...activity, ...state } as typeof activity, member)).toContain('不能新增')
   })
 
+  it('rejects a previous registration check-in when reviewing after re-enrollment',()=>{
+    expect(feedbackReason(activity,member,{...registration,currentRegisteredAt:new Date(200)},true)).toContain('标记到场')
+  })
   it('checks review end time, active registration and attended separately', () => {
     expect(feedbackReason({ ...activity, endsAt: new Date(1000) }, member, registration, true, new Date(999))).toContain('结束后')
     expect(feedbackReason({ ...activity, endsAt: new Date(1000) }, member, registration, true, new Date(1000))).toBeNull()

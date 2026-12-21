@@ -11,7 +11,7 @@ it('scopes matches and counts to the authenticated inviter and counts each actua
     sqlite.exec(`
       create table members(id text, kind text, inviter_member_id text, display_name text, avatar_url text, bound_phone text,
         avatar_set_by_user int, name_set_by_user int, industry text, schools text, hometown_city_code text, created_at text);
-      create table registrations(activity_id text, member_id text, status text, attended int);
+      create table registrations(activity_id text, member_id text, status text, attended int,current_registered_at int default 1,attended_at int default 2);
       create table communities(id text, operating_mode text);
       insert into communities values ('legacy', 'open');
       create table activities(community_id text default 'legacy', visibility text default 'platform', id text, organizer_member_id text, lifecycle text);
@@ -19,7 +19,8 @@ it('scopes matches and counts to the authenticated inviter and counts each actua
         ('friend','member','me','青禾','a','2',1,1,'园区运营',null,'440100','2'),
         ('other','member','friend','其他','a','3',1,1,'园区运营',null,'440100','3');
       insert into activities(id, organizer_member_id, lifecycle) values ('p','friend','published'),('d','friend','draft'),('c','friend','cancelled'),('p2','other','published');
-      insert into registrations values ('p2','friend','active',1),('p','friend','active',0),('c','friend','active',1),('p','other','active',1);
+      insert into registrations(activity_id,member_id,status,attended) values ('p2','friend','active',1),('p','friend','active',0),('c','friend','active',1),('p','other','active',1);
+      insert into registrations values ('p','friend','active',1,3,2);
     `)
     const db = drizzle(async (sql, params) => ({
       rows: sqlite.prepare(sql).all(...params.map(p => typeof p === 'boolean' ? Number(p) : p)).map(Object.values),

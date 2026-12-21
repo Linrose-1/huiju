@@ -5,7 +5,7 @@ import { adminApi, errorMessage, formatDate, type AnalyticsMember, type Engageme
 import { useRequestScope } from '../../services/request-scope'
 const route = useRoute()
 const pageSize = 40
-const choices = [{ value: 'all', label: '全部会员' }, { value: 'new', label: '新增会员' }, { value: 'converted', label: '浏览后报名会员' }, { value: 'browse', label: '浏览活跃' }, { value: 'participate', label: '参与活跃' }, { value: 'register', label: '报名' }, { value: 'attend', label: '到场' }, { value: 'publish', label: '发起' }, { value: 'comment', label: '评论' }, { value: 'review', label: '点评' }, { value: 'inactive', label: '长期未参与' }, { value: 'silent', label: '完全沉默' }]
+const choices = [{ value: 'all', label: '全部会员' }, { value: 'new', label: '新增账号' }, { value: 'converted', label: '浏览后报名会员' }, { value: 'browse', label: '浏览活跃' }, { value: 'participate', label: '参与活跃' }, { value: 'register', label: '报名' }, { value: 'attend', label: '到场' }, { value: 'publish', label: '发起' }, { value: 'comment', label: '评论' }, { value: 'review', label: '点评' }, { value: 'inactive', label: '长期未参与' }, { value: 'silent', label: '完全沉默' }]
 const form = ref<EngagementQuery>({ days: route.query.days === '7' ? 7 : 30, behavior: choices.some(v => v.value === route.query.behavior) ? route.query.behavior as EngagementQuery['behavior'] : 'all', profile: 'all', offset: 0 })
 const applied = ref({ ...form.value }), inviter = ref('')
 const inviterOptions = ref<MemberSummary[]>([]), inviterSearch = ref(''), inviterOffset = ref(0), inviterMore = ref(false), inviterLoading = ref(false), inviterError = ref('')
@@ -90,7 +90,7 @@ onMounted(() => load(true))
         placement="bottom-start"
         trigger="click"
         :width="320"
-        content="行为次数按所选周期统计，取消报名仍保留报名行为。长期未参与与完全沉默固定按近 30 天判断。最近活跃显示截至统计期末的最近一次行为。"
+        content="行为次数按所选周期统计，取消报名仍保留报名行为。长期未参与与完全沉默要求账号创建满 30 天，固定按近 30 天判断。最近活跃显示截至统计期末的最近一次行为。"
       >
         <template #reference>
           <el-button
@@ -407,7 +407,7 @@ onMounted(() => load(true))
           v-if="detail"
           class="engagement-profile-grid"
         >
-          <div><dt>入会时间</dt><dd>{{ formatDate(detail.createdAt) }}</dd></div>
+          <div><dt>账号创建时间</dt><dd>{{ formatDate(detail.createdAt) }}</dd></div>
           <div><dt>联系方式</dt><dd>{{ detail.boundPhone || '—' }}</dd></div>
           <div><dt>资源</dt><dd>{{ detail.resources || '—' }}</dd></div>
           <div><dt>需求</dt><dd>{{ detail.needs || '—' }}</dd></div>

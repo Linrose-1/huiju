@@ -1,3 +1,4 @@
+import { effectiveAttendance,hasAttendance } from '../flow/attendance.js'
 import { Injectable } from '@nestjs/common'
 import ExcelJS from 'exceljs'
 import { and, avg, count, countDistinct, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
@@ -39,7 +40,7 @@ export class ActivityReportService {
     const activeIds = pageRows.filter(row => row.lifecycle !== 'cancelled').map(row => row.id)
     const attendance = activeIds.length ? await tx.select({ activityId: registrations.activityId, total: count() })
       .from(registrations)
-      .where(and(inArray(registrations.activityId, activeIds), eq(registrations.status, 'active'), eq(registrations.attended, true)))
+      .where(and(inArray(registrations.activityId, activeIds), effectiveAttendance))
       .groupBy(registrations.activityId) : []
     const countsByActivity = new Map(attendance.map(row => [row.activityId, row.total]))
     const items = pageRows.map(row => ({
@@ -67,7 +68,7 @@ export class ActivityReportService {
     const activity = await this.activity(tx,id)
     const [reading] = await tx.select({ views: count(), visitors: countDistinct(sql`coalesce(concat('member:',${readingVisitors.memberId}),concat('visitor:',${readingVisitors.visitorHash}))`) })
       .from(readingEvents).innerJoin(readingVisitors,eq(readingVisitors.visitorHash,readingEvents.visitorHash)).where(eq(readingEvents.activityId,id))
-    const [attendance] = await tx.select({ total: count() }).from(registrations).where(and(eq(registrations.activityId,id),eq(registrations.status,'active'),eq(registrations.attended,true)))
+    const [attendance] = await tx.select({ total: count() }).from(registrations).where(and(eq(registrations.activityId,id),effectiveAttendance))
     const [reviews] = await tx.select({ total: count(), average: avg(activityReviews.score) }).from(activityReviews)
       .where(and(eq(activityReviews.activityId,id),isNull(activityReviews.deletedAt),isNull(activityReviews.hiddenAt)))
     return { id,title: activity.title,consultationContact: activity.consultationContact,views: reading!.views,visitors: reading!.visitors,
@@ -76,7 +77,7 @@ export class ActivityReportService {
       reviewCount: reviews!.total, averageScore: reviews!.average===null ? null : Math.round(Number(reviews!.average)*100)/100 }
   }
   async registrations(tx: AdminTransaction,id: string,query: ActivityRegistrationQuery): Promise<ActivityRegistrationListDto> {
-    await this.activity(tx,id)
+    const activity=await this.activity(tx,id)
     const where = registrationScope(id, query.status)
     const [total] = await tx.select({ value: count() }).from(registrations).where(where)
     const rows = await tx.select({ registration: registrations, memberNumber: members.memberNumber,displayName: members.displayName })
@@ -87,7 +88,7 @@ export class ActivityReportService {
       .from(registrationAnswers).innerJoin(registrationQuestions,eq(registrationQuestions.id,registrationAnswers.questionId))
       .where(inArray(registrationAnswers.registrationId,rows.map(row=>row.registration.id))).orderBy(registrationQuestions.sortOrder) : []
     return { items: rows.map(({ registration: r,...member })=>({ id:r.id,memberId:r.memberId,...member,status:r.status,contactPhone:r.contactPhone,
-      registeredAt:r.currentRegisteredAt.toISOString(),cancelledAt:r.cancelledAt?.toISOString()??null,attended:r.attended,attendedAt:r.attendedAt?.toISOString()??null,
+      registeredAt:r.currentRegisteredAt.toISOString(),cancelledAt:r.cancelledAt?.toISOString()??null,attended:activity.lifecycle!=='cancelled' && hasAttendance(r),attendedAt:activity.lifecycle!=='cancelled' && hasAttendance(r)?r.attendedAt?.toISOString()??null:null,
       answers:answers.filter(answer=>answer.registrationId===r.id).map(answer=>({ questionId:answer.questionId,prompt:answer.prompt,type:answer.type,answer:answer.answer })) })),total:total!.value,hasMore:query.offset+rows.length<total!.value }
   }
 
@@ -121,6 +122,7 @@ export class ActivityReportService {
   }
 
   private async *registrationExportRows(tx: AdminTransaction, id: string, input: ActivityRegistrationExportInput) {
+    const cancelled=(await this.activity(tx,id)).lifecycle==='cancelled'
     const selected = new Set(input.columns)
     const questionIds = input.columns.filter(key => key.startsWith('question:')).map(key => key.slice('question:'.length))
     const batchSize = 200
@@ -144,9 +146,9 @@ export class ActivityReportService {
       for (const row of rows) {
         const fixed: Record<string, string | null> = {
           displayName: row.displayName || null, memberNumber: row.memberNumber, contactPhone: row.contactPhone,
-          status: row.status === 'active' ? '有效报名' : '已取消', attended: row.attended ? '已到场' : '未到场',
+          status: row.status === 'active' ? '有效报名' : '已取消', attended: !cancelled && hasAttendance({...row,currentRegisteredAt:row.registeredAt}) ? '已到场' : '未到场',
           registeredAt: dateFormat.format(row.registeredAt), cancelledAt: row.cancelledAt && dateFormat.format(row.cancelledAt),
-          attendedAt: row.attendedAt && dateFormat.format(row.attendedAt),
+          attendedAt: !cancelled && hasAttendance({...row,currentRegisteredAt:row.registeredAt}) && row.attendedAt ? dateFormat.format(row.attendedAt) : null,
         }
         yield input.columns.map(key => key.startsWith('question:')
           ? answerValues.get(`${row.id}:${key.slice('question:'.length)}`) ?? null : fixed[key] ?? null)

@@ -40,6 +40,7 @@ export function officeApi(token:string) {
     async delegates(id:string,offset:number) { return readOffice(await client.GET('/api/v1/office/communities/{id}/delegates',{params:{...params(id),query:{offset}}})) },
     async grantHistory(id:string,offset:number) { return readOffice(await client.GET('/api/v1/office/communities/{id}/history',{params:{...params(id),query:{offset}}})) },
     async changeDelegate(id:string,body:OfficeTypes['DelegateChange']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/delegates',{params:params(id),body})) },
+    async board(id:string,body:OfficeTypes['BoardInput']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/board',{params:params(id),body})) },
     async officeWork(id:string,body:OfficeTypes['WorkInput']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/work',{params:params(id),body})) },
     async officeAct(id:string,body:OfficeTypes['WorkAction']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/act',{params:params(id),body})) },
     async officeProof(id:string,body:OfficeTypes['ProofInput']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/proof',{params:params(id),body})) },

@@ -14,7 +14,9 @@ import { changeMembership, setOfficeFees, stale } from '../flow/office-membershi
 import { fail, FlowDatabase } from '../flow/common.js'
 import { record, type Tx } from './common.js'
 import { lockOffice } from './handover.js'
-import { OfficeAccount } from './account.js'
+import { workbook } from './board-file.js'
+import { fieldIndexes } from './board-details.js'
+import { deskToken,OfficeAccount } from './account.js'
 import { authority, denied, delegated } from './rights.js'
 import { dataImage, workData } from './work-data.js'
 import type { OfficeFeeInput, ProofInput, WorkInput, WorkAction } from './work-dto.js'
@@ -45,12 +47,24 @@ export class WorkService {
     const {section,download}=input
     const need=section==='registrations'?'activity.roster':section==='reviews'?'activity.feedback':section
     return this.run(id,header,need,false,async (tx,memberId,rights)=>{
+      if (input.format && (!download || !deskToken(header))) return denied()
       if (download) {
         const extra=downloadRights[section]
         if (!extra || !rights.includes(extra)) return denied()
         await record(tx,{memberId},'data.export',{section,offset:input.offset,activity:input.activity},id)
       }
-      return workData(tx,id,input,rights,memberId)
+      if(!input.format) return workData(tx,id,input,rights,memberId)
+      const page=await workData(tx,id,{...input,offset:0,limit:10000},rights,memberId)
+      if(page.hasMore) return fail('BOARD_EXPORT_SIZE','超过一万条，请缩小导出范围')
+      if(input.expected && JSON.stringify(page.columns)!==JSON.stringify(input.expected)) return stale()
+      const indexes=fieldIndexes(input.fields,page.columns)
+      page.columns=indexes.map(i=>page.columns[i]!)
+      for(const row of page.items) row.cells=indexes.map(i=>row.cells[i]!)
+      if(input.format==='excel') {
+        page.file=await workbook(page.columns,page.items.map(row=>row.cells))
+        page.items=[]
+      }
+      return page
     })
   }
   proof(id:string,input:ProofInput,header?:string) {

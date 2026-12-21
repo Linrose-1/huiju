@@ -20,7 +20,10 @@ describe('operational analytics rules',()=> {
     const query = new MySqlDialect().sqlToQuery(analyticsEvents)
     expect(query.sql).toContain("o.action in ('registered','reregistered')")
     expect(query.sql).toContain('not exists')
-    expect(query.sql).not.toContain("status='active'")
+    for (const branch of query.sql.split('union all').filter(s=>s.includes("'register'"))) {
+      expect(branch).not.toContain("status='active'")
+    }
+    expect(query.sql).toContain("r.status='active' and r.attended=true")
   })
   it('excludes attendance after activity cancellation while retaining successful registration history',()=> {
     const db = new DatabaseSync(':memory:')
@@ -29,14 +32,14 @@ describe('operational analytics rules',()=> {
         create table reading_visitors (visitor_hash text, member_id text);
         create table reading_events (visitor_hash text, activity_id text, recorded_at text);
         create table activities (id text, organizer_member_id text, published_at text, lifecycle text);
-        create table registrations (id text, member_id text, activity_id text, status text, first_registered_at text, attended integer, attended_at text);
+        create table registrations (id text, member_id text, activity_id text, status text, first_registered_at text, current_registered_at text, attended integer, attended_at text);
         create table registration_operations (registration_id text, action text, created_at text);
         create table activity_comments (member_id text, activity_id text, created_at text);
         create table activity_reviews (member_id text, activity_id text, created_at text);
         insert into activities values ('cancel-later','organizer',null,'published'),('keep','organizer',null,'published');
         insert into registrations values
-          ('r1','member1','cancel-later','cancelled','2026-10-01 01:00:00',1,'2026-10-02 01:00:00'),
-          ('r2','member2','keep','active','2026-10-01 01:00:00',1,'2026-10-02 01:00:00');
+          ('r1','member1','cancel-later','cancelled','2026-10-01 01:00:00','2026-10-01 02:00:00',1,'2026-10-02 01:00:00'),
+          ('r2','member2','keep','active','2026-10-01 01:00:00','2026-10-01 02:00:00',1,'2026-10-02 01:00:00');
         insert into registration_operations values
           ('r1','registered','2026-10-01 01:00:00'),
           ('r1','reregistered','2026-10-01 02:00:00'),
@@ -44,6 +47,8 @@ describe('operational analytics rules',()=> {
       `)
       const events = new MySqlDialect().sqlToQuery(analyticsEvents).sql
       const attendance = db.prepare(`with events as (${events}) select memberId from events where behavior='attend' order by memberId`)
+      expect(attendance.all()).toEqual([{ memberId:'member2' }])
+      db.exec("update registrations set status='active' where id='r1'")
       expect(attendance.all()).toEqual([{ memberId:'member1' },{ memberId:'member2' }])
       db.exec("update activities set lifecycle='cancelled' where id='cancel-later'")
       expect(attendance.all()).toEqual([{ memberId:'member2' }])

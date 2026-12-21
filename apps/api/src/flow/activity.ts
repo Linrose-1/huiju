@@ -19,6 +19,7 @@ import { ContentSafetyService } from '../content-safety/service.js'
 import { activities, registrationQuestions } from '../database/schema/activities.js'
 import { members } from '../database/schema/members.js'
 import { readingEvents, readingVisitors } from '../database/schema/interactions.js'
+import { resetAttendance, archiveAttendance } from './attendance.js'
 import { registrations, registrationAnswers, registrationOperations } from '../database/schema/registrations.js'
 import { fail, FlowDatabase } from './common.js'
 import { complete, IdentityService } from './identity.js'
@@ -484,9 +485,11 @@ export class ActivityService {
         if (now >= activity.startsAt) {
           fail('CANCELLATION_CLOSED', '活动已开始，不能取消报名', 409)
         }
+        await archiveAttendance(tx,existing,now)
         await tx
           .update(registrations)
           .set({
+            ...resetAttendance,
             status: 'cancelled',
             cancelledAt: now
           })
@@ -532,9 +535,11 @@ export class ActivityService {
         const inviteId = specialInviteCode ? await this.specialInvites.prepare(tx, activity, specialInviteCode, owner.boundPhone!) : null
         const feeQualification = inviteId ? 'invited_free' as const : 'ordinary' as const
         if (existing) {
+          await archiveAttendance(tx,existing,now)
           await tx
             .update(registrations)
             .set({
+              ...resetAttendance,
               status: 'active',
               contactPhone,
               feeQualification,

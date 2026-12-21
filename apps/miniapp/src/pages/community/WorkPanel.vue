@@ -2,7 +2,7 @@
 import { ref, computed, onUnmounted, watch } from 'vue'
 import { api as client, errorMessage as message } from '@/services/api'
 import type { OfficeTypes } from '@/services/api/types'
-const props = defineProps<{group:string;permissions:string[];bottom:number}>()
+const props = defineProps<{group:string;permissions:string[];bottom:number;initial?:string;upcoming?:boolean}>()
 async function confirmAction(title:string,content:string) {
   return (await uni.showModal({title,content,confirmText:'确认',cancelText:'取消'})).confirm
 }
@@ -40,6 +40,9 @@ const verbs={register:'认定在册',revoke:'撤销在册',remove:'移出社群'
   hideComment:'隐藏评论',hideReview:'隐藏点评',removePost:'下架帖子',restorePost:'恢复帖子',open:'查看名单'}
 const menu=computed(()=>['会员','活动','商友圈','会费'].map(area=>({area,
   links:tabs.filter(tab=>tab.area===area && props.permissions.includes(tab.key))})).filter(group=>group.links.length))
+const upcoming=ref(props.upcoming??false)
+const rosterFilters=[{key:'active',label:'有效报名'},{key:'cancelled',label:'已取消'},{key:'all',label:'全部报名'}] as const
+const rosterStatus=ref<'all'|'active'|'cancelled'>('active')
 const section=ref<Section>(),activity=ref<string>(),busy=ref(false),error=ref(''),notice=ref('')
 const rows=ref<Row[]>([]),columns=ref<string[]>([]),more=ref(false),note=ref(''),ready=ref(false)
 const target=ref<Row>(),proof=ref(''),reason=ref(''),qr=ref('')
@@ -60,7 +63,7 @@ async function load(append=false) {
     note.value=qr.value=''; upload.value=undefined
   }
   try {
-    const result=await client.officeWork(props.group,{section:section.value,activity:activity.value,offset:rows.value.length,limit:20})
+    const result=await client.officeWork(props.group,{section:section.value,activity:activity.value,upcoming:upcoming.value,status:section.value==='registrations'?rosterStatus.value:undefined,offset:rows.value.length,limit:20})
     if (!active) return
     rows.value.push(...result.items.filter(item=>!rows.value.some(r=>r.id===item.id)))
     columns.value=result.columns; note.value=result.note||''; more.value=result.hasMore; ready.value=true
@@ -75,6 +78,8 @@ async function load(append=false) {
 }
 function choose(next:Section,id?:string) {
   if (busy.value) return
+  upcoming.value=false
+  rosterStatus.value='active'
   section.value=next; activity.value=id; notice.value=''
   void load()
 }
@@ -134,6 +139,10 @@ async function pickImage() {
 }
 watch(()=>props.bottom,()=>{if (!target.value && !error.value) void load(true)})
 
+if (props.initial) {
+  const initial=tabs.find(t=>t.section===props.initial && props.permissions.includes(t.key))
+  if(initial) {section.value=initial.section;void load()}
+}
 </script>
 <template>
   <view v-if="menu.length" class="sheet">
@@ -144,8 +153,12 @@ watch(()=>props.bottom,()=>{if (!target.value && !error.value) void load(true)})
     </view>
     <view v-if="section" class="entry">
       <view v-if="!target" class="bar">
+        <button v-if="upcoming" :disabled="busy" @click="choose('activity.list')">24 小时内开始 · 查看全部</button>
         <button v-if="section==='registrations'" :disabled="busy" @click="choose('activity.roster')">返回场次</button>
         <button :disabled="busy" @click="load()">刷新</button>
+        <view v-if="section==='registrations'" class="bar">
+          <button v-for="s in rosterFilters" :key="s.key" :disabled="busy" :class="{primary:rosterStatus===s.key}" @click="rosterStatus=s.key;load()">{{s.label}}</button>
+        </view>
       </view>
       <view v-if="note" class="desc">{{ note }}</view>
       <view v-if="notice" class="desc">{{ notice }}</view>

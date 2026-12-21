@@ -16895,6 +16895,59 @@
         ]
       }
     },
+    "/api/v1/office/communities/{id}/board": {
+      "post": {
+        "operationId": "BoardController_query",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BoardInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "office"
+        ]
+      }
+    },
     "/api/v1/member-titles/mine": {
       "get": {
         "operationId": "PersonalTitlesController_mine",
@@ -27261,6 +27314,288 @@
           "reference"
         ]
       },
+      "BoardInput": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "number",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "limit": {
+            "type": "number",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "board": {
+            "type": "string",
+            "enum": [
+              "chair",
+              "ops"
+            ]
+          },
+          "area": {
+            "type": "string",
+            "enum": [
+              "overview",
+              "growth",
+              "rank",
+              "active",
+              "activity",
+              "circle",
+              "fees",
+              "service",
+              "tasks"
+            ]
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "today",
+              "yesterday",
+              "week",
+              "rolling",
+              "month",
+              "last",
+              "quarter",
+              "year",
+              "custom"
+            ]
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": "number"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "search": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "pulse",
+              "full",
+              "rows",
+              "image",
+              "excel"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "board",
+          "area",
+          "period"
+        ]
+      },
+      "BoardMetric": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "string"
+          },
+          "annual": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "area": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ]
+      },
+      "BoardTask": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "count"
+        ]
+      },
+      "BoardPoint": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ]
+      },
+      "BoardSeries": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardPoint"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "points"
+        ]
+      },
+      "BoardDetail": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "downloadable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "downloadable"
+        ]
+      },
+      "BoardRow": {
+        "type": "object",
+        "properties": {
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "cells"
+        ]
+      },
+      "BoardResult": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "number"
+          },
+          "updated": {
+            "type": "string"
+          },
+          "range": {
+            "type": "string"
+          },
+          "current": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardMetric"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardTask"
+            }
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardMetric"
+            }
+          },
+          "charts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardSeries"
+            }
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardDetail"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardRow"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "file": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asOf",
+          "updated",
+          "range",
+          "current",
+          "tasks",
+          "metrics",
+          "charts",
+          "details",
+          "notes",
+          "columns",
+          "rows",
+          "hasMore"
+        ]
+      },
       "PersonalTitle": {
         "type": "object",
         "properties": {
@@ -27634,6 +27969,36 @@
           },
           "download": {
             "type": "boolean"
+          },
+          "upcoming": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "all",
+              "active",
+              "cancelled"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "excel",
+              "image"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "expected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -27678,6 +28043,9 @@
       "WorkPage": {
         "type": "object",
         "properties": {
+          "file": {
+            "type": "string"
+          },
           "columns": {
             "type": "array",
             "items": {

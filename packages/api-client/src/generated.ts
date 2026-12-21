@@ -2788,6 +2788,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/office/communities/{id}/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BoardController_query"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/member-titles/mine": {
         parameters: {
             query?: never;
@@ -5355,6 +5371,70 @@ export interface components {
             index: number;
             reference: string;
         };
+        BoardInput: {
+            /** @default 0 */
+            offset: number;
+            /** @default 20 */
+            limit: number;
+            /** @enum {string} */
+            board: "chair" | "ops";
+            /** @enum {string} */
+            area: "overview" | "growth" | "rank" | "active" | "activity" | "circle" | "fees" | "service" | "tasks";
+            /** @enum {string} */
+            period: "today" | "yesterday" | "week" | "rolling" | "month" | "last" | "quarter" | "year" | "custom";
+            from?: string;
+            to?: string;
+            asOf?: number;
+            detail?: string;
+            search?: string;
+            /** @enum {string} */
+            mode?: "pulse" | "full" | "rows" | "image" | "excel";
+            fields?: number[];
+        };
+        BoardMetric: {
+            label: string;
+            value: string;
+            previous?: string;
+            annual?: string;
+            detail?: string;
+            area?: string;
+        };
+        BoardTask: {
+            key: string;
+            label: string;
+            count: number;
+        };
+        BoardPoint: {
+            label: string;
+            value: number;
+        };
+        BoardSeries: {
+            label: string;
+            points: components["schemas"]["BoardPoint"][];
+        };
+        BoardDetail: {
+            key: string;
+            label: string;
+            downloadable: boolean;
+        };
+        BoardRow: {
+            cells: string[];
+        };
+        BoardResult: {
+            asOf: number;
+            updated: string;
+            range: string;
+            current: components["schemas"]["BoardMetric"][];
+            tasks: components["schemas"]["BoardTask"][];
+            metrics: components["schemas"]["BoardMetric"][];
+            charts: components["schemas"]["BoardSeries"][];
+            details: components["schemas"]["BoardDetail"][];
+            notes: string[];
+            columns: string[];
+            rows: components["schemas"]["BoardRow"][];
+            hasMore: boolean;
+            file?: string;
+        };
         PersonalTitle: {
             label: string;
             names: string[];
@@ -5442,6 +5522,13 @@ export interface components {
             section: "members.stats" | "members.active" | "members.list" | "members.profile" | "members.rank" | "members.links" | "members.actions" | "members.free" | "members.register" | "members.revoke" | "members.remove" | "activity.stats" | "activity.list" | "activity.roster" | "activity.moderate" | "activity.feedback" | "reviews" | "circle.stats" | "circle.list" | "circle.review" | "circle.moderate" | "fees.follow" | "fees.review" | "fees.ledger" | "fees.settings" | "registrations";
             activity?: string;
             download?: boolean;
+            upcoming?: boolean;
+            /** @enum {string} */
+            status?: "all" | "active" | "cancelled";
+            /** @enum {string} */
+            format?: "excel" | "image";
+            fields?: number[];
+            expected?: string[];
         };
         WorkRow: {
             id: string;
@@ -5450,6 +5537,7 @@ export interface components {
             action?: "register" | "revoke" | "remove" | "free" | "paid" | "unpublish" | "restore" | "hideComment" | "hideReview" | "removePost" | "restorePost" | "open";
         };
         WorkPage: {
+            file?: string;
             columns: string[];
             items: components["schemas"]["WorkRow"][];
             hasMore: boolean;
@@ -16189,6 +16277,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationReviewDto"];
+                };
+            };
+        };
+    };
+    BoardController_query: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardResult"];
                 };
             };
         };

@@ -72,7 +72,7 @@ describe('content approval is enforced by public writes', () => {
 
   it('screens activity comments, reviews and edits before records change', async () => {
     const old = { memberId: member.id, deletedAt: null }
-    const { db, database } = databaseStub([activity], [{ ...activity, endsAt: new Date(0) }], [{ status: 'active', attended: true }], [], [old])
+    const { db, database } = databaseStub([activity], [{ ...activity, endsAt: new Date(0) }], [{ status: 'active', attended: true, currentRegisteredAt:new Date(0), attendedAt:new Date(1) }], [], [old])
     const { checkText, service: safety } = safetyStub()
     checkText.mockRejectedValue(rejected)
     const feedback = new FeedbackService(database, identity, safety)

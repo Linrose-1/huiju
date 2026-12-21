@@ -9,9 +9,9 @@ import { fileURLToPath, URL } from 'node:url'
 import { NestFactory } from '@nestjs/core'
 import ExcelJS from 'exceljs'
 import { createConnection } from 'mysql2/promise'
-import { assertLocalTestTarget } from './local-test-support.mjs'
+import { registrationTestTarget } from './local-test-support.mjs'
 
-const databaseUrl = assertLocalTestTarget(process.env, process.argv)
+const {databaseUrl,databaseName} = registrationTestTarget(process.env, process.argv)
 process.env.DATABASE_URL = databaseUrl
 process.env.ADMIN_ALLOW_LOCAL_HTTP = 'true'
 process.env.ADMIN_ORIGIN = 'http://127.0.0.1:0'
@@ -35,7 +35,7 @@ let app, keepFixture = false
 
 try {
   const [[target]] = await db.query('SELECT DATABASE() db, @@port port')
-  assert.deepEqual(target, { db: 'huiju_isolated_test', port: 3306 })
+  assert.deepEqual(target, { db: databaseName, port: 3306 })
   await db.beginTransaction()
   const [[root]] = await db.query("SELECT id FROM members WHERE kind='platform_root' LIMIT 1")
   assert.ok(root?.id)

@@ -18,7 +18,7 @@ export function comparison(key: string, current: number, previous: number): Anal
 export const analyticsEvents = sql`select v.member_id memberId, e.activity_id activityId, e.recorded_at eventTime, 'browse' behavior from reading_events e join reading_visitors v on v.visitor_hash=e.visitor_hash
 union all select r.member_id, r.activity_id, o.created_at, 'register' from registration_operations o join registrations r on r.id=o.registration_id where o.action in ('registered','reregistered')
 union all select r.member_id, r.activity_id, r.first_registered_at, 'register' from registrations r where not exists (select 1 from registration_operations o where o.registration_id=r.id and o.action in ('registered','reregistered'))
-union all select r.member_id, r.activity_id, r.attended_at, 'attend' from registrations r join activities a on a.id=r.activity_id where r.attended=true and r.attended_at is not null and a.lifecycle<>'cancelled'
+union all select r.member_id, r.activity_id, r.attended_at, 'attend' from registrations r join activities a on a.id=r.activity_id where r.status='active' and r.attended=true and r.attended_at>=r.current_registered_at and a.lifecycle<>'cancelled'
 union all select organizer_member_id, id, published_at, 'publish' from activities where published_at is not null
 union all select member_id, activity_id, created_at, 'comment' from activity_comments
 union all select member_id, activity_id, created_at, 'review' from activity_reviews`

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, onUnmounted } from 'vue'
+import TableDownload from './TableDownload.vue'
 import { ElMessageBox } from 'element-plus'
 import { officeApi, officeError as message, type OfficeTypes } from '../../services/office'
-const props = defineProps<{group:string;permissions:string[];token:string}>()
+const props = defineProps<{group:string;permissions:string[];token:string;initial?:string;upcoming?:boolean}>()
 const client = officeApi(props.token)
 async function confirmAction(title:string,content:string) {
   return ElMessageBox.confirm(content,title,{type:'warning',confirmButtonText:'确认',cancelButtonText:'取消'}).then(()=>true,()=>false)
@@ -41,6 +42,9 @@ const verbs={register:'认定在册',revoke:'撤销在册',remove:'移出社群'
   hideComment:'隐藏评论',hideReview:'隐藏点评',removePost:'下架帖子',restorePost:'恢复帖子',open:'查看名单'}
 const menu=computed(()=>['会员','活动','商友圈','会费'].map(area=>({area,
   links:tabs.filter(tab=>tab.area===area && props.permissions.includes(tab.key))})).filter(group=>group.links.length))
+const upcoming=ref(props.upcoming??false)
+const rosterFilters=[{key:'active',label:'有效报名'},{key:'cancelled',label:'已取消'},{key:'all',label:'全部报名'}] as const
+const rosterStatus=ref<'all'|'active'|'cancelled'>('active')
 const section=ref<Section>(),activity=ref<string>(),busy=ref(false),error=ref(''),notice=ref('')
 const rows=ref<Row[]>([]),columns=ref<string[]>([]),more=ref(false),note=ref(''),ready=ref(false)
 const target=ref<Row>(),proof=ref(''),reason=ref(''),qr=ref('')
@@ -61,7 +65,7 @@ async function load(append=false) {
     note.value=qr.value=''; upload.value=undefined
   }
   try {
-    const result=await client.officeWork(props.group,{section:section.value,activity:activity.value,offset:rows.value.length,limit:20})
+    const result=await client.officeWork(props.group,{section:section.value,activity:activity.value,upcoming:upcoming.value,status:section.value==='registrations'?rosterStatus.value:undefined,offset:rows.value.length,limit:20})
     if (!active) return
     rows.value.push(...result.items.filter(item=>!rows.value.some(r=>r.id===item.id)))
     columns.value=result.columns; note.value=result.note||''; more.value=result.hasMore; ready.value=true
@@ -76,6 +80,8 @@ async function load(append=false) {
 }
 function choose(next:Section,id?:string) {
   if (busy.value) return
+  upcoming.value=false
+  rosterStatus.value='active'
   section.value=next; activity.value=id; notice.value=''
   void load()
 }
@@ -139,6 +145,13 @@ const canExport=computed(()=>{
     section.value==='registrations'?'activity.export':section.value==='fees.ledger'?'fees.export':''
   return props.permissions.includes(key)
 })
+const exportColumns=computed(()=>columns.value.filter((_,i)=>i!==3 ||
+  !(section.value==='members.list' && columns.value[3]==='身份（主要在前）' || section.value==='registrations')))
+async function exportWork(format:'excel'|'image',fields:number[]) {
+  const result=await client.officeWork(props.group,{section:section.value!,activity:activity.value,offset:0,limit:100,download:true,
+    status:section.value==='registrations'?rosterStatus.value:undefined,format,fields,expected:exportColumns.value})
+  return {columns:result.columns,cells:result.items.map(row=>row.cells),file:result.file}
+}
 function csvCell(value:string) {
   const safe=/^[\s\uFEFF]*[=+@-]/.test(value)?"'"+value:value
   return '"'+safe.replaceAll('"','""')+'"'
@@ -151,7 +164,7 @@ async function download() {
     if (!await confirmAction('导出当前数据','请妥善保管，仅用于本社群管理') || !active) return
     let offset=0
     while (active) {
-      const page=await client.officeWork(props.group,{section:section.value,activity:activity.value,offset,limit:100,download:true})
+      const page=await client.officeWork(props.group,{section:section.value,activity:activity.value,offset,limit:100,status:section.value==='registrations'?rosterStatus.value:undefined,download:true})
       if (!active) return
       if (!offset) cells.push(page.columns)
       if (page.columns.join('\n')!==cells[0].join('\n')) {error.value='权限或字段已变化，请刷新后再导出';return}
@@ -169,6 +182,10 @@ async function download() {
   finally {busy.value=false}
 }
 
+if (props.initial) {
+  const initial=tabs.find(t=>(props.initial==='first' || t.section===props.initial) && props.permissions.includes(t.key))
+  if(initial) {section.value=initial.section;void load()}
+}
 </script>
 <template>
   <div v-if="menu.length" class="sheet">
@@ -179,9 +196,14 @@ async function download() {
     </div>
     <div v-if="section" class="entry">
       <div v-if="!target" class="bar">
+        <button v-if="upcoming" :disabled="busy" @click="choose('activity.list')">24 小时内开始 · 查看全部</button>
         <button v-if="section==='registrations'" :disabled="busy" @click="choose('activity.roster')">返回场次</button>
         <button :disabled="busy" @click="load()">刷新</button>
+        <div v-if="section==='registrations'" class="bar">
+          <button v-for="s in rosterFilters" :key="s.key" :disabled="busy" :class="{primary:rosterStatus===s.key}" @click="rosterStatus=s.key;load()">{{s.label}}</button>
+        </div>
         <button v-if="canExport && ready && rows.length" :disabled="busy" @click="download">导出当前列表</button>
+        <TableDownload v-if="canExport && ready && rows.length && !busy" :request="exportWork" :columns="exportColumns" :title="(note && section==='registrations'?note+' · 报名名单':'社群明细')"/>
       </div>
       <div v-if="note" class="desc">{{ note }}</div>
       <div v-if="notice" class="desc">{{ notice }}</div>
@@ -189,7 +211,7 @@ async function download() {
         <div class="title">{{ verbs[target.action] }}</div>
         <div v-for="(value,index) in target.cells" :key="index">{{ columns[index] }} · {{ value }}</div>
         <img alt="缴费凭证" v-if="proof" class="picture" :src="proof" />
-        <spanarea v-if="needReason" v-model="reason" placeholder="填写处理原因" :maxlength="500" />
+        <textarea v-if="needReason" v-model="reason" placeholder="填写处理原因" :maxlength="500" />
         <div class="bar">
           <button v-if="target.action!=='paid'||proof" class="primary" :disabled="busy" @click="submit">{{ verbs[target.action] }}</button>
           <button v-else :disabled="busy" @click="start(target)">重新加载凭证</button>
@@ -205,7 +227,7 @@ async function download() {
           <div>每人会费（元）</div>
           <input v-model="amount" placeholder="请输入金额" :maxlength="11" />
           <div>线下收款说明</div>
-          <spanarea v-model="instructions" placeholder="请填写缴费方式及核对说明" :maxlength="1000" />
+          <textarea v-model="instructions" placeholder="请填写缴费方式及核对说明" :maxlength="1000" />
           <div>收款码</div>
           <img alt="收款码" v-if="qr" :src="qr" class="picture" />
           <input type="file" :disabled="busy" accept="image/png,image/jpeg" @change="pickImage" />

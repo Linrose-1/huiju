@@ -6,6 +6,7 @@ type Item = OfficeTypes['JoinItem']
 const props = defineProps<{group:string; token:string}>()
 const api = officeApi(props.token)
 const ask = (content:string) => ElMessageBox.confirm(content,'处理入群申请',{ confirmButtonText:'确认', cancelButtonText:'取消' }).then(()=>true,()=>false)
+const beijingTime = (value:string) => new Date(Date.parse(value)+8*3600000).toISOString().slice(0,16).replace('T',' ')
 const busy = ref(false), more = ref(false), rows = ref<Item[]>([]), error = ref('')
 let generation = 0
 async function load(append = false) {
@@ -45,7 +46,7 @@ onUnmounted(()=>{ generation++ })
     <div class="desc">通过后成为普通成员，不授予在册资格。</div>
     <div v-for="item in rows" :key="item.id" class="entry">
       <div>{{ item.name }} · {{ item.number }}</div>
-      <div class="desc">{{ item.createdAt.slice(0,10) }} · {{ item.invited ? '受邀申请' : '自主申请' }}</div>
+      <div class="desc">{{ beijingTime(item.createdAt) }} · {{ item.invited ? '受邀申请' : '自主申请' }}</div>
       <el-button link type="primary" class="link" :disabled="busy" @click="decide(item,true)">通过</el-button>
       <el-button link type="primary" class="link" :disabled="busy" @click="decide(item,false)">拒绝</el-button>
     </div>

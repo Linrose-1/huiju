@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import console from 'node:console'
 import { randomBytes, randomUUID } from 'node:crypto'
 import process from 'node:process'
-import { NestFactory } from '@nestjs/core'
+import { Test } from '@nestjs/testing'
 import { createConnection } from 'mysql2/promise'
-import { assertLocalTestTarget, useIsolatedTestMedia } from './local-test-support.mjs'
+import { registrationTestTarget, useIsolatedTestMedia } from './local-test-support.mjs'
 
-const databaseUrl = assertLocalTestTarget(process.env, process.argv)
+const {databaseUrl,databaseName} = registrationTestTarget(process.env, process.argv)
 process.env.DATABASE_URL = databaseUrl
 useIsolatedTestMedia(process.env)
 const { AppModule } = await import('../dist/app.module.js')
@@ -22,7 +22,7 @@ let checks = 0
 
 try {
   const [[target]] = await db.query('SELECT DATABASE() db, @@port port')
-  assert.deepEqual(target, { db: 'huiju_isolated_test', port: 3306 })
+  assert.deepEqual(target, { db: databaseName, port: 3306 })
   const [[root]] = await db.query("SELECT id FROM members WHERE kind='platform_root' LIMIT 1")
   assert.ok(root?.id)
   async function actor(label, phone, organizer = false) {
@@ -42,7 +42,19 @@ try {
   const organizer = await actor('org', '19900031001', true)
   const first = await actor('first', '19900031002')
   const second = await actor('second', '19900031003')
-  app = await NestFactory.create(AppModule, { logger: false })
+  // Keep the real content service and its identity lookup. The isolated suite never calls WeChat.
+  const {WechatAdapter}=await import('../dist/flow/wechat.js')
+  process.env.WECHAT_MINIAPP_APP_ID='test-'+stamp
+  for(const person of members) await db.execute('INSERT INTO wechat_identities(id,member_id,app_id,open_id) VALUES (?,?,?,?)',
+    [randomUUID(),person,process.env.WECHAT_MINIAPP_APP_ID,'test-'+person])
+  const module=await Test.createTestingModule({imports:[AppModule]}).overrideProvider(WechatAdapter).useValue({
+    async checkContentText(openId,scene,text) {
+      assert.ok(members.some(person=>openId==='test-'+person))
+      assert.ok(scene && text)
+      return 'pass'
+    }
+  }).compile()
+  app=module.createNestApplication({logger:false})
   app.setGlobalPrefix('api/v1')
   await app.listen(0, '127.0.0.1')
   const base = `${await app.getUrl()}/api/v1`

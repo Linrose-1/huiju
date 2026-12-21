@@ -1,3 +1,4 @@
+import { hasAttendance } from './attendance.js'
 import { visibleActivity } from './community-scope.js'
 import { Inject, Injectable } from '@nestjs/common'
 import { and, avg, count, desc, eq, isNotNull, isNull } from 'drizzle-orm'
@@ -26,7 +27,7 @@ export function feedbackReason(activity: Activity, member: Member | null | undef
   if (!complete(member)) return '请先完善手机号、头像和用户名称'
   if (activity.lifecycle !== 'published' || activity.moderation === 'removed') return '活动已取消或下架，不能新增评论或点评'
   if (review && now < activity.endsAt) return '活动结束后才可点评'
-  if (review && (!registration || registration.status !== 'active' || !registration.attended)) return '仅已报名并被发起人标记到场的参加者可点评'
+  if (review && (!registration || !hasAttendance(registration))) return '仅已报名并被发起人标记到场的参加者可点评'
   return null
 }
 

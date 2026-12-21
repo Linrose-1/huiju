@@ -5,7 +5,7 @@ import { adminApi, errorMessage, type AnalyticsDashboard } from '../../services/
 import { useRequestScope } from '../../services/request-scope'
 const days = ref<7 | 30>(30), loading = ref(false), error = ref(''), data = ref<AnalyticsDashboard | null>(null)
 const router = useRouter(), begin = useRequestScope()
-const labels: Record<string, string> = { newMembers: '新增会员', browsingMembers: '浏览活跃人数', participatingMembers: '参与活跃人数', registeredMembers: '报名人数', attendedMembers: '到场人数', publishedActivities: '发布活动数', anonymousViews: '匿名浏览次数', anonymousVisitors: '匿名浏览人数', inactiveMembers: '长期未参与人数', silentMembers: '完全沉默人数', convertedMembers: '浏览后报名人数', browseRegistrationRate: '浏览后报名转化率' }
+const labels: Record<string, string> = { newMembers: '新增账号', browsingMembers: '浏览活跃人数', participatingMembers: '参与活跃人数', registeredMembers: '报名人数', attendedMembers: '到场人数', publishedActivities: '发布活动数', anonymousViews: '匿名浏览次数', anonymousVisitors: '匿名浏览人数', inactiveMembers: '长期未参与人数', silentMembers: '完全沉默人数', convertedMembers: '浏览后报名人数', browseRegistrationRate: '浏览后报名转化率' }
 const behaviors: Record<string, string> = { publish: '发起活动', register: '报名', attend: '到场', comment: '评论', review: '点评' }
 const targets: Record<string, string> = { newMembers: 'new', convertedMembers: 'converted', browseRegistrationRate: 'converted', publishedActivities: 'publish', browsingMembers: 'browse', participatingMembers: 'participate', registeredMembers: 'register', attendedMembers: 'attend', inactiveMembers: 'inactive', silentMembers: 'silent' }
 const metricGroups = [
@@ -16,7 +16,7 @@ const metrics = computed(() => new Map(data.value?.metrics.map(metric => [metric
 const series = [
   { key: 'browsingMembers' as const, label: '浏览活跃', color: '#3979a1', dash: '' },
   { key: 'participatingMembers' as const, label: '参与活跃', color: '#9b641f', dash: '6 3' },
-  { key: 'newMembers' as const, label: '新增会员', color: '#247552', dash: '2 3' },
+  { key: 'newMembers' as const, label: '新增账号', color: '#247552', dash: '2 3' },
 ]
 const max = computed(() => Math.max(1, ...(data.value?.trend.flatMap(v => [v.newMembers, v.browsingMembers, v.participatingMembers]) ?? [])))
 const chartStep = computed(() => Math.ceil(max.value / 4))
@@ -40,6 +40,11 @@ function value(key: string, current: number) { return key === 'browseRegistratio
 function change(metric: AnalyticsDashboard['metrics'][number]) { return metric.changePercent === null ? (metric.current > 0 ? '新增' : '无变化') : `${metric.changePercent > 0 ? '+' : ''}${metric.changePercent.toFixed(1)}%` }
 function comparison(metric: AnalyticsDashboard['metrics'][number]) {
   const rate = metric.key === 'browseRegistrationRate'
+  if (rate) {
+    const views = data.value?.metrics.find(v => v.key === 'browsingMembers')
+    if (!views?.previous) return '上期暂无浏览 · 环比 —'
+    if (!views.current) return `上期 ${metric.previous.toFixed(1)}% · 本期暂无浏览 · 环比 —`
+  }
   const previous = rate ? `${metric.previous.toFixed(1)}%` : metric.previous.toLocaleString()
   const delta = `${metric.delta > 0 ? '+' : ''}${Number(metric.delta.toFixed(1))}${rate ? '个百分点' : ''}`
   return `上期 ${previous} · 增减 ${delta} · ${change(metric)}`
@@ -176,7 +181,7 @@ onMounted(load)
             class="trend"
             viewBox="0 0 630 208"
             role="img"
-            aria-label="每日新增会员、浏览活跃、参与活跃人数趋势"
+            aria-label="每日新增账号、浏览活跃、参与活跃人数趋势"
           >
             <text
               x="34"
@@ -237,7 +242,7 @@ onMounted(load)
                 />
                 <el-table-column
                   prop="newMembers"
-                  label="新增会员"
+                  label="新增账号"
                   min-width="84"
                 />
                 <el-table-column
@@ -296,7 +301,8 @@ onMounted(load)
         <ul class="muted">
           <li>浏览活跃与参与活跃人数可重叠，不能相加。</li>
           <li>报名按周期内成功报名行为统计，取消后保留历史行为。</li>
-          <li>长期未参与指入会满 30 天且近 30 天无参与，完全沉默还需近 30 天无浏览。</li>
+          <li>新增账号以平台账号创建时间计算，可能包含资料未完善的游客。社群加入和正式在册人数见社群看板。</li>
+          <li>长期未参与指账号创建满 30 天且近 30 天无参与，完全沉默还需近 30 天无浏览。</li>
           <li
             v-for="note in data.coverageNotes"
             :key="note"

@@ -1,3 +1,5 @@
+import { BoardController } from './board.js'
+import { BoardRollup } from './board-daily.js'
 import { Module } from '@nestjs/common'
 import { AdminModule } from '../admin/admin.module.js'
 import { DatabaseModule } from '../database/database.module.js'
@@ -32,7 +34,7 @@ import { PersonalTitlesController } from './personal-titles.js'
 
 @Module({
   imports: [ActivitiesModule, CircleModule, FeedbackModule, DatabaseModule, IdentityModule, AdminModule],
-  controllers: [PersonalTitlesController, TitlesController, WorkController, DelegationController, OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController, PolicyController, AdmissionController],
-  providers: [{provide:APP_INTERCEPTOR,useClass:TitlePresenter}, TitlesService, WorkService, DelegationService, OpeningService, OfficeAccount, HandoverService, AdmissionService],
+  controllers: [BoardController, PersonalTitlesController, TitlesController, WorkController, DelegationController, OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController, PolicyController, AdmissionController],
+  providers: [BoardRollup, {provide:APP_INTERCEPTOR,useClass:TitlePresenter}, TitlesService, WorkService, DelegationService, OpeningService, OfficeAccount, HandoverService, AdmissionService],
 })
 export class CommunitiesModule {}

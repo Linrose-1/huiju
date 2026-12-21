@@ -1,3 +1,4 @@
+import { archiveAttendance,effectiveAttendance,hasAttendance } from './attendance.js'
 import { DEFAULT_COMMUNITY_ID } from '../database/schema/communities.js'
 import { publicationScope, visibleActivity } from './community-scope.js'
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
@@ -600,8 +601,9 @@ export class OrganizerService implements OnModuleInit {
       const [registration] = await tx.select().from(registrations).where(where).for('update')
       if (!registration) fail('NOT_FOUND', '报名记录不存在', 404)
       if (registration.status !== 'active') fail('REGISTRATION_INACTIVE', '报名已取消，不能标记到场', 409)
-      if (registration.attended) return { registrationId, attended: true, attendedAt: registration.attendedAt!.toISOString() }
+      if (hasAttendance(registration)) return { registrationId, attended: true, attendedAt: registration.attendedAt!.toISOString() }
       const attendedAt = new Date()
+      await archiveAttendance(tx,registration,attendedAt)
       await tx.update(registrations).set({ attended: true, attendedAt, attendanceMarkedByMemberId: member.id }).where(where)
       return { registrationId, attended: true, attendedAt: attendedAt.toISOString() }
     })
@@ -615,7 +617,7 @@ export class OrganizerService implements OnModuleInit {
     const [totals] = await this.database.db.select({ total: count(),
       activeCount: sql<number>`coalesce(sum(${registrations.status} = 'active'), 0)`,
       cancelledCount: sql<number>`coalesce(sum(${registrations.status} = 'cancelled'), 0)`,
-      attendedCount: sql<number>`coalesce(sum(${registrations.status} = 'active' and ${registrations.attended} = true), 0)`
+      attendedCount: sql<number>`coalesce(sum(${effectiveAttendance}), 0)`
     }).from(registrations).where(where)
     const rows = await this.database.db.select({ registration: registrations, member: { memberId: members.id, avatarUrl: members.avatarUrl, displayName: members.displayName } })
       .from(registrations).innerJoin(members, eq(members.id, registrations.memberId))
@@ -629,8 +631,8 @@ export class OrganizerService implements OnModuleInit {
       id: row.id, activityId: row.activityId, status: row.status, contactPhone: row.contactPhone,
       feeQualification: row.feeQualification ?? 'ordinary',
       currentRegisteredAt: row.currentRegisteredAt.toISOString(), cancelledAt: row.cancelledAt?.toISOString() ?? null,
-      member, attended: activity.lifecycle !== 'cancelled' && row.status === 'active' && row.attended,
-      attendedAt: activity.lifecycle !== 'cancelled' && row.status === 'active' && row.attended ? row.attendedAt?.toISOString() ?? null : null,
+      member, attended: activity.lifecycle !== 'cancelled' && hasAttendance(row),
+      attendedAt: activity.lifecycle !== 'cancelled' && hasAttendance(row) ? row.attendedAt?.toISOString() ?? null : null,
       answers: answers.get(row.id) ?? []
     })) }
   }

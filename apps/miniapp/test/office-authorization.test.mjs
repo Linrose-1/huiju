@@ -14,7 +14,7 @@ function panel(name,variables,api,permissions=[],answers=[]) {
   const props=vue.reactive({group:'group-a',bottom:0,permissions})
   let dispose
   const messages=[]
-  const deps={vue:{...vue,onUnmounted:fn=>{dispose=fn}},'@/services/api':{api,errorMessage:e=>e.message}}
+  const deps={vue:{...vue,onMounted:()=>{},onUnmounted:fn=>{dispose=fn}},'@/services/api':{api,errorMessage:e=>e.message}}
   const page={}
   new Function('exports','require','defineProps','defineEmits','uni',code)(page,key=>deps[key],()=>props,()=>()=>{},
     {showModal:async options=>{messages.push(options);return {confirm:answers.shift()}}})
@@ -44,6 +44,31 @@ test('identity changes keep the main title first, exclude disabled entries and r
   assert.equal(page.editing.value,false)
 })
 
+test('ops board scopes navigation, guards duplicate pagination and ignores stale group responses',async()=>{
+  let finish
+  const calls=[]
+  const response={metrics:[],details:[{key:'added',label:'新增',downloadable:false}],asOf:47,charts:[],rows:[{cells:['1']}],hasMore:true}
+  const {page,dispose}=panel('BoardPanel','tabs,period,load,view,openDetail,details,page,move',{
+    board:async (group,input)=>{
+      calls.push({group,input})
+      if(input.offset || input.area==='growth') return new Promise(resolve=>{finish=resolve})
+      return response
+    },
+  },['board.entry','board.summary','members.stats'])
+  assert.deepEqual(page.tabs.value.map(t=>t.key),['overview','growth'])
+  assert.equal(page.period.value,'week')
+  await page.load()
+  page.openDetail(response.details[0])
+  await vue.nextTick()
+  assert.equal(calls[1].input.asOf,47)
+  const pending=page.details(true)
+  await page.details(true)
+  assert.equal(calls.length,3)
+  dispose()
+  finish(response)
+  await pending
+  assert.equal(page.page.value.rows.length,1)
+})
 const sample={number:'member-1',role:'assistant',name:'示例会员',revision:'',permissions:[]}
 const catalog=[
   {key:'members.list',group:'会员',preset:true,sensitive:false,label:'名单'},

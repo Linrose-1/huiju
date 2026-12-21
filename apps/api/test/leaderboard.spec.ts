@@ -11,11 +11,11 @@ it('ranks actual attendance and published activities, using separate Beijing-mon
       create table communities(id text, operating_mode text);
       insert into communities values ('legacy', 'open');
       create table activities(community_id text default 'legacy', visibility text default 'platform', id text, organizer_member_id text, starts_at text, published_at text, lifecycle text);
-      create table registrations(activity_id text, member_id text, status text, attended int);
+      create table registrations(activity_id text, member_id text, status text, attended int,current_registered_at int default 1,attended_at int default 2);
     `)
     const member = sqlite.prepare("insert into members values (?, ?, 'avatar', 'member', '123', 1, 1)")
     const activity = sqlite.prepare('insert into activities(id, organizer_member_id, starts_at, published_at, lifecycle) values (?, ?, ?, ?, ?)')
-    const attendance = sqlite.prepare('insert into registrations values (?, ?, ?, ?)')
+    const attendance = sqlite.prepare('insert into registrations(activity_id,member_id,status,attended) values (?, ?, ?, ?)')
     const start = '2026-10-31 16:00:00.000'
     const before = '2026-10-31 15:59:59.999'
     for (let i = 0; i < 22; i++) {

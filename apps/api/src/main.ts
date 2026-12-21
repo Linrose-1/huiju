@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import { NestFactory } from '@nestjs/core'
 import { SwaggerModule } from '@nestjs/swagger'
+import { BoardRollup } from './communities/board-daily.js'
 import { AppModule } from './app.module.js'
 import { createOpenApiDocument } from './openapi.js'
 
@@ -16,6 +17,7 @@ async function bootstrap() {
     throw new Error('PORT must be an integer between 1 and 65535')
   }
   await app.listen(port)
+  app.get(BoardRollup).start()
 }
 
 void bootstrap()

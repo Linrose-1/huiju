@@ -285,6 +285,20 @@ describe('admin page navigation and filtering', () => {
     expect(first.items.value).toEqual([])
     expect(second.items.value).toEqual([row])
   })
+  it('distinguishes missing traffic from a real zero conversion rate in both periods', () => {
+    const page = pageScript('../src/modules/analytics/AnalyticsPage.vue', 'comparison, data, value', {
+      '../../services/admin': admin, '../../services/request-scope': { useRequestScope },
+      'vue-router': { useRouter: () => router },
+    }) as { data: vue.Ref<unknown>; value(key: string, n: number): string; comparison(metric: object): string }
+    const key = 'browseRegistrationRate'
+    const rate = { key, current: 0, previous: 25, delta: -25, changePercent: -100 }
+    for (const [current, previous] of [[0,0],[0,4],[2,0],[2,4]]) {
+      page.data.value = { metrics: [{ key: 'browsingMembers', current, previous }] }
+      expect(page.value(key,0)).toBe(current ? '0.0%' : '暂无浏览')
+      expect(page.comparison(rate)).toBe(!previous ? '上期暂无浏览 · 环比 —' : !current
+        ? '上期 25.0% · 本期暂无浏览 · 环比 —' : '上期 25.0% · 增减 -25个百分点 · -100.0%')
+    }
+  })
   it('discards an older dashboard response when the period changes', async () => {
     let finish!: (value: Awaited<ReturnType<typeof adminApi.analytics>>) => void
     const requests = vi.spyOn(adminApi, 'analytics').mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
