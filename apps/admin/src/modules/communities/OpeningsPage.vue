@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import PlanSettings from './PlanSettings.vue'
+import SubscriptionPanel from './SubscriptionPanel.vue'
 import AssistedTransfer from './AssistedTransfer.vue'
 import { onMounted, onScopeDispose, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { openingsApi, type Opening, type Pilot } from '../../services/community-openings'
 import { errorMessage, session, isSuperAdmin } from '../../services/admin'
 
+const billing=ref<Opening>(),pendingBilling=ref(false)
 const canReview = session.account?.openingAccess === 'review'
 const labels = { active: '已开通', pending: '待审核', rejected: '已驳回', awaiting_payment: '待付费' }
 const data = ref<Awaited<ReturnType<typeof openingsApi.list>>>()
@@ -27,7 +30,7 @@ async function load(next = 0) {
   const key = ++revision
   loading.value = true; error.value = ''
   try {
-    const result = await openingsApi.list(next, state.value)
+    const result = await openingsApi.list(next, state.value,pendingBilling.value)
     if (current() && key === revision) { data.value = result; offset.value = next }
   } catch (e) { if (current() && key === revision) { data.value = undefined; error.value = errorMessage(e) } }
   finally { if (key === revision) loading.value = false }
@@ -102,6 +105,7 @@ function decide(approve: boolean) {
     <el-card v-if="isSuperAdmin" shadow="never">
       <div class="bar">
         <div><h2>社群开户</h2><p>平台可直接开通免费试点。自主申请审核通过后，需完成付费才能启用。</p></div>
+        <PlanSettings />
         <AssistedTransfer />
         <el-button type="primary" :disabled="busy" @click="start()">代开试点社群</el-button>
       </div>
@@ -109,7 +113,7 @@ function decide(approve: boolean) {
         <span>{{ data.enabled ? '小程序已开放入口' : '已关闭，不影响已提交的申请' }}</span></div>
     </el-card>
     <el-card shadow="never">
-      <div class="bar"><h3>开户记录</h3><div><el-select v-model="state" clearable placeholder="全部状态" style="width:155px" :disabled="busy" @change="filter">
+      <div class="bar"><h3>开户记录</h3><div><el-checkbox v-if="isSuperAdmin" v-model="pendingBilling" :disabled="busy || loading" @change="state=undefined;filter()">只看待核款订阅</el-checkbox> <el-select v-model="state" clearable placeholder="全部状态" style="width:155px" :disabled="busy" @change="filter">
         <el-option v-for="(label, key) in labels" :key="key" :value="key" :label="label" /></el-select>
         <el-button :loading="loading" :disabled="busy" @click="load(offset)">刷新</el-button></div></div>
       <el-alert v-if="error" type="error" :title="error" :closable="false" />
@@ -120,10 +124,16 @@ function decide(approve: boolean) {
         <el-table-column label="方式"><template #default="{row}">{{ row.channel === 'pilot' ? '平台试点' : '自主申请' }}</template></el-table-column>
         <el-table-column label="状态" min-width="120"><template #default="{row}">{{ labels[row.state as Opening['state']] }}<p>{{ row.reason }}</p></template></el-table-column>
         <el-table-column label="更新时间" width="165"><template #default="{row}">{{ new Date(row.updatedAt).toLocaleString() }}</template></el-table-column>
+        <el-table-column v-if="isSuperAdmin" width="116" label="订阅服务">
+          <template #default="{row}"><el-button v-if="row.state==='active' || row.state==='awaiting_payment'" link type="primary" @click="billing=row">办理订阅</el-button></template>
+        </el-table-column>
         <el-table-column v-if="canReview" width="80"><template #default="{row}"><el-button v-if="row.state === 'pending'" link type="primary" :disabled="busy" @click="start(row)">审核</el-button></template></el-table-column>
       </el-table>
       <footer><el-button :disabled="!offset || loading || busy" @click="load(offset-15)">上一页</el-button>第 {{ offset/15+1 }} 页<el-button :disabled="!data?.hasMore || loading || busy" @click="load(offset+15)">下一页</el-button></footer>
     </el-card>
+    <el-drawer :model-value="!!billing" title="平台办理订阅" size="min(780px,96vw)" destroy-on-close @close="billing=undefined">
+      <SubscriptionPanel v-if="billing" :key="billing.id" :opening="billing" @changed="load(pendingBilling?0:offset)" />
+    </el-drawer>
     <el-dialog v-model="show" :title="reviewing ? '审核开户申请' : '代开试点社群'" width="490px" :show-close="!busy" :close-on-click-modal="false" :close-on-press-escape="!busy">
       <template v-if="reviewing"><h3>{{ reviewing.name }}</h3><p>{{ reviewing.applicant }} · {{ reviewing.memberNumber }} · {{ reviewing.contact }}</p>
         <el-input v-model="reason" type="textarea" maxlength="300" placeholder="驳回时必填，申请人将看到原因" :disabled="busy" /></template>

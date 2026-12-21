@@ -11,6 +11,8 @@ import { ranges,localDate,midnight,displayTime,comparison } from './board-period
 import { labels,totals,format } from './board-metrics.js'
 import { detailPage,detailTables } from './board-details.js'
 import { distribution,live } from './board-live.js'
+import { reminders } from './subscription-pricing.js'
+import { periods } from './subscription-state.js'
 import { trend } from './board-daily.js'
 import { workbook } from './board-file.js'
 
@@ -56,9 +58,14 @@ export class BoardController {
         return view
       }
       await live(tx,id,area,can,(area==='tasks'||area==='overview') && can('board.tasks'),view)
+      if(area==='overview' && board==='chair') {
+        const s=await periods(tx,id)
+        const notices=reminders(s,s.grace)
+        for(const label of notices) view.current.push({label,value:'查看订阅',area:'service'})
+      }
       if(mode==='pulse') return view
       for(const [key,t] of tables) view.details.push({key,label:t.label,downloadable:!!t.download && can(t.download)})
-      if(area==='service') {view.notes.push('套餐、名额与服务日期将在订阅模块接入后显示。');return view}
+      if(area==='service') return view
       if(area==='tasks') return view
       if(area==='fees') view.notes.push('未缴、到期和续费暂无记录来源。申请或上传凭证不计实收，线下核对通过后按通过日计算。')
       if(area==='growth' && can('members.stats')) {

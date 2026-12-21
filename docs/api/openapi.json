@@ -16895,6 +16895,181 @@
         ]
       }
     },
+    "/api/v1/office/communities/{id}/subscription": {
+      "post": {
+        "operationId": "SubscriptionController_read",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "office"
+        ]
+      }
+    },
+    "/api/v1/admin/subscriptions": {
+      "get": {
+        "operationId": "AdminSubscriptionController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanCatalog"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin_session": []
+          }
+        ],
+        "tags": [
+          "admin-community-openings"
+        ]
+      },
+      "put": {
+        "operationId": "AdminSubscriptionController_save",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanCatalog"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanCatalog"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin_session": []
+          }
+        ],
+        "tags": [
+          "admin-community-openings"
+        ]
+      }
+    },
+    "/api/v1/admin/subscriptions/{openingId}": {
+      "post": {
+        "operationId": "AdminSubscriptionController_open",
+        "parameters": [
+          {
+            "name": "openingId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin_session": []
+          }
+        ],
+        "tags": [
+          "admin-community-openings"
+        ]
+      }
+    },
     "/api/v1/office/communities/{id}/board": {
       "post": {
         "operationId": "BoardController_query",
@@ -18115,6 +18290,17 @@
                 "rejected",
                 "awaiting_payment",
                 "active"
+              ]
+            }
+          },
+          {
+            "name": "billing",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending"
               ]
             }
           }
@@ -27312,6 +27498,399 @@
         "required": [
           "index",
           "reference"
+        ]
+      },
+      "PlanRequest": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "number",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "limit": {
+            "type": "number",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "command": {
+            "type": "string",
+            "enum": [
+              "view",
+              "preview",
+              "submit",
+              "confirm",
+              "close"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "trial",
+              "extend",
+              "buy",
+              "renew",
+              "add",
+              "next"
+            ]
+          },
+          "tier": {
+            "type": "number"
+          },
+          "months": {
+            "type": "number"
+          },
+          "extra": {
+            "type": "number"
+          },
+          "days": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "received": {
+            "type": "number"
+          },
+          "receipt": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "PlanPrice": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "price",
+          "discount",
+          "unit"
+        ]
+      },
+      "PlanTier": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "base": {
+            "type": "number"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanPrice"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "base",
+          "prices"
+        ]
+      },
+      "PlanCatalog": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "trial": {
+            "type": "boolean"
+          },
+          "self": {
+            "type": "boolean"
+          },
+          "trialTier": {
+            "type": "number"
+          },
+          "days": {
+            "type": "number"
+          },
+          "seats": {
+            "type": "number"
+          },
+          "grace": {
+            "type": "number"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanTier"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "trial",
+          "self",
+          "trialTier",
+          "days",
+          "seats",
+          "grace",
+          "tiers"
+        ]
+      },
+      "PlanTerm": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "months": {
+            "type": "number"
+          },
+          "base": {
+            "type": "number"
+          },
+          "extra": {
+            "type": "number"
+          },
+          "start": {
+            "type": "string"
+          },
+          "paidEnd": {
+            "type": "string",
+            "nullable": true
+          },
+          "end": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tier",
+          "name",
+          "months",
+          "base",
+          "extra",
+          "start",
+          "paidEnd",
+          "end"
+        ]
+      },
+      "PlanQuote": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "months": {
+            "type": "number"
+          },
+          "base": {
+            "type": "number"
+          },
+          "extra": {
+            "type": "number"
+          },
+          "start": {
+            "type": "string"
+          },
+          "paidEnd": {
+            "type": "string",
+            "nullable": true
+          },
+          "end": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "trial",
+              "extend",
+              "buy",
+              "renew",
+              "add",
+              "next"
+            ]
+          },
+          "version": {
+            "type": "number"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "gift": {
+            "type": "number"
+          },
+          "price": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "number"
+          },
+          "seatsFee": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "duration": {
+            "type": "number"
+          },
+          "billed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "tier",
+          "name",
+          "months",
+          "base",
+          "extra",
+          "start",
+          "paidEnd",
+          "end",
+          "action",
+          "version",
+          "fingerprint",
+          "gift",
+          "price",
+          "discount",
+          "unit",
+          "seatsFee",
+          "total",
+          "quantity",
+          "duration",
+          "billed"
+        ]
+      },
+      "PlanOrder": {
+        "type": "object",
+        "properties": {
+          "quote": {
+            "$ref": "#/components/schemas/PlanQuote"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "closed",
+              "paid",
+              "free"
+            ]
+          },
+          "received": {
+            "type": "number",
+            "nullable": true
+          },
+          "created": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "quote",
+          "state",
+          "received",
+          "created",
+          "service"
+        ]
+      },
+      "Subscription": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string"
+          },
+          "used": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trialAvailable": {
+            "type": "boolean"
+          },
+          "catalog": {
+            "$ref": "#/components/schemas/PlanCatalog"
+          },
+          "current": {
+            "$ref": "#/components/schemas/PlanTerm"
+          },
+          "next": {
+            "$ref": "#/components/schemas/PlanTerm"
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanOrder"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/PlanQuote"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PlanQuote"
+          }
+        },
+        "required": [
+          "name",
+          "today",
+          "used",
+          "status",
+          "trialAvailable",
+          "catalog",
+          "alerts",
+          "orders",
+          "hasMore"
         ]
       },
       "BoardInput": {

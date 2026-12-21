@@ -1,3 +1,4 @@
+import { checkEnrollment } from './subscription-state.js'
 import { randomUUID } from 'node:crypto'
 import { and,eq,inArray } from 'drizzle-orm'
 import { assignments, favorites, titleRules, titles } from '../database/schema/titles.js'
@@ -32,6 +33,7 @@ export async function writeAssignment(tx:Tx,communityId:string,memberId:string,a
 export async function registrationChanged(tx:Tx,communityId:string,memberId:string,registered:boolean,actor:Actor) {
   const [rule]=await tx.select().from(titleRules).where(eq(titleRules.communityId,communityId)).for('share')
   if (!rule) return // Legacy organizations without a self-use office have no title catalog.
+  if (registered) await checkEnrollment(tx,communityId)
   const [old]=await tx.select().from(assignments)
     .where(and(eq(assignments.communityId,communityId),eq(assignments.memberId,memberId))).for('update')
   const ids=registered && rule.automatic && rule.defaultId ? [rule.defaultId] : []

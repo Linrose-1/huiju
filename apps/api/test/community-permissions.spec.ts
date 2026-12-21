@@ -101,13 +101,15 @@ describe('community roster permissions', () => {
   })
   it('allows the roster read of a viewer but denies both recognition and revocation; checks the community on every request', async () => {
     const viewer = { isAdmin: false, canViewRoster: true }
-    const f = fixture([[viewer], [{ memberId: 'target' }], [{ total: 1 }], [viewer], [viewer], []])
+    const f = fixture([[viewer], [{ memberId: 'target' }], [{ total: 1 }], [], [viewer], [], [viewer], []])
     await expect(f.roster.list(page, 'session', 'group-a')).resolves.toMatchObject({ canRecognizeMembers: false, total: 1 })
     for (const state of [true, false]) {
       await expect(f.roster.recognize('target', state, 'session', 'group-a')).rejects.toMatchObject({ response: { code: 'COMMUNITY_RECOGNITION_REQUIRED' } })
     }
     await expect(f.roster.list(page, 'session', 'group-b')).rejects.toMatchObject({ response: { code: 'COMMUNITY_ADMIN_REQUIRED' } })
-    expect(f.filters).toEqual([['group-a', member.id], ['group-a'], ['group-a'], ['group-a', member.id], ['group-a', member.id], ['group-b', member.id]].map(params => [...params, 'xuejia', true]))
+    const actor=['group-a',member.id,'xuejia',true]
+    const roster=['group-a','xuejia',true]
+    expect(f.filters).toEqual([actor,roster,roster,['group-a'],actor,['group-a'],actor,['group-b',member.id,'xuejia',true]])
     expect(f.update).not.toHaveBeenCalled()
   })
 })

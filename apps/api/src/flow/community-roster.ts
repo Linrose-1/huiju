@@ -1,3 +1,4 @@
+import { lockEnrollment } from '../communities/subscription-state.js'
 import { registrationChanged } from '../communities/title-state.js'
 import { Injectable } from '@nestjs/common'
 import { rosterRelation } from './community-scope.js'
@@ -128,6 +129,7 @@ export class CommunityRosterService {
   async recognize(targetId: string, isRegistered: boolean, header?: string, communityId = DEFAULT_COMMUNITY_ID): Promise<CommunityRosterMemberDto> {
     const callerId = await this.caller(header)
     return this.database.db.transaction(async tx => {
+      await lockEnrollment(tx,communityId)
       const [actor] = await tx.select({ isAdmin: communityMembers.isAdmin }).from(communityMembers)
         .where(membership(callerId, communityId)).limit(1).for('update')
       if (!actor?.isAdmin) fail('COMMUNITY_RECOGNITION_REQUIRED', '尚未获得本社群在册身份认定权限', 403)

@@ -25,6 +25,9 @@ export class OpeningDecision {
 export class OpeningQuery extends PageQuery {
   @ApiPropertyOptional({ enum: openingStates }) @IsOptional() @IsIn(openingStates) state?: typeof openingStates[number]
 }
+export class PlatformOpeningQuery extends OpeningQuery {
+  @ApiPropertyOptional({enum:['pending']}) @IsOptional() @IsIn(['pending']) billing?:'pending'
+}
 export class OpeningDto {
   @ApiProperty() id!: string
   @ApiProperty() version!: number

@@ -108,6 +108,7 @@ export const api = {
   delegates: (id:string,offset:number) => request<import('./types').OfficeTypes['DelegatePage']>('/office/communities/'+encodeURIComponent(id)+'/delegates?offset='+encodeURIComponent(offset) ,'GET',undefined,true),
   grantHistory: (id:string,offset:number) => request<import('./types').OfficeTypes['GrantHistory']>('/office/communities/'+encodeURIComponent(id)+'/history?offset='+encodeURIComponent(offset) ,'GET',undefined,true),
   changeDelegate: (id:string,body:import('./types').OfficeTypes['DelegateChange']) => request<import('./types').OfficeTypes['OkDto']>('/office/communities/'+encodeURIComponent(id)+'/delegates' ,'POST',body,true),
+  subscription: (id:string,body:import('./types').OfficeTypes['PlanRequest']) => request<import('./types').OfficeTypes['Subscription']>('/office/communities/'+encodeURIComponent(id)+'/subscription','POST',body,true),
   board: (id:string,body:import('./types').OfficeTypes['BoardInput']) => request<import('./types').OfficeTypes['BoardResult']>('/office/communities/'+encodeURIComponent(id)+'/board','POST',body,true),
   officeWork: (id:string,body:import('./types').OfficeTypes['WorkInput']) => request<import('./types').OfficeTypes['WorkPage']>('/office/communities/'+encodeURIComponent(id)+'/work' ,'POST',body,true),
   officeAct: (id:string,body:import('./types').OfficeTypes['WorkAction']) => request<import('./types').OfficeTypes['OkDto']>('/office/communities/'+encodeURIComponent(id)+'/act' ,'POST',body,true),

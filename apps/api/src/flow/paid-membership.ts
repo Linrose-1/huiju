@@ -1,3 +1,4 @@
+import { lockEnrollment } from '../communities/subscription-state.js'
 import { registrationChanged } from '../communities/title-state.js'
 import { Injectable } from '@nestjs/common'
 import { rosterRelation } from './community-scope.js'
@@ -113,6 +114,7 @@ export class PaidMembershipService {
   }
 
   async approve(tx: Transaction, communityId: string, applicationId: string, actorId: string | { memberId:string }) {
+    await lockEnrollment(tx,communityId)
     const target = targetApplication(communityId, applicationId)
     const [application] = await tx.select({ memberId: applications.memberId }).from(applications).where(target).limit(1)
     if (!application) fail('MEMBERSHIP_APPLICATION_NOT_FOUND', '找不到该组织的入会申请', 404)

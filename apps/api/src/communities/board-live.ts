@@ -1,3 +1,5 @@
+import { periods } from './subscription-state.js'
+import { capacity,reminders } from './subscription-pricing.js'
 import { sql } from 'drizzle-orm'
 import { numbers,rows } from './board-source.js'
 import type { Allowed } from './board-metrics.js'
@@ -22,7 +24,15 @@ export async function live(tx:Tx,id:string,area:Area,can:Allowed,showTasks:boole
     count('已到场人次',r.present)
   }
   if(area==='service') {
-    for(const label of ['生效套餐','基础及增购名额','剩余名额','超额人数','服务到期']) view.current.push({label,value:'待接入'})
+    const state=await periods(tx,id),term=state.current
+    view.current.push({label:'服务状态',value:state.status})
+    if(term) {
+      view.current.push({label:'套餐',value:term.name},{label:'服务到期',value:term.end})
+      count('基础名额',term.base);count('本期增购',term.extra)
+      count('剩余名额',state.status==='保留期'?0:Math.max(0,capacity(term)-state.used))
+      count('超额人数',Math.max(0,state.used-capacity(term)))
+    }
+    view.notes.push(...reminders(state,state.grace))
   }
   if(area==='fees' && (can('fees.ledger') || can('fees.follow'))) {
     const r=await numbers(tx,sql`SELECT count(*) total FROM community_membership_applications

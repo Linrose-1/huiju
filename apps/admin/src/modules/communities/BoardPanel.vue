@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref } from 'vue'
+import SubscriptionPanel from './SubscriptionPanel.vue'
 import WorkPanel from './WorkPanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
 import { officeApi,officeError as message,type OfficeTypes } from '../../services/office'
@@ -56,7 +57,7 @@ async function load() {
   leaveRows()
   const id=generation
   task.value='';view.value=undefined;chart.value=0
-  if(!tabs.value.length) return
+  if(!tabs.value.length || area.value==='service') return
   if(period.value==='custom' && (!from.value || !to.value || from.value>to.value || to.value>today())) {
     error.value='请选好起止日期，结束日期不能晚于今天';return
   }
@@ -150,7 +151,8 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
       <div class="topics">
         <button v-for="t in tabs" :key="t.key" :class="{chosen:t.key===area}" @click="move(t.key)">{{t.label}}</button>
       </div>
-      <div v-if="!detail" class="filters">
+      <SubscriptionPanel v-if="area==='service' && chair" :group="group" :token="token" />
+      <div v-else-if="!detail" class="filters">
         <select aria-label="统计周期" :value="period" @change="changePeriod(($event.target as HTMLSelectElement).value as Input['period'])">
           <option v-for="p in periods" :key="p.key" :value="p.key">{{p.label}}</option>
         </select>
@@ -190,7 +192,7 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
         <div v-if="view.current.length || view.tasks.length" class="live">
           <div class="hint">当前 · {{liveTime}} 更新，不随周期变化</div>
           <div class="items">
-            <button v-for="c in view.current" :key="c.label" :disabled="!c.detail" @click="inspect(c)">{{c.label}} <strong>{{c.value}}</strong>{{c.detail?' ›':''}}</button>
+            <button v-for="c in view.current" :key="c.label" :disabled="!c.detail && !c.area" @click="inspect(c)">{{c.label}} <strong>{{c.value}}</strong>{{c.detail||c.area?' ›':''}}</button>
           </div>
         </div>
         <div v-if="view.metrics.length" class="cards">

@@ -5,12 +5,16 @@ export type Opening = components['schemas']['OpeningDto']
 export type Pilot = components['schemas']['PilotInput']
 const headers = () => ({ 'X-CSRF-Token': session.csrfToken })
 export const openingsApi = {
+  plans:()=>unwrap(client.GET('/api/v1/admin/subscriptions',options())),
+  configure:(body:components['schemas']['PlanCatalog'])=>unwrap(client.PUT('/api/v1/admin/subscriptions',{...options(),params:{header:headers()},body})),
+  subscription:(openingId:string,body:components['schemas']['PlanRequest'])=>unwrap(client.POST('/api/v1/admin/subscriptions/{openingId}',
+    {...options(),params:{path:{openingId},header:headers()},body})),
   async owner(number: string) {
     const result = await adminApi.members({ q: number, profile: 'complete', offset: 0 })
     return result.items.find(row => row.memberNumber === number)
   },
-  list(offset: number, state?: Opening['state']) {
-    return unwrap(client.GET('/api/v1/admin/community-openings', { ...options(), params: { query: { offset, limit: 15, state } } }))
+  list(offset: number, state?: Opening['state'], pendingBilling=false) {
+    return unwrap(client.GET('/api/v1/admin/community-openings', { ...options(), params: { query: { offset, limit: 15, state, billing:pendingBilling?'pending':undefined } } }))
   },
   toggle(enabled: boolean, version: number) {
     return unwrap(client.PUT('/api/v1/admin/community-openings/settings', { ...options(), params: { header: headers() }, body: { enabled, version } }))

@@ -17,7 +17,7 @@ function panel(name,variables,api,permissions=[],answers=[]) {
   const deps={vue:{...vue,onMounted:()=>{},onUnmounted:fn=>{dispose=fn}},'@/services/api':{api,errorMessage:e=>e.message}}
   const page={}
   new Function('exports','require','defineProps','defineEmits','uni',code)(page,key=>deps[key],()=>props,()=>()=>{},
-    {showModal:async options=>{messages.push(options);return {confirm:answers.shift()}}})
+    {showModal:async options=>{messages.push(options);const result={confirm:answers.shift()};options.success?.(result);return result}})
   return {page,dispose,messages,props}
 }
 
@@ -42,6 +42,32 @@ test('identity changes keep the main title first, exclude disabled entries and r
   await page.save()
   assert.deepEqual(calls,[['group-a',{version:7,ids:['b','a'],targets:[{memberId:'m',revision:8}]}]])
   assert.equal(page.editing.value,false)
+})
+
+test('subscription respects current and future terms and submits only after the chair accepts the quote',async()=>{
+  const calls=[]
+  const current={name:'基础档',tier:0,months:1,base:100,extra:3}
+  const q={...current,id:'q',fingerprint:'v',quantity:2,action:'add',total:800,unit:1200,billed:10,duration:30}
+  const {page}=panel('SubscriptionPanel','data,available,choose,run,extra,quote,periods',{
+    subscription:async (id,input)=>{
+      calls.push({id,input})
+      return {name:'示例',current,next:{...current,extra:1},orders:[],status:'生效中',
+        preview:input.command==='preview'?q:undefined,pending:input.command==='submit'?q:undefined}
+    },
+  },[],[false,true])
+  await page.run('view')
+  assert.deepEqual(page.available.value,['add','next'])
+  assert.deepEqual(page.periods.value.map(t=>t.extra),[3,1])
+  page.choose('add')
+  page.extra.value=2
+  await page.run('preview')
+  await page.run('submit')
+  assert.equal(calls.length,2)
+  await page.run('submit')
+  assert.equal(calls[2].id,'group-a')
+  assert.deepEqual([calls[2].input.id,calls[2].input.fingerprint,calls[2].input.extra],['q','v',2])
+  assert.equal(page.data.value.pending.total,800)
+  assert.deepEqual(page.available.value,[])
 })
 
 test('ops board scopes navigation, guards duplicate pagination and ignores stale group responses',async()=>{

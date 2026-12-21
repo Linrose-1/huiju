@@ -379,6 +379,13 @@
       "when": 1797865630815,
       "tag": "0053_office_board",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "5",
+      "when": 1797868016028,
+      "tag": "0054_subscriptions",
+      "breakpoints": true
     }
   ]
 }

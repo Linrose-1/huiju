@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue'
+import SubscriptionPanel from './SubscriptionPanel.vue'
 import WorkPanel from './WorkPanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
 import { api as client,errorMessage as message } from '@/services/api'
@@ -57,7 +58,7 @@ async function load() {
   leaveRows()
   const id=generation
   task.value='';view.value=undefined;chart.value=0
-  if(!tabs.value.length) return
+  if(!tabs.value.length || area.value==='service') return
   if(period.value==='custom' && (!from.value || !to.value || from.value>to.value || to.value>today())) {
     error.value='请选好起止日期，结束日期不能晚于今天';return
   }
@@ -148,7 +149,8 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
       <view class="topics">
         <button v-for="t in tabs" :key="t.key" :class="{chosen:t.key===area}" @click="move(t.key)">{{t.label}}</button>
       </view>
-      <view v-if="!detail" class="filters">
+      <SubscriptionPanel v-if="area==='service' && chair" :group="group" :bottom="bottom" />
+      <view v-else-if="!detail" class="filters">
         <picker mode="selector" :range="periods" range-key="label" @change="changePeriod(periods[Number($event.detail.value)].key)">
           <view class="picker">{{periodLabel}} ﹀</view>
         </picker>
@@ -187,7 +189,7 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
         <view v-if="view.current.length || view.tasks.length" class="live">
           <view class="hint">当前 · {{liveTime}} 更新，不随周期变化</view>
           <view class="items">
-            <button v-for="c in view.current" :key="c.label" :disabled="!c.detail" @click="inspect(c)">{{c.label}} <text>{{c.value}}</text>{{c.detail?' ›':''}}</button>
+            <button v-for="c in view.current" :key="c.label" :disabled="!c.detail && !c.area" @click="inspect(c)">{{c.label}} <text>{{c.value}}</text>{{c.detail||c.area?' ›':''}}</button>
           </view>
         </view>
         <view v-if="view.metrics.length" class="cards">

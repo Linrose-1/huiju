@@ -2788,6 +2788,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/office/communities/{id}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SubscriptionController_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminSubscriptionController_get"];
+        put: operations["AdminSubscriptionController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/subscriptions/{openingId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminSubscriptionController_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/office/communities/{id}/board": {
         parameters: {
             query?: never;
@@ -5370,6 +5418,104 @@ export interface components {
         ReplacePublicationImageInput: {
             index: number;
             reference: string;
+        };
+        PlanRequest: {
+            /** @default 0 */
+            offset: number;
+            /** @default 20 */
+            limit: number;
+            /** @enum {string} */
+            command: "view" | "preview" | "submit" | "confirm" | "close";
+            /** @enum {string} */
+            action?: "trial" | "extend" | "buy" | "renew" | "add" | "next";
+            tier?: number;
+            months?: number;
+            extra?: number;
+            days?: number;
+            reason?: string;
+            id?: string;
+            fingerprint?: string;
+            received?: number;
+            receipt?: string;
+            prefix?: string;
+        };
+        PlanPrice: {
+            price: number;
+            discount: number;
+            unit: number;
+        };
+        PlanTier: {
+            name: string;
+            base: number;
+            prices: components["schemas"]["PlanPrice"][];
+        };
+        PlanCatalog: {
+            version: number;
+            trial: boolean;
+            self: boolean;
+            trialTier: number;
+            days: number;
+            seats: number;
+            grace: number;
+            tiers: components["schemas"]["PlanTier"][];
+        };
+        PlanTerm: {
+            id: string;
+            tier: number;
+            name: string;
+            months: number;
+            base: number;
+            extra: number;
+            start: string;
+            paidEnd: string | null;
+            end: string;
+        };
+        PlanQuote: {
+            id: string;
+            tier: number;
+            name: string;
+            months: number;
+            base: number;
+            extra: number;
+            start: string;
+            paidEnd: string | null;
+            end: string;
+            /** @enum {string} */
+            action: "trial" | "extend" | "buy" | "renew" | "add" | "next";
+            version: number;
+            fingerprint: string;
+            gift: number;
+            price: number;
+            discount: number;
+            unit: number;
+            seatsFee: number;
+            total: number;
+            quantity: number;
+            duration: number;
+            billed: number;
+        };
+        PlanOrder: {
+            quote: components["schemas"]["PlanQuote"];
+            /** @enum {string} */
+            state: "pending" | "closed" | "paid" | "free";
+            received: number | null;
+            created: string;
+            service: string;
+        };
+        Subscription: {
+            name: string;
+            today: string;
+            used: number;
+            status: string;
+            trialAvailable: boolean;
+            catalog: components["schemas"]["PlanCatalog"];
+            current?: components["schemas"]["PlanTerm"];
+            next?: components["schemas"]["PlanTerm"];
+            alerts: string[];
+            orders: components["schemas"]["PlanOrder"][];
+            hasMore: boolean;
+            preview?: components["schemas"]["PlanQuote"];
+            pending?: components["schemas"]["PlanQuote"];
         };
         BoardInput: {
             /** @default 0 */
@@ -16281,6 +16427,104 @@ export interface operations {
             };
         };
     };
+    SubscriptionController_read: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+        };
+    };
+    AdminSubscriptionController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanCatalog"];
+                };
+            };
+        };
+    };
+    AdminSubscriptionController_save: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanCatalog"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanCatalog"];
+                };
+            };
+        };
+    };
+    AdminSubscriptionController_open: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                openingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+        };
+    };
     BoardController_query: {
         parameters: {
             query?: never;
@@ -16834,6 +17078,7 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 state?: "pending" | "rejected" | "awaiting_payment" | "active";
+                billing?: "pending";
             };
             header?: never;
             path?: never;

@@ -1,4 +1,5 @@
 import 'reflect-metadata'
+import { checkSubscriptions } from './community-subscription-checks.mjs'
 import { checkBoards } from './community-board-checks.mjs'
 import { checkTitles } from './community-title-checks.mjs'
 import { checkDelegation } from './community-delegation-checks.mjs'
@@ -328,6 +329,7 @@ try {
   await checkDelegation({call,rows,admin,platform,operator,desk,review,pilot,a,b,owner,guest,current,guestDesk,applicant,other,member,publishedActivity,publishedPost})
   await checkTitles({a,b,call,rows,owner,current,applicant,guest,guestDesk,other,publishedActivity,publishedPost})
   await checkBoards({app,a,b,call,rows,owner,current,applicant,guest,guestDesk,publishedActivity})
+  await checkSubscriptions({call,rows,platform,operator,owner,current,guest,member,a,b,pilot,second,pending})
 } finally {
   await app?.close()
   await db.end()

@@ -76,15 +76,16 @@ it('requires explicitly configured fees and preserves the paid proof requirement
 
 it('scopes review and proof reads to their modes and approves only the target membership once', async () => {
   const dialect = new MySqlDialect()
-  const f = fixture([[], [], [{ memberId: caller.id }], [{ isRegistered: false }], [{ status: 'pending_review' }]])
+  const f = fixture([[], [], [], [{ memberId: caller.id }], [{ isRegistered: false }], [{ status: 'pending_review' }]])
   await f.service.pending(f.tx, community.id, Object.assign(new MembershipReviewQuery(), { mode: 'free' as const }))
   await expect(f.service.proof(f.tx, community.id, applicationId)).rejects.toMatchObject({ status: 404 })
   expect(dialect.sqlToQuery(f.where.mock.calls[0]![0]).params).toEqual([community.id, true, 'pending_review', 'free'])
   expect(dialect.sqlToQuery(f.where.mock.calls[1]![0]).params).toEqual([community.id, applicationId, true, 'pending_review', 'paid'])
   await expect(f.service.approve(f.tx, community.id, applicationId, actor)).resolves.toEqual({ ok: true })
+  expect(dialect.sqlToQuery(f.where.mock.calls[2]![0]).params).toEqual([community.id])
   expect(f.updateValues.mock.calls).toEqual([[{ isRegistered: true }], [{ status: 'approved', approvedBy: actor, approvedAt: expect.any(Date) }]])
   expect(dialect.sqlToQuery(f.updateWhere.mock.calls[0]![0]).params).toEqual([community.id, caller.id, 'xuejia', true])
-  const retry = fixture([[{ memberId: caller.id }], [{ isRegistered: true }], [{ status: 'approved' }]])
+  const retry = fixture([[], [{ memberId: caller.id }], [{ isRegistered: true }], [{ status: 'approved' }]])
   await expect(retry.service.approve(retry.tx, community.id, applicationId, actor)).resolves.toEqual({ ok: true })
   expect(retry.updateValues).not.toHaveBeenCalled()
 })
