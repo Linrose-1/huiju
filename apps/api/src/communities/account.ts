@@ -97,21 +97,31 @@ export class OfficeAccount {
         return issue(tx, link.memberId, adminId)
       })
     }
-    const result = await this.database.db.transaction(async tx => {
+    const result = await this.checkPersonal(input.password, eq(members.memberNumber, input.username), issue)
+    return result ?? invalid()
+  }
+
+  async verifyOwner(memberId: string, value?: string) {
+    this.limit('handover:' + memberId, 8)
+    if (!value || !await this.checkPersonal(value, eq(members.id, memberId), async () => true)) {
+      fail('HANDOVER_IDENTITY', '请核对个人电脑密码，未设置请先在小程序设置', 403)
+    }
+  }
+  private async checkPersonal<T>(value: string, condition: ReturnType<typeof eq>, success: (tx: Tx, id: string) => Promise<T>) {
+    return this.database.db.transaction(async tx => {
       const [row] = await tx.select({ pwd: officePasswords }).from(officePasswords)
-        .innerJoin(members, eq(members.id, officePasswords.memberId)).where(eq(members.memberNumber, input.username)).for('update')
+        .innerJoin(members, eq(members.id, officePasswords.memberId)).where(condition).for('update')
       const pwd = row?.pwd, now = new Date()
       if (!pwd || (pwd.lockedUntil && pwd.lockedUntil > now)) {
-        await verifyPassword(input.password, 'scrypt-v1$' + '0'.repeat(32) + '$' + '0'.repeat(128))
+        await verifyPassword(value, 'scrypt-v1$' + '0'.repeat(32) + '$' + '0'.repeat(128))
         return null
       }
-      const valid = await verifyPassword(input.password, pwd.hash)
+      const valid = await verifyPassword(value, pwd.hash)
       const failures = valid ? 0 : (pwd.lockedUntil ? 0 : pwd.failures) + 1
       await tx.update(officePasswords).set({ failures, lockedUntil: failures >= 5 ? new Date(Date.now() + 900000) : null })
         .where(eq(officePasswords.memberId, pwd.memberId))
-      return valid ? issue(tx, pwd.memberId) : null
+      return valid ? success(tx, pwd.memberId) : null
     })
-    return result ?? invalid()
   }
   async logout(header?: string) {
     const token = deskToken(header)

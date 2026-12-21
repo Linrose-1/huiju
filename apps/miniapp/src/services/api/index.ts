@@ -87,6 +87,10 @@ async function memberMutation(path: string, method: 'POST', body: object) {
   return member
 }
 export const api = {
+  chairs: (id: string, offset: number) => request<{ items: import('./types').Chair[]; hasMore: boolean }>('/office/communities/' + id + '/chairs?offset=' + offset, 'GET', undefined, true),
+  changeChair: (id: string, body: import('./types').ChairInput) => request('/office/communities/' + id + '/chairs','POST',body,true),
+  handovers: (offset: number) => request<{ items: import('./types').Handover[]; hasMore: boolean }>('/office/handovers?offset=' + offset,'GET',undefined,true),
+  replyHandover: (id: string, body: import('./types').HandoverReply) => request('/office/communities/' + id + '/handovers','POST',body,true),
   offices: (offset = 0) => request<import('./types').OfficeList>('/office/communities?limit=20&offset=' + offset, 'GET', undefined, true),
   officePassword: (password: string) => request('/office/password', 'POST', { password }, true),
   officePreview: (scene: string) => request<import('./types').OfficeChallenge>('/office/preview', 'POST', { scene }, true),

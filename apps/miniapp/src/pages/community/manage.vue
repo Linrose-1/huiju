@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ChairsPanel from './ChairsPanel.vue'
 import { ref } from 'vue'
 import { onShow, onHide, onUnload, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import { api, errorMessage } from '@/services/api'
@@ -68,6 +69,8 @@ onUnload(hide)
       <button v-else-if="more" class="link" @click="load(true)">加载更多社群</button>
       <view v-else class="desc">已显示全部管理社群</view>
     </view>
+    <ChairsPanel v-if="selected" :key="selected.communityId" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
+    <ChairsPanel v-if="ready" @changed="load()" />
     <view v-if="ready" class="sheet">
       <view class="title">电脑登录</view>
       <view class="desc">个人用户编号 {{ session.member?.memberNumber }}</view>

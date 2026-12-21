@@ -7,9 +7,12 @@ import { OfficeAccount } from './account.js'
 import { BindingController, OfficeController } from './account-controller.js'
 import { OpeningService } from './opening.js'
 
+import { AssistanceController, HandoverController } from './handover-controller.js'
+import { HandoverService } from './handover.js'
+
 @Module({
   imports: [DatabaseModule, IdentityModule, AdminModule],
-  controllers: [OpeningController, AdminOpeningController, OfficeController, BindingController],
-  providers: [OpeningService, OfficeAccount],
+  controllers: [OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController],
+  providers: [OpeningService, OfficeAccount, HandoverService],
 })
 export class CommunitiesModule {}

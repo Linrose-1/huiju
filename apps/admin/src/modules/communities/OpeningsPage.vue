@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AssistedTransfer from './AssistedTransfer.vue'
 import { onMounted, onScopeDispose, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { openingsApi, type Opening, type Pilot } from '../../services/community-openings'
@@ -100,6 +101,7 @@ function decide(approve: boolean) {
     <el-card shadow="never">
       <div class="bar">
         <div><h2>社群开户</h2><p>平台可直接开通免费试点。自主申请审核通过后，需完成付费才能启用。</p></div>
+        <AssistedTransfer />
         <el-button type="primary" :disabled="busy" @click="start()">代开试点社群</el-button>
       </div>
       <div v-if="data" class="gate">允许会员自主申请 <el-switch :model-value="data.enabled" :disabled="busy || loading" @change="toggle" />

@@ -1,4 +1,8 @@
 import type { components, paths } from '../../../../../packages/api-client/src/generated'
+export type Chair = components['schemas']['ChairDto']
+export type ChairInput = components['schemas']['ChairInput']
+export type Handover = components['schemas']['HandoverDto']
+export type HandoverReply = components['schemas']['HandoverReply']
 export type OfficeList = components['schemas']['OfficeListDto']
 export type OfficeChallenge = components['schemas']['OfficeChallengeDto']
 export type OpeningList = components['schemas']['OpeningListDto']

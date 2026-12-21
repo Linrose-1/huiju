@@ -44,6 +44,10 @@ try {
       body: JSON.stringify(body),
     })
     const result = await res.json()
+    if (Array.isArray(expected)) {
+      assert.ok(expected.includes(res.status),path + ' ' + res.status)
+      return { status: res.status }
+    }
     assert.equal(res.status, expected, path + ' ' + res.status + ' ' + (result.message ?? ''))
     if (path === '/admin/auth/login') result.cookie = res.headers.get('set-cookie').split(';')[0]
     return result
@@ -154,6 +158,72 @@ try {
   await call(office, desktop, undefined, 401)
   assert.ok(b)
   console.log('1.3 passed: independent sessions, fresh rights, passwords, QR confirmation, expiry, replay, account conflict and separation')
+  const chair = office + '/' + a + '/chairs', inbox = '/office/handovers', reply = office + '/' + a + '/handovers'
+  const assist = '/admin/handovers'
+  const appoint = { action: 'appoint', number: guest.number }
+  const remove = { action: 'remove', number: guest.number }
+  const transfer = { action: 'transfer', number: guest.number, password: password + 'a' }
+  const latest = async actor => (await call(inbox, actor)).items[0]
+  const getOwner = async () => (await rows('SELECT owner_id FROM community_offices WHERE community_id=?', [a]))[0].owner_id
+  const current = auth((await call(login, null, { method: 'personal', username: owner.number, password: password + 'a' })).token)
+  await call(chair, guest, undefined, 403)
+  await call(chair, current, appoint, 400)
+  await rows("INSERT INTO community_members(community_id,member_id,sequence_no,user_number,join_confirmed_at,joined_at) VALUES (?,?,1,'SD1',NOW(),NOW())",[a, guest.id])
+  await rows("UPDATE communities SET last_sequence=1 WHERE id=?",[a])
+  await call(chair, owner, transfer, 403)
+  await call(chair, current, appoint)
+  await call(chair, guest, remove, 403)
+  await call(office + '/' + b + '/chairs', guest, undefined, 403)
+  await call(chair, owner, { ...transfer, password: 'invalid' }, 403)
+  await call(chair, current, transfer)
+  const first = await latest(guest)
+  assert.equal(first.state,'invited')
+  assert.equal(await getOwner(),owner.id)
+  await call(reply, owner, { action: 'accept', id:first.id },403)
+  await call(reply, owner, { action: 'withdraw', id:first.id })
+  await call(reply, guest, { action: 'accept', id:first.id },409)
+  await call(chair, owner, transfer)
+  const late = await latest(guest)
+  await rows('UPDATE office_handovers SET expires_at=UTC_TIMESTAMP() WHERE id=?',[late.id])
+  await call(reply, guest, { action: 'accept', id:late.id },409)
+  assert.equal((await latest(owner)).state,'expired')
+  await call(chair, owner, transfer)
+  const id = (await latest(guest)).id
+  const race = await Promise.all([call(reply, guest, { action:'accept', id }, [200,409]),call(reply, current, { action:'withdraw', id }, [200,409])])
+  assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
+  if (race[1].status === 200) {
+    await call(chair, owner, transfer)
+    await call(reply, guest, { action:'accept', id:(await latest(guest)).id })
+  }
+  assert.equal(await getOwner(), guest.id)
+  assert.equal((await call(chair,current)).items.length,2)
+  await call(chair, current, remove, 403)
+  assert.equal((await call(office,current)).items.find(i=>i.communityId === b).owner,true)
+  await call('/office/password',guest,{ password })
+  await call(chair,guest,{action:'transfer',number:owner.number,password})
+  const superseded = await latest(owner)
+  const manual = { communityId:a, number:owner.number, evidence:'授权代表证明编号及失联原因备查', authorizedApplicant:true }
+  await call(assist,operator,manual,403)
+  await call(assist,platform,{...manual, authorizedApplicant:false},400)
+  await call(assist,platform,manual)
+  const request = await latest(owner)
+  assert.ok(request.manual && !request.evidence)
+  const decision = { communityId:a, id:request.id, approve:true, verified:true, contact:'已尝试联系原负责人',reason:'已核验授权证明' }
+  await call(assist+'/review',platform,decision,409)
+  await call(reply,owner,{action:'accept', id:request.id})
+  await call(assist+'/review',platform,{...decision,verified:false},400)
+  assert.equal(await getOwner(),guest.id)
+  await call(assist+'/review',platform,decision)
+  await call(reply,owner,{action:'accept',id:superseded.id},409)
+  assert.equal(await getOwner(),owner.id)
+  assert.equal((await latest(guest)).state,'accepted')
+  const guestDesk = auth((await call(login,null,{method:'personal',username:guest.number,password})).token)
+  assert.equal((await call(chair,guestDesk)).items.length,2)
+  await call(chair, owner, remove)
+  await call(chair, guestDesk, undefined,403)
+  await call(chair, guest, undefined,403)
+  assert.equal((await call(inbox,guest)).items[0].state,'accepted')
+  console.log('1.4 passed: chair isolation, identity, 24h expiry, withdrawal race, assisted review, stale invitations and immediate revocation')
 } finally {
   await app?.close()
   await db.end()

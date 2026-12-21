@@ -2,6 +2,7 @@
 import { ref, onUnmounted } from 'vue'
 import { client } from '../../services/admin'
 import { bearer, readOffice, officeError, OfficeError, type OfficeTypes } from '../../services/office'
+import ChairsPanel from './ChairsPanel.vue'
 import OfficeCode from './OfficeCode.vue'
 
 type Row = OfficeTypes['OfficeSummaryDto']
@@ -90,7 +91,9 @@ onUnmounted(() => { void logout(); generation++ })
       <article v-if="selected" :key="selected.communityId">
         <h2>{{ selected.name }}</h2>
         <p>{{ selected.owner ? '负责人' : '会长管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</p>
+        <ChairsPanel :token="actor.token" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
       </article>
+      <ChairsPanel v-if="!busy && !error" :token="actor.token" @changed="load()" />
     </section>
   </main>
 </template>

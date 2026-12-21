@@ -3012,6 +3012,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/office/communities/{id}/chairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HandoverController_chairs"];
+        put?: never;
+        post: operations["HandoverController_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HandoverController_inbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/communities/{id}/handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["HandoverController_reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AssistanceController_list"];
+        put?: never;
+        post: operations["AssistanceController_intake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/handovers/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AssistanceController_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4914,6 +4994,60 @@ export interface components {
         OfficeListDto: {
             items: components["schemas"]["OfficeSummaryDto"][];
             hasMore: boolean;
+        };
+        ChairDto: {
+            number: string;
+            name: string;
+            owner: boolean;
+            self: boolean;
+        };
+        ChairsDto: {
+            items: components["schemas"]["ChairDto"][];
+            hasMore: boolean;
+        };
+        ChairInput: {
+            number: string;
+            /** @enum {string} */
+            action: "appoint" | "remove" | "transfer";
+            password?: string;
+        };
+        HandoverDto: {
+            id: string;
+            communityId: string;
+            community: string;
+            previous: string;
+            next: string;
+            /** @enum {string} */
+            state: "invited" | "review" | "accepted" | "rejected" | "withdrawn" | "expired" | "invalid";
+            manual: boolean;
+            createdAt: string;
+            expiresAt: string;
+            recipient: boolean;
+            decision?: string;
+            evidence?: string;
+        };
+        HandoversDto: {
+            items: components["schemas"]["HandoverDto"][];
+            hasMore: boolean;
+        };
+        HandoverReply: {
+            id: string;
+            /** @enum {string} */
+            action: "accept" | "withdraw" | "decline";
+        };
+        AssistedInput: {
+            communityId: string;
+            number: string;
+            evidence: string;
+            authorizedApplicant: boolean;
+        };
+        AssistedDecision: {
+            communityId: string;
+            id: string;
+            approve: boolean;
+            contact: string;
+            reason: string;
+            verified: boolean;
         };
     };
     responses: never;
@@ -15634,6 +15768,182 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfficePollDto"];
+                };
+            };
+        };
+    };
+    HandoverController_chairs: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChairsDto"];
+                };
+            };
+        };
+    };
+    HandoverController_change: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChairInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    HandoverController_inbox: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoversDto"];
+                };
+            };
+        };
+    };
+    HandoverController_reply: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandoverReply"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    AssistanceController_list: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoversDto"];
+                };
+            };
+        };
+    };
+    AssistanceController_intake: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistedInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    AssistanceController_review: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistedDecision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
                 };
             };
         };
