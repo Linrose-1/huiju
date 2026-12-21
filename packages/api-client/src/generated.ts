@@ -2772,6 +2772,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/community-openings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OpeningController_mine"];
+        put?: never;
+        post: operations["OpeningController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/community-openings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminOpeningController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/community-openings/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["AdminOpeningController_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/community-openings/pilot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminOpeningController_pilot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/community-openings/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminOpeningController_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4576,6 +4656,50 @@ export interface components {
         ReplacePublicationImageInput: {
             index: number;
             reference: string;
+        };
+        OpeningDto: {
+            id: string;
+            version: number;
+            name: string;
+            contact: string;
+            applicant: string;
+            memberNumber: string;
+            /** @enum {string} */
+            channel: "pilot" | "self";
+            /** @enum {string} */
+            state: "pending" | "rejected" | "awaiting_payment" | "active";
+            reason: string | null;
+            communityId: string | null;
+            updatedAt: string;
+        };
+        OpeningListDto: {
+            enabled: boolean;
+            version: number;
+            items: components["schemas"]["OpeningDto"][];
+            hasMore: boolean;
+        };
+        OpeningInput: {
+            id: string;
+            version: number;
+            name: string;
+            contact: string;
+        };
+        OpeningGateDto: {
+            enabled: boolean;
+            version: number;
+        };
+        PilotInput: {
+            id: string;
+            version: number;
+            name: string;
+            contact: string;
+            memberNumber: string;
+            prefix: string;
+        };
+        OpeningDecision: {
+            version: number;
+            approve: boolean;
+            reason?: string;
         };
     };
     responses: never;
@@ -14915,6 +15039,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationReviewDto"];
+                };
+            };
+        };
+    };
+    OpeningController_mine: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                state?: "pending" | "rejected" | "awaiting_payment" | "active";
+            };
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningListDto"];
+                };
+            };
+        };
+    };
+    OpeningController_submit: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    AdminOpeningController_list: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                state?: "pending" | "rejected" | "awaiting_payment" | "active";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningListDto"];
+                };
+            };
+        };
+    };
+    AdminOpeningController_settings: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningGateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningGateDto"];
+                };
+            };
+        };
+    };
+    AdminOpeningController_pilot: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PilotInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    AdminOpeningController_review: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningDecision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
                 };
             };
         };

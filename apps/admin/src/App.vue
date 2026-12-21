@@ -21,6 +21,7 @@ const navigation: { title: string; superAdmin?: boolean; items: { path: string; 
     { path: '/membership-applications', label: '入会申请审核', review: true },
   ] },
   { title: '系统设置', superAdmin: true, items: [
+    { path: '/community-openings', label: '社群开户' },
     { path: '/brand', label: '品牌设置' }, { path: '/membership-fees', label: '组织会费' }, { path: '/mcp-settings', label: 'MCP 接入设置' },
     { path: '/legal', label: '协议管理', operatorAccess: true }, { path: '/accounts', label: '运营账号' },
   ] },

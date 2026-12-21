@@ -13,6 +13,7 @@ export function allowedRoute(path: string) {
   }
   if (path === '/login') return '/analytics'
   if (isMembershipApplicationsRoute(path) && !canReviewMembershipApplications.value) return '/analytics'
+  if (path.replace(/\/$/, '').toLowerCase() === '/community-openings' && session.account.role !== 'super_admin') return '/analytics'
   if (['/accounts', '/brand', '/mcp-settings'].includes(path) && session.account.role !== 'super_admin') return '/analytics'
   return undefined
 }

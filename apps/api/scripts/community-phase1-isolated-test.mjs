@@ -1,0 +1,107 @@
+import 'reflect-metadata'
+import assert from 'node:assert/strict'
+import console from 'node:console'
+import { randomBytes, randomUUID } from 'node:crypto'
+import process from 'node:process'
+import { Test } from '@nestjs/testing'
+import { createConnection } from 'mysql2/promise'
+import { AppModule } from '../dist/app.module.js'
+import { tokenHash } from '../dist/flow/identity.js'
+import { hashPassword } from '../dist/admin/security.js'
+
+// Run exclusively on a new, disposable MySQL container. Concurrency checks use independent commits.
+let target
+try { target = new globalThis.URL(process.env.TEST_DATABASE_URL) } catch { throw new Error('请配置隔离测试库') }
+if (!process.argv.includes('--self-use-test') || target.protocol !== 'mysql:' || target.username !== 'selftest' ||
+  target.host !== '127.0.0.1:3328' || target.pathname !== '/yjd_self_11_test' || target.search || target.hash) {
+  throw new Error('仅支持自用版专用隔离库')
+}
+process.env.DATABASE_URL = target.href
+process.env.ADMIN_ORIGIN = 'http://127.0.0.1:5328'
+process.env.ADMIN_ALLOW_LOCAL_HTTP = 'true'
+const db = await createConnection({ uri: target.href, timezone: 'Z' })
+const rows = async (query, values = []) => (await db.execute(query, values))[0]
+const suffix = randomBytes(6).toString('hex')
+let app
+try {
+  const [info] = await rows('SELECT DATABASE() db, @@port port, VERSION() version')
+  assert.equal(info.db, 'yjd_self_11_test')
+  assert.equal(info.port, 3306)
+  assert.match(info.version, /^8\.4\./)
+  await rows('SELECT owner_id FROM community_offices LIMIT 0')
+  const [root] = await rows("SELECT id FROM members WHERE kind='platform_root'")
+  const module = await Test.createTestingModule({ imports: [AppModule] }).compile()
+  app = module.createNestApplication({ logger: false })
+  app.setGlobalPrefix('api/v1')
+  await app.listen(0, '127.0.0.1')
+  const base = await app.getUrl() + '/api/v1'
+  async function call(path, actor, body, expected = 200, method = body ? 'POST' : 'GET') {
+    const res = await globalThis.fetch(base + path, {
+      method, headers: { 'content-type': 'application/json', origin: process.env.ADMIN_ORIGIN, ...actor?.headers },
+      body: JSON.stringify(body),
+    })
+    const result = await res.json()
+    assert.equal(res.status, expected, path + ' ' + res.status + ' ' + (result.message ?? ''))
+    if (path === '/admin/auth/login') result.cookie = res.headers.get('set-cookie').split(';')[0]
+    return result
+  }
+  async function member(seq) {
+    const id = randomUUID(), number = 'U' + suffix + seq, token = randomBytes(32).toString('base64url')
+    await rows("INSERT INTO members(id,member_number,invite_code,inviter_member_id,display_name,avatar_url,avatar_set_by_user,name_set_by_user,bound_phone) VALUES (?,?,?,?,?,'/demo.png',1,1,?)",
+      [id, number, number, root.id, '试点会员' + seq, '1990000000' + seq])
+    await rows('INSERT INTO member_sessions(id,member_id,token_hash,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 15 MINUTE))', [randomUUID(), id, tokenHash(token)])
+    return { id, number, headers: { authorization: 'Bearer ' + token } }
+  }
+  async function admin(role) {
+    const id = randomUUID(), username = role + suffix, password = randomBytes(24).toString('hex')
+    await rows("INSERT INTO admin_accounts(id,display_name) VALUES (?,'试点管理员')", [id])
+    await rows('INSERT INTO admin_credentials(admin_account_id,username,role,password_hash,must_change_password) VALUES (?,?,?,?,false)', [id, username, role, await hashPassword(password)])
+    const { cookie, csrfToken } = await call('/admin/auth/login', null, { username, password })
+    return { id, username, password, headers: { cookie, 'x-csrf-token': csrfToken } }
+  }
+  const owner = await member(1), guest = await member(2)
+  const platform = await admin('super_admin'), operator = await admin('operator')
+  const mine = '/community-openings', desk = '/admin/community-openings'
+  const config = await call(desk, platform)
+  const toggle = (enabled, version) => call(desk + '/settings', platform, { enabled, version }, 200, 'PUT')
+  await call(desk, operator, undefined, 403)
+  await call(mine, null, undefined, 401)
+  const form = { name: '试点甲' + suffix, id: randomUUID(), contact: '19900000001', version: 0 }
+  const closed = config.enabled ? await toggle(false, config.version) : config
+  await call(mine, owner, form, 403)
+  await call(desk + '/settings', { headers: { cookie: platform.headers.cookie } }, { enabled: true, version: closed.version }, 403, 'PUT')
+  const pilot = { ...form, prefix: 'SD', memberNumber: owner.number }
+  await call(desk + '/pilot', operator, pilot, 403)
+  await Promise.all([call(desk + '/pilot', platform, pilot), call(desk + '/pilot', platform, pilot)])
+  await call(desk + '/pilot', platform, { ...pilot, id: randomUUID() }, 409)
+  const a = (await call(mine, owner)).items[0].communityId
+  const [office] = await rows('SELECT owner_id, operating_mode FROM community_offices JOIN communities ON id=community_id WHERE community_id=?', [a])
+  assert.deepEqual(office, { owner_id: owner.id, operating_mode: 'private' })
+  assert.equal((await rows('SELECT * FROM community_chairs WHERE community_id=?', [a])).length, 1)
+  assert.equal((await rows('SELECT * FROM community_members WHERE community_id=?', [a])).length, 0)
+  const enabled = await toggle(true, closed.version)
+  const apply = { ...form, id: randomUUID(), name: '自主开户' + suffix }
+  await Promise.all([call(mine, guest, apply), call(mine, guest, apply)])
+  assert.equal((await call(mine, guest)).items.length, 1)
+  assert.equal((await call(mine, owner)).items.length, 1)
+  const review = desk + '/' + apply.id + '/review'
+  await call(review, operator, { approve: true, version: 1 }, 403)
+  await call(review, platform, { approve: false, version: 1 }, 400)
+  await call(review, platform, { approve: false, version: 1, reason: '需补全名称' })
+  assert.equal((await call(mine, guest)).items[0].reason, '需补全名称')
+  const revised = { ...apply, version: 2, name: '已补全' + suffix }
+  await call(mine, owner, revised, 409)
+  await call(mine, guest, revised)
+  await toggle(false, enabled.version)
+  await call(mine, guest, { ...apply, id: randomUUID() }, 403)
+  await call(review, platform, { approve: true, version: 1 }, 409)
+  await call(review, platform, { approve: true, version: 3 })
+  const pending = (await call(mine, guest)).items[0]
+  assert.equal(pending.state, 'awaiting_payment')
+  assert.equal(pending.communityId, null)
+  assert.equal((await rows('SELECT * FROM communities WHERE name=?', [revised.name])).length, 0)
+  console.log('1.2 passed: roles, CSRF, concurrent retries, applicant isolation, resubmission, closed gate, no unpaid activation')
+} finally {
+  await app?.close()
+  await db.end()
+}

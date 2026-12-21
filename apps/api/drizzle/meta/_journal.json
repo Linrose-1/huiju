@@ -309,6 +309,13 @@
       "when": 1797853514416,
       "tag": "0043_community_ownership",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "5",
+      "when": 1797854920618,
+      "tag": "0044_community_opening",
+      "breakpoints": true
     }
   ]
 }

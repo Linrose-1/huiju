@@ -1,4 +1,6 @@
 import type { components, paths } from '../../../../../packages/api-client/src/generated'
+export type OpeningList = components['schemas']['OpeningListDto']
+export type OpeningInput = components['schemas']['OpeningInput']
 export type PlatformContent = components['schemas']['ContentDto']
 export type PlatformBrand = components['schemas']['PublicBrandDto']
 export type PlatformAppearance = paths['/api/v1/platform/appearance']['get']['responses'][200]['content']['application/json']

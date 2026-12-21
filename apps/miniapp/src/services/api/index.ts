@@ -87,6 +87,8 @@ async function memberMutation(path: string, method: 'POST', body: object) {
   return member
 }
 export const api = {
+  openings: (offset = 0, limit = 20) => request<import('./types').OpeningList>('/community-openings?offset=' + offset + '&limit=' + limit, 'GET', undefined, true),
+  submitOpening: (input: import('./types').OpeningInput) => request<{ ok: boolean }>('/community-openings', 'POST', input, true),
   communityAccess: () => request<CommunityAccess>('/communities/xuejia/me', 'GET', undefined, true),
   applicationOrganizations: (query: ListQuery = {}) => request<ApplicationOrganizationList>(`/membership-application/organizations?${listQuery(query)}`, 'GET', undefined, true),
   applicationOrganization: (communityId: string) => request<ApplicationOrganizationDetail>(`/membership-application/organizations/${encodeURIComponent(communityId)}`, 'GET', undefined, true),

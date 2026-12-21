@@ -32,6 +32,7 @@ function syncContextCommunity() {
   const current = getCurrentPages().slice(-1)[0] as { options?: Record<string, unknown> } | undefined
   contextCommunityId.value = typeof current?.options?.communityId === 'string' ? current.options.communityId.trim() : ''
 }
+const openingEntry = ref('')
 const membershipSubtitle = computed(() => targetOrganization.value?.communityName || '查看组织会员认定说明')
 function openMembershipEntry() {
   syncContextCommunity()
@@ -86,6 +87,7 @@ async function load() {
   canEditContent.value = false
   canViewRoster.value = false
   targetOrganization.value = null
+  openingEntry.value = ''
   loading.value = true
   try {
     await bootstrapIdentity()
@@ -97,6 +99,9 @@ async function load() {
       }).catch(() => undefined)
     }
     if (!session.member?.profileComplete) return
+    void Promise.resolve().then(() => api.openings(0, 1)).then(result => {
+      if (isCurrent()) openingEntry.value = result.enabled ? '创建我的社群' : result.items.length ? '我的开户记录' : ''
+    }).catch(() => undefined)
     void Promise.resolve().then(() => api.communityAccess()).then(access => {
       if (isCurrent()) canViewRoster.value = access.canViewRoster
     }).catch(() => undefined)
@@ -378,6 +383,11 @@ onUnload(() => { active = false; generation++ })
           <view class="menu-icon"><uni-icons type="auth" size="48rpx" color="#17543d" /></view>
           <view class="grow"><view class="tile-title">申请成为在册会员</view><view class="muted small">{{ membershipSubtitle }}</view></view>
           <text class="entry-arrow" aria-hidden="true">›</text>
+        </button>
+        <button v-if="openingEntry && session.member?.profileComplete" class="menu-row row" hover-class="menu-pressed" @click="openMemberPage(routes.communityOpening)">
+          <view class="menu-icon"><uni-icons type="plus" size="48rpx" color="#17543d" /></view>
+          <view class="grow"><view class="tile-title">{{ openingEntry }}</view><view class="muted small">查看社群开通进度</view></view>
+          <text class="entry-arrow">›</text>
         </button>
         <button v-if="brand.partners.length" class="menu-row row partner-entry" hover-class="menu-pressed" @click="navigate(routes.partners)">
           <view class="menu-icon"><uni-icons type="link" size="48rpx" color="#17543d" /></view>

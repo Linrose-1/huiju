@@ -45,6 +45,10 @@ export class AdminRequestError extends Error {
 }
 
 const messages: Record<string, string> = {
+  OPENING_CHANGED: '记录已变化，请刷新后重试。',
+  OPENING_OWNER_INVALID: '请选择已完善资料的会员。',
+  OPENING_DUPLICATE: '该负责人已有同名社群或申请，请先核对记录。',
+  OPENING_REASON_REQUIRED: '请填写驳回原因。',
   BRAND_VERSION_CONFLICT: '品牌设置已被其他管理员更新，请点击“重新读取”后再保存。',
   INVALID_BRAND_NAME: '展示名称须为1至30字。',
   INVALID_COMMUNITY_PAYMENT_QR: '未识别到二维码，请上传清晰的二维码图片。',

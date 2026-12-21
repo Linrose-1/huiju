@@ -32,6 +32,7 @@ export const router = createRouter({
     { path: '/engagement', component: EngagementPage },
     { path: '/content', component: ContentPage },
     { path: '/advertising', component: AdvertisingPage },
+    { path: '/community-openings', component: () => import('../modules/communities/OpeningsPage.vue') },
     { path: '/brand', component: BrandPage },
     { path: '/legal', component: LegalSettingsPage, meta: { title: '协议管理' } },
     { path: '/mcp-settings', component: McpSettingsPage },
