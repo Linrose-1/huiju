@@ -87,6 +87,10 @@ async function memberMutation(path: string, method: 'POST', body: object) {
   return member
 }
 export const api = {
+  offices: (offset = 0) => request<import('./types').OfficeList>('/office/communities?limit=20&offset=' + offset, 'GET', undefined, true),
+  officePassword: (password: string) => request('/office/password', 'POST', { password }, true),
+  officePreview: (scene: string) => request<import('./types').OfficeChallenge>('/office/preview', 'POST', { scene }, true),
+  officeConfirm: (scene: string, accept: boolean) => request('/office/confirm', 'POST', { scene, accept }, true),
   openings: (offset = 0, limit = 20) => request<import('./types').OpeningList>('/community-openings?offset=' + offset + '&limit=' + limit, 'GET', undefined, true),
   submitOpening: (input: import('./types').OpeningInput) => request<{ ok: boolean }>('/community-openings', 'POST', input, true),
   communityAccess: () => request<CommunityAccess>('/communities/xuejia/me', 'GET', undefined, true),

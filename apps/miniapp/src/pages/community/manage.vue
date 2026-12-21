@@ -1,0 +1,86 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { onShow, onHide, onUnload, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
+import { api, errorMessage } from '@/services/api'
+import type { OfficeList } from '@/services/api/types'
+import { requireProfile, routes } from '@/services/navigation'
+import { useSessionStore } from '@/stores/session'
+type Row = OfficeList['items'][number]
+const session = useSessionStore(), rows = ref<Row[]>([]), selected = ref<Row>()
+const error = ref(''), notice = ref(''), busy = ref(false), more = ref(false), saving = ref(false)
+const password = ref(''), repeat = ref(''), editing = ref(false), ready = ref(false)
+let generation = 0, last = '', epoch = -1
+async function load(append = false) {
+  if (append && (busy.value || !more.value)) return
+  const id = ++generation
+  if (!append) { rows.value = []; more.value = false; selected.value = undefined; ready.value = false }
+  busy.value = true
+  error.value = ''
+  try {
+    if (!await requireProfile(routes.communityManagement) || generation !== id) return
+    if (epoch !== session.epoch) { last = ''; epoch = session.epoch }
+    const page = await api.offices(rows.value.length)
+    if (generation !== id) return
+    rows.value.push(...page.items.filter(row => !rows.value.some(r => r.communityId === row.communityId)))
+    more.value = page.hasMore
+    ready.value = true
+    if (!append) selected.value = rows.value.find(r => r.communityId === last) || rows.value[0]
+  } catch (e) { if (generation === id) error.value = errorMessage(e) }
+  finally { if (generation === id) busy.value = false }
+}
+function pick(event: { detail: { value: string | number } }) {
+  selected.value = rows.value[Number(event.detail.value)]
+  last = selected.value?.communityId || ''
+}
+function close() {
+  editing.value = false
+  password.value = repeat.value = notice.value = ''
+}
+async function save() {
+  if (saving.value || epoch !== session.epoch) return
+  if (!password.value || password.value !== repeat.value) { notice.value = '请输入两次相同的新密码'; return }
+  saving.value = true
+  const id = generation
+  try {
+    await api.officePassword(password.value)
+    if (generation === id) { close(); uni.showToast({title:'密码已更新'}) }
+  } catch (e) { if (generation === id) notice.value = errorMessage(e) }
+  finally { saving.value = false }
+}
+function hide() { generation++; close(); rows.value = []; selected.value = undefined; ready.value = false }
+onShow(() => load())
+onPullDownRefresh(() => load().finally(() => uni.stopPullDownRefresh()))
+onReachBottom(() => { if (!error.value) void load(true) })
+onHide(hide)
+onUnload(hide)
+</script>
+<template>
+  <view class="office">
+    <view class="sheet">
+      <picker v-if="selected" :range="rows" range-key="name" :value="rows.indexOf(selected)" @change="pick">
+        <view class="title">{{ selected.name }} ﹀</view>
+        <view class="desc">点此切换管理社群</view>
+      </picker>
+      <view v-if="selected">{{ selected.owner ? '负责人' : '会长管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</view>
+      <view v-if="busy" class="desc">正在加载…</view>
+      <template v-else-if="error"><view class="note">{{ error }}</view><button class="link" @click="load(!!rows.length)">重试</button></template>
+      <view v-else-if="!rows.length" class="desc">暂无可管理的社群</view>
+      <button v-else-if="more" class="link" @click="load(true)">加载更多社群</button>
+      <view v-else class="desc">已显示全部管理社群</view>
+    </view>
+    <view v-if="ready" class="sheet">
+      <view class="title">电脑登录</view>
+      <view class="desc">个人用户编号 {{ session.member?.memberNumber }}</view>
+      <button v-if="!editing" class="link" @click="editing = true">设置或修改电脑密码</button>
+      <template v-else>
+        <view class="desc">此密码用于本人管理的所有社群。更新后，已登录的社群管理电脑端将退出。</view>
+        <input v-model="password" password :maxlength="128" placeholder="12 至 128 位，包含字母和数字" />
+        <input v-model="repeat" password :maxlength="128" placeholder="再次输入新密码" />
+        <view v-if="notice" class="note">{{ notice }}</view>
+        <button class="primary" :disabled="saving" @click="save">确认更新密码</button>
+        <button class="link" :disabled="saving" @click="close">取消</button>
+      </template>
+    </view>
+  </view>
+</template>
+<style scoped src="./office.css"></style>

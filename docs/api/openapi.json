@@ -17101,6 +17101,396 @@
           "admin-community-openings"
         ]
       }
+    },
+    "/api/v1/office/login": {
+      "post": {
+        "operationId": "OfficeController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficeLoginInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeLoginDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "community-office"
+        ]
+      }
+    },
+    "/api/v1/office/logout": {
+      "post": {
+        "operationId": "OfficeController_logout",
+        "parameters": [
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "community-office"
+        ]
+      }
+    },
+    "/api/v1/office/password": {
+      "post": {
+        "operationId": "OfficeController_password",
+        "parameters": [
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficePasswordInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "community-office"
+        ]
+      }
+    },
+    "/api/v1/office/code": {
+      "post": {
+        "operationId": "OfficeController_code",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeCodeDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "community-office"
+        ]
+      }
+    },
+    "/api/v1/office/poll": {
+      "post": {
+        "operationId": "OfficeController_poll",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficePoll"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficePollDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "community-office"
+        ]
+      }
+    },
+    "/api/v1/office/preview": {
+      "post": {
+        "operationId": "OfficeController_preview",
+        "parameters": [
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficeScene"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeChallengeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "community-office"
+        ]
+      }
+    },
+    "/api/v1/office/confirm": {
+      "post": {
+        "operationId": "OfficeController_confirm",
+        "parameters": [
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficeConfirm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "community-office"
+        ]
+      }
+    },
+    "/api/v1/office/communities": {
+      "get": {
+        "operationId": "OfficeController_list",
+        "parameters": [
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "community-office"
+        ]
+      }
+    },
+    "/api/v1/admin/office-binding/code": {
+      "post": {
+        "operationId": "BindingController_code",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeCodeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin_session": []
+          }
+        ],
+        "tags": [
+          "office-binding"
+        ]
+      }
+    },
+    "/api/v1/admin/office-binding/poll": {
+      "post": {
+        "operationId": "BindingController_poll",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficePoll"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficePollDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin_session": []
+          }
+        ],
+        "tags": [
+          "office-binding"
+        ]
+      }
     }
   },
   "info": {
@@ -24801,6 +25191,212 @@
         "required": [
           "version",
           "approve"
+        ]
+      },
+      "OfficeLoginInput": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "linked"
+            ]
+          }
+        },
+        "required": [
+          "username",
+          "password",
+          "method"
+        ]
+      },
+      "OfficeLoginDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "displayName"
+        ]
+      },
+      "OfficePasswordInput": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ]
+      },
+      "OfficeCodeDto": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "image",
+          "secret",
+          "expiresAt"
+        ]
+      },
+      "OfficePoll": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "accept": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "secret"
+        ]
+      },
+      "OfficePollDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "confirm",
+              "done"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "OfficeScene": {
+        "type": "object",
+        "properties": {
+          "scene": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scene"
+        ]
+      },
+      "OfficeChallengeDto": {
+        "type": "object",
+        "properties": {
+          "binding": {
+            "type": "boolean"
+          },
+          "account": {
+            "type": "string"
+          },
+          "member": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "binding",
+          "account",
+          "member",
+          "expiresAt"
+        ]
+      },
+      "OfficeConfirm": {
+        "type": "object",
+        "properties": {
+          "scene": {
+            "type": "string"
+          },
+          "accept": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "scene",
+          "accept"
+        ]
+      },
+      "OfficeSummaryDto": {
+        "type": "object",
+        "properties": {
+          "communityId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operatingMode": {
+            "type": "string",
+            "enum": [
+              "private",
+              "open"
+            ]
+          },
+          "owner": {
+            "type": "boolean"
+          },
+          "joined": {
+            "type": "boolean"
+          },
+          "registered": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "communityId",
+          "name",
+          "operatingMode",
+          "owner",
+          "joined",
+          "registered"
+        ]
+      },
+      "OfficeListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfficeSummaryDto"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "hasMore"
         ]
       }
     }

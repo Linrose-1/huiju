@@ -1,0 +1,7 @@
+.office{padding:32rpx 28rpx calc(64rpx + env(safe-area-inset-bottom));font-size:30rpx;background:#f4f7f5;min-height:100vh;box-sizing:border-box;color:#173c30}
+.sheet{padding:32rpx;border-radius:24rpx;margin-bottom:24rpx;background:white;overflow-wrap:anywhere}
+.title{font-size:35rpx;font-weight:650}.desc,.note{font-size:26rpx;line-height:1.65;color:#60796f;margin:18rpx 0}.note{color:#a55022}
+button{font-size:29rpx;line-height:84rpx;border-radius:42rpx;margin-top:20rpx}
+.primary{color:white;background:#116847}.link{color:#106847;background:transparent}.link::after{border:0}
+input,textarea{background:#f3f6f4;border-radius:14rpx;margin:16rpx 0;box-sizing:border-box;width:100%;padding:0 20rpx;height:84rpx}
+textarea{height:164rpx;padding:20rpx}

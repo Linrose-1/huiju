@@ -38,6 +38,7 @@ export const router = createRouter({
     { path: '/mcp-settings', component: McpSettingsPage },
     { path: '/membership-fees', component: MembershipFeesPage },
     { path: membershipApplicationsPath, component: MembershipApplicationsPage, meta: { membershipReview: true } },
+    { path: '/office', component: () => import('../modules/communities/OfficePage.vue') },
     { path: '/login', component: LoginPage },
     { path: '/password', component: PasswordPage },
     { path: '/feedback', component: FeedbackPage },

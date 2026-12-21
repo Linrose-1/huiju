@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { and, eq, gt, isNull } from 'drizzle-orm'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { adminAccountAudit, adminCredentials, assignableAdminRoles } from '../database/schema/admin.js'
+import { officeSessions } from '../database/schema/community-login.js'
 import { adminAccounts, adminSessions } from '../database/schema/members.js'
 import { fail, FlowDatabase } from '../flow/common.js'
 import { AdminAccountDto, AdminCreateInput, AdminPasswordInput, type AssignableAdminRole } from './dto.js'
@@ -34,6 +35,21 @@ export class AdminService {
   }
 
   async login(username: string, password: string, origin: string | undefined, source: string) {
+    return this.authenticate(username, password, origin, source, async (tx, row) => {
+      const token = randomBytes(32).toString('hex')
+      await tx.insert(adminSessions).values({ id: randomUUID(), adminAccountId: row.account.id, tokenHash: digest(token), expiresAt: new Date(Date.now() + 8 * 60 * 60 * 1000) })
+      return { token, session: { account: present(row), csrfToken: csrfFor(token) } }
+    })
+  }
+
+  // An already linked account can prove identity without issuing a platform session.
+  async linkedLogin<T>(username: string, password: string, origin: string | undefined, source: string,
+    issue: (tx: AdminTransaction, id: string) => Promise<T>) {
+    return this.authenticate(username, password, origin, source, (tx, row) => issue(tx, row.account.id))
+  }
+
+  private async authenticate<T>(username: string, password: string, origin: string | undefined, source: string,
+    issue: (tx: AdminTransaction, row: AccountRow) => Promise<T>) {
     checkOrigin(origin)
     this.limit(source)
     const result = await this.database.db.transaction(async (tx) => {
@@ -49,9 +65,7 @@ export class AdminService {
         return null
       }
       await tx.update(adminCredentials).set({ failedAttempts: 0, lockedUntil: null }).where(eq(adminCredentials.adminAccountId, row.account.id))
-      const token = randomBytes(32).toString('hex')
-      await tx.insert(adminSessions).values({ id: randomUUID(), adminAccountId: row.account.id, tokenHash: digest(token), expiresAt: new Date(Date.now() + 8 * 60 * 60 * 1000) })
-      return { token, session: { account: present(row), csrfToken: csrfFor(token) } }
+      return issue(tx, row)
     })
     if (!result) fail('ADMIN_LOGIN_FAILED', '账号或密码不正确，或账号暂不可用', 401)
     return result
@@ -166,6 +180,7 @@ export class AdminService {
     }, { write: true, superOnly: true })
   }
   private async revoke(tx: AdminTransaction, id: string) {
+    await tx.update(officeSessions).set({ expiresAt: new Date() }).where(eq(officeSessions.adminId, id))
     await tx.update(adminSessions).set({ revokedAt: new Date() }).where(and(eq(adminSessions.adminAccountId, id), isNull(adminSessions.revokedAt)))
   }
   private async audit(tx: AdminTransaction, actorId: string, targetId: string, action: typeof adminAccountAudit.$inferInsert['action']) {

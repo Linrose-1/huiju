@@ -6,6 +6,8 @@ import { adminApi, AdminRequestError, adminRoleLabels, canReviewMembershipApplic
 import { allowedRoute, router } from './router'
 import { brand as platformBrand, refreshBrand } from './services/brand'
 
+import OfficeCode from './modules/communities/OfficeCode.vue'
+const binding = ref(false)
 const route = useRoute()
 const ready = ref(false)
 const startupError = ref('')
@@ -43,6 +45,8 @@ function loadPlatformBrand() {
 }
 
 function accountAction(command: string) {
+  if (command === 'office') void router.push('/office')
+  if (command === 'bind') binding.value = true
   if (command === 'password') void router.push('/password')
   if (command === 'logout') void logout()
 }
@@ -124,10 +128,14 @@ watch(() => [brand.value.displayName, brand.value.visible], () => {
       正在确认登录状态…
     </p>
   </div>
+  <router-view v-else-if="route.path === '/office'" :key="session.epoch" />
   <div
     v-else-if="session.account"
     class="app-shell"
   >
+    <el-dialog v-model="binding" title="绑定个人微信" width="min(420px,94vw)" destroy-on-close>
+      <OfficeCode v-if="binding" binding @bound="binding = false" />
+    </el-dialog>
     <header class="app-header">
       <div class="brand">
         <template v-if="brand.visible">
@@ -167,6 +175,8 @@ watch(() => [brand.value.displayName, brand.value.visible], () => {
           </el-button>
           <template #dropdown>
             <el-dropdown-menu>
+              <el-dropdown-item command="office">社群管理</el-dropdown-item>
+              <el-dropdown-item command="bind">绑定个人微信</el-dropdown-item>
               <el-dropdown-item command="password">
                 修改密码
               </el-dropdown-item>

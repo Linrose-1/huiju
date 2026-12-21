@@ -6,6 +6,7 @@ export function isMembershipApplicationsRoute(path: string) {
 }
 
 export function allowedRoute(path: string) {
+  if (path === '/office') return undefined
   if (!session.account) return path === '/login' ? undefined : '/login'
   if (session.account.role === 'basic') {
     const route = path.replace(/\/$/, '').toLowerCase()

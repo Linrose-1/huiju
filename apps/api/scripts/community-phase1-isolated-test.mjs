@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import process from 'node:process'
 import { Test } from '@nestjs/testing'
 import { createConnection } from 'mysql2/promise'
+import { WechatAdapter } from '../dist/flow/wechat.js'
 import { AppModule } from '../dist/app.module.js'
 import { tokenHash } from '../dist/flow/identity.js'
 import { hashPassword } from '../dist/admin/security.js'
@@ -30,7 +31,9 @@ try {
   assert.match(info.version, /^8\.4\./)
   await rows('SELECT owner_id FROM community_offices LIMIT 0')
   const [root] = await rows("SELECT id FROM members WHERE kind='platform_root'")
-  const module = await Test.createTestingModule({ imports: [AppModule] }).compile()
+  let scene
+  const module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(WechatAdapter)
+    .useValue({ communityCode: async value => { scene = value; return { base64: 'cXItZml4dHVyZQ==', mimeType: 'image/png' } } }).compile()
   app = module.createNestApplication({ logger: false })
   app.setGlobalPrefix('api/v1')
   await app.listen(0, '127.0.0.1')
@@ -75,8 +78,8 @@ try {
   await Promise.all([call(desk + '/pilot', platform, pilot), call(desk + '/pilot', platform, pilot)])
   await call(desk + '/pilot', platform, { ...pilot, id: randomUUID() }, 409)
   const a = (await call(mine, owner)).items[0].communityId
-  const [office] = await rows('SELECT owner_id, operating_mode FROM community_offices JOIN communities ON id=community_id WHERE community_id=?', [a])
-  assert.deepEqual(office, { owner_id: owner.id, operating_mode: 'private' })
+  const [initialOffice] = await rows('SELECT owner_id, operating_mode FROM community_offices JOIN communities ON id=community_id WHERE community_id=?', [a])
+  assert.deepEqual(initialOffice, { owner_id: owner.id, operating_mode: 'private' })
   assert.equal((await rows('SELECT * FROM community_chairs WHERE community_id=?', [a])).length, 1)
   assert.equal((await rows('SELECT * FROM community_members WHERE community_id=?', [a])).length, 0)
   const enabled = await toggle(true, closed.version)
@@ -101,6 +104,56 @@ try {
   assert.equal(pending.communityId, null)
   assert.equal((await rows('SELECT * FROM communities WHERE name=?', [revised.name])).length, 0)
   console.log('1.2 passed: roles, CSRF, concurrent retries, applicant isolation, resubmission, closed gate, no unpaid activation')
+  const office = '/office/communities', login = '/office/login', binding = '/admin/office-binding'
+  const auth = token => ({ headers: { authorization: 'Bearer ' + token } })
+  const second = { ...pilot, id: randomUUID(), name: '试点乙' + suffix }
+  await call(desk + '/pilot', platform, second)
+  const both = await call(office, owner)
+  const b = both.items.find(item => item.communityId !== a).communityId
+  assert.equal(both.items.length, 2)
+  assert.equal((await call(office, guest)).items.length, 0)
+  assert.equal((await call(office + '?limit=1', owner)).hasMore, true)
+  const password = 'Test1' + randomBytes(18).toString('hex')
+  await call('/office/password', owner, { password })
+  await call(login, null, { method: 'personal', username: owner.number, password: 'wrong' }, 401)
+  const desktop = auth((await call(login, null, { method: 'personal', username: owner.number, password })).token)
+  assert.deepEqual(await call(office, desktop), both)
+  await call(desk, desktop, undefined, 401)
+  await call('/office/password', desktop, { password }, 401)
+  const qr = await call('/office/code', null, {})
+  assert.equal((await call('/office/poll', null, { secret: qr.secret })).status, 'waiting')
+  assert.equal((await call('/office/preview', owner, { scene })).binding, false)
+  await call('/office/confirm', owner, { scene, accept: true })
+  await call('/office/confirm', guest, { scene, accept: true }, 409)
+  const fromQr = auth((await call('/office/poll', null, { secret: qr.secret })).token)
+  assert.deepEqual(await call(office, fromQr), both)
+  await call('/office/poll', null, { secret: qr.secret }, 409)
+  const expired = await call('/office/code', null, {})
+  await rows('UPDATE office_login_tickets SET expires_at=UTC_TIMESTAMP() WHERE polling_hash=SHA2(?,256)', [expired.secret])
+  await call('/office/confirm', owner, { scene, accept: true }, 409)
+  const link = await call(binding + '/code', platform, {})
+  const poll = { secret: link.secret }
+  const preview = await call('/office/preview', owner, { scene })
+  assert.equal(preview.binding, true)
+  assert.ok(!preview.account.includes(platform.username))
+  await call('/office/confirm', owner, { scene, accept: true })
+  await call(binding + '/poll', operator, poll, 409)
+  assert.equal((await call(binding + '/poll', platform, poll)).status, 'confirm')
+  await call(binding + '/poll', platform, { ...poll, accept: true })
+  const linked = auth((await call(login, null, { method: 'linked', username: platform.username, password: platform.password })).token)
+  assert.deepEqual(await call(office, linked), both)
+  await call(desk, linked, undefined, 401)
+  const conflict = await call(binding + '/code', operator, {})
+  await call('/office/confirm', owner, { scene, accept: true })
+  await call(binding + '/poll', operator, { secret: conflict.secret, accept: true }, 409)
+  assert.equal((await rows('SELECT admin_id FROM office_bindings WHERE member_id=?', [owner.id]))[0].admin_id, platform.id)
+  await call('/office/logout', fromQr, {})
+  await call(office, fromQr, undefined, 401)
+  assert.deepEqual(await call(office, owner), both)
+  await call('/office/password', owner, { password: password + 'a' })
+  await call(office, desktop, undefined, 401)
+  assert.ok(b)
+  console.log('1.3 passed: independent sessions, fresh rights, passwords, QR confirmation, expiry, replay, account conflict and separation')
 } finally {
   await app?.close()
   await db.end()

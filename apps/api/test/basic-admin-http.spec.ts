@@ -121,5 +121,5 @@ it('preserves regular and super access and blocks creation or modification of a 
   const changed = await send('/accounts/' + targetId + '/role', 'PUT', { role: 'basic' })
   expect(changed.status).toBe(200)
   expect(await changed.json()).toMatchObject({ id: targetId, role: 'basic' })
-  expect(written).toEqual([{ role: 'basic' }, { revokedAt: expect.any(Date) }, expect.objectContaining({ action: 'change_role', targetId })])
+  expect(written).toEqual([{ role: 'basic' }, { expiresAt: expect.any(Date) }, { revokedAt: expect.any(Date) }, expect.objectContaining({ action: 'change_role', targetId })])
 })

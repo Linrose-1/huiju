@@ -384,6 +384,11 @@ onUnload(() => { active = false; generation++ })
           <view class="grow"><view class="tile-title">申请成为在册会员</view><view class="muted small">{{ membershipSubtitle }}</view></view>
           <text class="entry-arrow" aria-hidden="true">›</text>
         </button>
+        <button v-if="session.member?.profileComplete" class="menu-row row" hover-class="menu-pressed" @click="openMemberPage(routes.communityManagement)">
+          <view class="menu-icon"><uni-icons type="gear" size="48rpx" color="#17543d" /></view>
+          <view class="grow"><view class="tile-title">管理我的社群</view><view class="muted small">切换管理社群、设置电脑登录密码</view></view>
+          <text class="entry-arrow">›</text>
+        </button>
         <button v-if="openingEntry && session.member?.profileComplete" class="menu-row row" hover-class="menu-pressed" @click="openMemberPage(routes.communityOpening)">
           <view class="menu-icon"><uni-icons type="plus" size="48rpx" color="#17543d" /></view>
           <view class="grow"><view class="tile-title">{{ openingEntry }}</view><view class="muted small">查看社群开通进度</view></view>

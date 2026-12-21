@@ -1,4 +1,6 @@
 import type { components, paths } from '../../../../../packages/api-client/src/generated'
+export type OfficeList = components['schemas']['OfficeListDto']
+export type OfficeChallenge = components['schemas']['OfficeChallengeDto']
 export type OpeningList = components['schemas']['OpeningListDto']
 export type OpeningInput = components['schemas']['OpeningInput']
 export type PlatformContent = components['schemas']['ContentDto']

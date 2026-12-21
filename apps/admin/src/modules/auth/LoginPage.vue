@@ -77,6 +77,7 @@ async function submit() {
         登录
       </el-button>
     </el-form>
+    <router-link to="/office">社群管理登录</router-link>
     <p class="muted">
       忘记密码？请联系超级管理员；超级管理员请联系部署维护人员。
     </p>

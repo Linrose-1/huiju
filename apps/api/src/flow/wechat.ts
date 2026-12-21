@@ -191,10 +191,19 @@ export class WechatAdapter {
 
   async activityCode(scene: string): Promise<{ base64: string; mimeType: 'image/png' | 'image/jpeg' }> {
     if (!/^p[a-f0-9]{24}$/.test(scene)) fail('INVALID_POSTER_SCENE', '活动分享码无效', 400)
+    return this.codeImage(scene, 'pages/activity/detail')
+  }
+
+  async communityCode(scene: string) {
+    if (!/^[si][0-9a-f]{24}$/.test(scene)) fail('INVALID_COMMUNITY_SCENE', '社群码无效')
+    return this.codeImage(scene, scene.startsWith('s') ? 'pages/community/confirm' : 'pages/community/join')
+  }
+
+  private async codeImage(scene: string, page: string): Promise<{ base64: string; mimeType: 'image/png' | 'image/jpeg' }> {
     const environment = process.env.WECHAT_CODE_ENV_VERSION || 'release'
     if (!['release', 'trial', 'develop'].includes(environment)) {
       logger.warn({ stage: 'config', reason: 'invalid_environment', env_version: 'invalid' })
-      fail('WECHAT_CODE_UNAVAILABLE', '活动小程序码暂不可用', 503)
+      fail('WECHAT_CODE_UNAVAILABLE', scene.startsWith('p') ? '活动小程序码暂不可用' : '小程序码暂不可用', 503)
     }
     let diagnostic: WechatDiagnostic = { stage: 'config', reason: 'missing_config' }
     try {
@@ -205,14 +214,14 @@ export class WechatAdapter {
       const response = await fetch(`https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${encodeURIComponent(token)}`, {
         method: 'POST', signal: AbortSignal.timeout(10000),
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scene, page: 'pages/activity/detail', env_version: environment, check_path: environment === 'release', width: 430, is_hyaline: false })
+        body: JSON.stringify({ scene, page, env_version: environment, check_path: environment === 'release', width: 430, is_hyaline: false })
       })
       diagnostic.httpStatus = response.status
       const mimeType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
       if (!response.ok) {
         diagnostic.reason = 'http'
         await response.body?.cancel()
-        fail('WECHAT_CODE_UNAVAILABLE', '活动小程序码生成失败，请重试', 503)
+        fail('WECHAT_CODE_UNAVAILABLE', '小程序码生成失败，请重试', 503)
       }
       const isImage = ['image/png', 'image/jpeg'].includes(mimeType || '')
       const image = await readResponse(response, isImage ? 1024 * 1024 : 16 * 1024, diagnostic)
@@ -223,13 +232,13 @@ export class WechatAdapter {
         if (data && typeof data === 'object' && 'errcode' in data && typeof data.errcode === 'number' && Number.isSafeInteger(data.errcode) && data.errcode !== 0) {
           diagnostic.reason = 'upstream_error'; diagnostic.upstreamCode = data.errcode
         }
-        fail('WECHAT_CODE_UNAVAILABLE', '活动小程序码生成失败，请重试', 503)
+        fail('WECHAT_CODE_UNAVAILABLE', '小程序码生成失败，请重试', 503)
       }
       diagnostic.reason = 'invalid_image'
       const validPng = image.length >= 24 && image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
       const validJpeg = image.length >= 4 && image[0] === 255 && image[1] === 216 && image[2] === 255 && image[image.length - 2] === 255 && image[image.length - 1] === 217
       if ((mimeType === 'image/png' && validPng) || (mimeType === 'image/jpeg' && validJpeg)) return { base64: image.toString('base64'), mimeType }
-      fail('WECHAT_CODE_UNAVAILABLE', '活动小程序码生成失败，请重试', 503)
+      fail('WECHAT_CODE_UNAVAILABLE', '小程序码生成失败，请重试', 503)
     } catch (error) {
       const detail = error && typeof error === 'object' ? this.diagnostics.get(error) : undefined
       if (detail) diagnostic = detail
@@ -237,7 +246,7 @@ export class WechatAdapter {
       logger.warn({ ...diagnostic, env_version: environment })
       // A manual retry obtains a fresh token; never retry an external call implicitly.
       this.token = undefined
-      fail('WECHAT_CODE_UNAVAILABLE', '活动小程序码暂不可用，请稍后重试', 503)
+      fail('WECHAT_CODE_UNAVAILABLE', scene.startsWith('p') ? '活动小程序码暂不可用，请稍后重试' : '小程序码暂不可用，请稍后重试', 503)
     }
   }
 
