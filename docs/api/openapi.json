@@ -16895,6 +16895,218 @@
         ]
       }
     },
+    "/api/v1/office/communities/{id}/work": {
+      "post": {
+        "operationId": "WorkController_page",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkPage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "office"
+        ]
+      }
+    },
+    "/api/v1/office/communities/{id}/act": {
+      "post": {
+        "operationId": "WorkController_act",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "office"
+        ]
+      }
+    },
+    "/api/v1/office/communities/{id}/proof": {
+      "post": {
+        "operationId": "WorkController_proof",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProofInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkImage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "office"
+        ]
+      }
+    },
+    "/api/v1/office/communities/{id}/fee": {
+      "post": {
+        "operationId": "WorkController_fee",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfficeFeeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "office"
+        ]
+      }
+    },
     "/api/v1/office/communities/{id}/access": {
       "get": {
         "operationId": "DelegationController_access",
@@ -26494,6 +26706,212 @@
         "required": [
           "index",
           "reference"
+        ]
+      },
+      "WorkInput": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "number",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "limit": {
+            "type": "number",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "members.stats",
+              "members.active",
+              "members.list",
+              "members.profile",
+              "members.rank",
+              "members.links",
+              "members.actions",
+              "members.free",
+              "members.register",
+              "members.revoke",
+              "members.remove",
+              "activity.stats",
+              "activity.list",
+              "activity.roster",
+              "activity.moderate",
+              "activity.feedback",
+              "reviews",
+              "circle.stats",
+              "circle.list",
+              "circle.review",
+              "circle.moderate",
+              "fees.follow",
+              "fees.review",
+              "fees.ledger",
+              "fees.settings",
+              "registrations"
+            ]
+          },
+          "activity": {
+            "type": "string"
+          },
+          "download": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "section"
+        ]
+      },
+      "WorkRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "register",
+              "revoke",
+              "remove",
+              "free",
+              "paid",
+              "unpublish",
+              "restore",
+              "hideComment",
+              "hideReview",
+              "removePost",
+              "restorePost",
+              "open"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "cells"
+        ]
+      },
+      "WorkPage": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkRow"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "qr": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "columns",
+          "items",
+          "hasMore"
+        ]
+      },
+      "WorkAction": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "register",
+              "revoke",
+              "remove",
+              "free",
+              "paid",
+              "unpublish",
+              "restore",
+              "hideComment",
+              "hideReview",
+              "removePost",
+              "restorePost"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "action"
+        ]
+      },
+      "ProofInput": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target"
+        ]
+      },
+      "WorkImage": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "image"
+        ]
+      },
+      "OfficeFeeInput": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "free",
+              "paid"
+            ]
+          },
+          "amountCents": {
+            "type": "number"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "qr": {
+            "$ref": "#/components/schemas/AvatarInput"
+          }
+        },
+        "required": [
+          "mode",
+          "amountCents",
+          "instructions",
+          "version"
         ]
       },
       "OfficeRightsDto": {

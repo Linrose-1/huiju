@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkPanel from './WorkPanel.vue'
 import DelegatePanel from './DelegatePanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
 import PolicyPanel from './PolicyPanel.vue'
@@ -23,7 +24,7 @@ async function load(append = false) {
   error.value = ''
   try {
     if (!await requireProfile(routes.communityManagement) || generation !== id) return
-    if (epoch !== session.epoch) { last = ''; epoch = session.epoch }
+    if (epoch !== session.epoch) { last = ''; changed.value=''; epoch = session.epoch }
     const page = await api.offices(rows.value.length)
     if (generation !== id) return
     rows.value.push(...page.items.filter(row => !rows.value.some(r => r.communityId === row.communityId)))
@@ -33,9 +34,23 @@ async function load(append = false) {
   } catch (e) { if (generation === id) error.value = errorMessage(e) }
   finally { if (generation === id) busy.value = false }
 }
-function pick(event: { detail: { value: string | number } }) {
-  selected.value = rows.value[Number(event.detail.value)]
-  last = selected.value?.communityId || ''
+async function pick(event: { detail: { value: string | number } }) {
+  const next = rows.value[Number(event.detail.value)]
+  if (!next || busy.value || next.communityId===selected.value?.communityId) return
+  const id=++generation
+  // WeChat components can survive a key change. Destroy the old panels before selecting a new group.
+  selected.value=undefined
+  busy.value=true
+  error.value=changed.value=''
+  try {
+    const state=await api.officeAccess(next.communityId)
+    if (id!==generation || session.epoch!==epoch) return
+    Object.assign(next,state)
+    last=next.communityId
+    selected.value=next
+  } catch(e) {
+    if (id===generation) { rows.value=[]; more.value=false; error.value=errorMessage(e) }
+  } finally { if (id===generation) busy.value=false }
 }
 async function groupEntry() {
   if (!selected.value || busy.value) return
@@ -63,21 +78,31 @@ async function save() {
   finally { saving.value = false }
 }
 function hide() { generation++; close(); rows.value = []; selected.value = undefined; ready.value = false }
-onShow(() => load())
+let picking=false
+function onPickImage(value:boolean) { picking=value }
+onShow(() => picking && epoch===session.epoch ? checkRights() : load())
 onPullDownRefresh(() => load().finally(() => uni.stopPullDownRefresh()))
 onReachBottom(() => { bottom.value++; if (!error.value) void load(true) })
-onHide(hide)
+onHide(()=>{ if (!picking) hide() })
 onUnload(hide)
+const changed = ref('')
 let checking = false
 async function checkRights() {
   const row = selected.value
+  if (epoch!==session.epoch) {hide();return}
   if (!row || busy.value || checking) return
   checking = true
   try {
     const state = await api.officeAccess(row.communityId)
-    if (selected.value===row && (state.revision!==row.revision || state.owner!==row.owner || state.role!==row.role)) await load()
-  } catch {
-    if (selected.value===row) await load()
+    if (selected.value===row && (state.revision!==row.revision || state.owner!==row.owner || state.role!==row.role)) {
+      changed.value='「'+row.name+'」的管理权限已变更，已更新可用功能'
+      await load()
+    }
+  } catch (e) {
+    if (selected.value===row) {
+      changed.value=(e as {status?:number})?.status===403?'「'+row.name+'」的管理权限已变更，原操作已停止':'权限核对中断，已重新加载'
+      await load()
+    }
   } finally { checking=false }
 }
 let timer:ReturnType<typeof globalThis.setInterval> | undefined
@@ -87,8 +112,9 @@ onUnload(()=>globalThis.clearInterval(timer))
 </script>
 <template>
   <view class="office">
+    <view v-if="changed" class="note">{{ changed }}</view>
     <view class="sheet">
-      <picker v-if="selected" :range="rows" range-key="name" :value="rows.indexOf(selected)" @change="pick">
+      <picker v-if="selected" :disabled="busy" :range="rows" range-key="name" :value="rows.indexOf(selected)" @change="pick">
         <view class="title">{{ selected.name }} ﹀</view>
         <view class="desc">点此切换管理社群</view>
       </picker>
@@ -101,6 +127,7 @@ onUnload(()=>globalThis.clearInterval(timer))
       <view v-else class="desc">已显示全部管理社群</view>
     </view>
     <view v-if="selected && !selected.permissions.length" class="desc">暂未分配管理权限，请联系会长管理员</view>
+    <WorkPanel v-if="selected" :key="'work-'+selected.communityId+'-'+selected.revision" :permissions="selected.permissions" :group="selected.communityId" :bottom="bottom" @picking="onPickImage" />
     <AdmissionPanel v-if="selected?.permissions.includes('members.join')"  :group="selected.communityId" :bottom="bottom" />
     <PolicyPanel v-if="selected?.owner" :key="'policy-' + selected.communityId" :group="selected.communityId" @saved="load()" />
     <DelegatePanel v-if="selected?.role==='chair'" :key="'grant-'+selected.communityId" :bottom="bottom" :group="selected.communityId" />

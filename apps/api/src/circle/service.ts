@@ -484,14 +484,14 @@ export class CircleService implements OnModuleInit {
     const page = rows.slice(0, query.limit), summaries = await this.summaries(tx, page)
     return { hasMore: rows.length > query.limit, items: await Promise.all(page.map(row => this.present(tx, row, row.authorId, summaries.get(row.id)))) }
   }
-  async moderate(tx: CircleTx, id: string, action: 'remove' | 'restore', reason: string, adminId: string) {
+  async moderate(tx: CircleTx, id: string, action: 'remove' | 'restore', reason: string, adminId: string | { memberId:string }) {
     if (!reason?.trim() || reason.trim().length > 1000) fail('INVALID_REASON', '请填写 1–1000 字操作原因')
     const [post] = await tx.select().from(circlePosts).where(eq(circlePosts.id, id)).for('update')
     if (!post) fail('NOT_FOUND', '帖子不存在', 404)
     const moderation = action === 'remove' ? 'removed' : 'normal'
     if (post.moderation !== moderation) {
       await tx.update(circlePosts).set({ moderation, removalReason: action === 'remove' ? reason.trim() : null, updatedAt: new Date() }).where(eq(circlePosts.id, id))
-      await tx.insert(circleOperations).values({ id: randomUUID(), postId: id, adminId, action, reason: reason.trim() })
+      await tx.insert(circleOperations).values({ id: randomUUID(), postId: id, ...(typeof adminId==='string'?{adminId}:{officeMemberId:adminId.memberId}), action, reason: reason.trim() })
     }
     return { ok: true }
   }

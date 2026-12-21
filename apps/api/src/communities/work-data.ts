@@ -1,0 +1,142 @@
+import { and, count, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/mysql-core'
+import { activities as a, registrationQuestions as questions } from '../database/schema/activities.js'
+import { registrations as reg, registrationAnswers as answers } from '../database/schema/registrations.js'
+import { circlePosts as posts } from '../database/schema/circle.js'
+import { activityComments, activityReviews } from '../database/schema/feedback.js'
+import { members as m } from '../database/schema/members.js'
+import { communityMembers as cm, communityMembershipApplications as apps, communityMembershipFees as fees } from '../database/schema/communities.js'
+import { joinSources as sources } from '../database/schema/community-admission.js'
+import { currentCommunityMember } from '../flow/community-scope.js'
+import { readPaymentQr } from '../flow/community-payment-qr.js'
+import { stale } from '../flow/office-membership.js'
+import type { Tx } from './common.js'
+import type { WorkInput, WorkPage, WorkRow } from './work-dto.js'
+
+const currency = (amount:number)=>(amount/100).toFixed(2)
+export const dataImage = (file:{type:string;bytes:Buffer})=>'data:'+file.type+';base64,'+file.bytes.toString('base64')
+function item(id:string,cells:unknown[],action?:WorkRow['action']):WorkRow {
+  return {id,cells:cells.map(v=>v instanceof Date?v.toISOString():String(v??'—')),action}
+}
+
+async function roster(tx:Tx,id:string,input:WorkInput,rights:string[]):Promise<WorkPage> {
+  const activityId = input.activity
+  if (!activityId) return stale()
+  const [activity] = await tx.select({title:a.title}).from(a).where(and(eq(a.communityId,id),eq(a.id,activityId),ne(a.lifecycle,'draft')))
+  if (!activity) return stale()
+  const contact = rights.includes('activity.contact'), custom = rights.includes('activity.answers')
+  const rows = await tx.select({id:reg.id,name:m.displayName,number:m.memberNumber,attended:reg.attended,
+    ...(contact?{phone:reg.contactPhone}:{})}).from(reg).innerJoin(m,eq(m.id,reg.memberId))
+    .where(and(eq(reg.activityId,activityId),eq(reg.status,'active'))).orderBy(reg.currentRegisteredAt,reg.id)
+    .limit(input.limit+1).offset(input.offset)
+  const fields = custom ? await tx.select({id:questions.id,prompt:questions.prompt}).from(questions)
+    .where(eq(questions.activityId,activityId)).orderBy(questions.sortOrder,questions.id) : []
+  const values = fields.length && rows.length ? await tx.select().from(answers).where(and(
+    inArray(answers.registrationId,rows.map(r=>r.id)),inArray(answers.questionId,fields.map(q=>q.id)))) : []
+  const byField = new Map(values.map(v=>[v.registrationId+v.questionId,v.answer]))
+  return {columns:['用户编号','名称','到场',...contact?['报名电话']:[],...fields.map(q=>q.prompt)],
+    note:activity.title,hasMore:rows.length>input.limit,items:rows.slice(0,input.limit).map(r=>item(r.id,
+      [r.number,r.name,r.attended?'已到场':'未到场',...contact?[r.phone]:[],...fields.map(q=>byField.get(r.id+q.id))]))}
+}
+
+// Only events that can be attributed to this community. No platform-wide activity or invitation data.
+async function engagement(tx:Tx,id:string,input:WorkInput):Promise<WorkPage> {
+  const events = tx.select({person:reg.memberId,at:reg.currentRegisteredAt}).from(reg).innerJoin(a,eq(a.id,reg.activityId))
+    .where(and(eq(a.communityId,id),ne(a.lifecycle,'draft'),eq(reg.status,'active')))
+    .unionAll(tx.select({person:posts.authorId,at:posts.createdAt}).from(posts).where(eq(posts.communityId,id))).as('events')
+  const where = and(eq(cm.communityId,id),currentCommunityMember)
+  const note = '仅统计当前成员在本社群的有效报名和发帖记录'
+  if (input.section==='members.active') {
+    const [row] = await tx.select({total:sql<number>`COUNT(DISTINCT ${cm.memberId})`}).from(cm)
+      .innerJoin(events,eq(events.person,cm.memberId)).where(where)
+    return {note,columns:['有记录的成员数'],items:[item(id,[row!.total])],hasMore:false}
+  }
+  const rows = await tx.select({id:m.id,name:m.displayName,number:cm.userNumber,total:count(),last:sql<string>`MAX(${events.at})`})
+    .from(cm).innerJoin(m,eq(cm.memberId,m.id)).innerJoin(events,eq(events.person,cm.memberId)).where(where)
+    .groupBy(m.id,cm.userNumber,m.displayName).orderBy(desc(count()),m.id).limit(input.limit+1).offset(input.offset)
+  return {note,columns:['会员编号','名称','行为次数','最近活跃时间'],hasMore:rows.length>input.limit,
+    items:rows.slice(0,input.limit).map(r=>item(r.id,[r.number,r.name,r.total,r.last]))}
+}
+
+export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[]):Promise<WorkPage> {
+  const {section:s,offset,limit} = input
+  const page = (columns:string[],rows:WorkRow[],note?:string)=>({columns,items:rows.slice(0,limit),hasMore:rows.length>limit,note})
+  const activity = and(eq(a.communityId,id),ne(a.lifecycle,'draft'))
+  const membership = and(eq(cm.communityId,id),currentCommunityMember)
+  switch (s) {
+    case 'members.stats': {
+      const [row]=await tx.select({total:count(),registered:sql<number>`COALESCE(SUM(${cm.isRegistered}),0)`}).from(cm).where(membership)
+      return page(['当前成员','正式在册'],[item(id,[row!.total,row!.registered])])
+    }
+    case 'members.active': case 'members.actions': return engagement(tx,id,input)
+    case 'members.rank': {
+      const rows=await tx.select({id:m.id,name:m.displayName,total:count()}).from(sources)
+        .innerJoin(m,eq(m.id,sources.inviterId)).where(eq(sources.communityId,id)).groupBy(m.id,m.displayName)
+        .orderBy(desc(count()),m.id).limit(limit+1).offset(offset)
+      return page(['邀请人','首次邀请加入人数'],rows.map(r=>item(r.id,[r.name,r.total])),'仅计本社群首次确认加入')
+    }
+    case 'members.links': {
+      const inviter=alias(m,'inviter')
+      const rows=await tx.select({id:m.id,name:m.displayName,source:inviter.displayName,at:sources.firstJoinedAt}).from(sources)
+        .innerJoin(m,eq(m.id,sources.memberId)).innerJoin(inviter,eq(inviter.id,sources.inviterId))
+        .where(eq(sources.communityId,id)).orderBy(desc(sources.firstJoinedAt),m.id).limit(limit+1).offset(offset)
+      return page(['邀请人','加入人','首次加入'],rows.map(r=>item(r.id,[r.source,r.name,r.at])))
+    }
+    case 'members.list': case 'members.profile': case 'members.register': case 'members.revoke': case 'members.remove': {
+      const action = s==='members.register'?'register':s==='members.remove'?'remove':s==='members.revoke'?'revoke':undefined
+      const contact = !action && rights.includes('members.contact')
+      const profile = s==='members.profile'
+      const rows = await tx.select({id:m.id,name:m.displayName,number:cm.userNumber,registered:cm.isRegistered,
+        ...(profile?{account:m.memberNumber,industry:m.industry}:{}),...(contact?{phone:m.boundPhone}:{})})
+        .from(cm).innerJoin(m,eq(m.id,cm.memberId)).where(and(membership,action?eq(cm.isRegistered,action==='revoke'):undefined))
+        .orderBy(cm.sequenceNo).limit(limit+1).offset(offset)
+      return page(['会员编号','名称','资格',...profile?['用户编号','行业']:[],...contact?['绑定电话']:[]],
+        rows.map(r=>item(r.id,[r.number,r.name,r.registered?'正式在册':'普通成员',...profile?[r.account,r.industry]:[],...contact?[r.phone]:[]],action)))
+    }
+    case 'members.free': case 'fees.review': case 'fees.follow': case 'fees.ledger': {
+      const free = s==='members.free', review = free || s==='fees.review', follow = s==='fees.follow'
+      const rows = await tx.select({id:apps.id,name:m.displayName,number:m.memberNumber,status:apps.status,at:apps.createdAt,
+        ...follow?{}:{amount:apps.amountCents}}).from(apps).innerJoin(m,eq(m.id,apps.memberId))
+        .where(and(eq(apps.communityId,id),eq(apps.mode,free?'free':'paid'),review || follow ? eq(apps.current,true):undefined,
+          review?eq(apps.status,'pending_review'):undefined)).orderBy(desc(apps.createdAt),apps.id).limit(limit+1).offset(offset)
+      return page(['用户编号','名称','申请时间','状态',...follow?[]:['申请金额（元）']],rows.map(r=>item(r.id,
+        [r.number,r.name,r.at,r.status==='approved'?'已核准':'待核对',...follow?[]:[currency(r.amount!)]],review?free?'free':'paid':undefined)),
+        follow?'仅含已有收费申请。到期及续费暂无记录来源':s==='fees.ledger'?'申请金额不代表实际到账':'')
+    }
+    case 'fees.settings': {
+      const [fee] = await tx.select().from(fees).where(eq(fees.communityId,id))
+      const file=fee?.mode==='paid' ? await readPaymentQr(fee.paymentQrFile):null
+      return {...page(['方式','金额（元）','收款说明'],fee?[item(fee.updatedAt.toISOString(),[fee.mode==='paid'?'收费':'免费',currency(fee.amountCents??0),fee.offlineInstructions||''])]:[]),
+        qr:file?dataImage(file):undefined}
+    }
+    case 'activity.stats': case 'circle.stats': {
+      const [r]=s==='activity.stats' ? await tx.select({total:count()}).from(a).where(activity)
+        : await tx.select({total:count()}).from(posts).where(eq(posts.communityId,id))
+      return page([s==='activity.stats'?'非草稿场次':'帖子数'],[item(id,[r!.total])],'含已下架记录')
+    }
+    case 'activity.list': case 'activity.moderate': case 'activity.roster': {
+      const details = s==='activity.list'
+      const rows = await tx.select({id:a.id,title:a.title,at:a.startsAt,state:a.moderation,
+        ...details?{location:a.location,description:a.description,ends:a.endsAt}:{}}).from(a).where(activity)
+        .orderBy(desc(a.startsAt),a.id).limit(limit+1).offset(offset)
+      return page(['活动','开始时间','展示状态',...details?['结束时间','地点','介绍']:[]],rows.map(r=>item(r.id,
+        [r.title,r.at,r.state==='removed'?'已下架':'正常',...details?[r.ends,r.location,r.description]:[]],
+        s==='activity.roster'?'open':details?undefined:r.state==='removed'?'restore':'unpublish')))
+    }
+    case 'registrations': return roster(tx,id,input,rights)
+    case 'activity.feedback': case 'reviews': {
+      const f=s==='reviews'?activityReviews:activityComments
+      const rows=await tx.select({id:f.id,title:a.title,content:f.content}).from(f).innerJoin(a,eq(a.id,f.activityId))
+        .where(and(activity,isNull(f.deletedAt),isNull(f.hiddenAt))).orderBy(desc(f.createdAt),f.id).limit(limit+1).offset(offset)
+      return page(['活动','内容'],rows.map(r=>item(r.id,[r.title,r.content],s==='reviews'?'hideReview':'hideComment')))
+    }
+    case 'circle.list': case 'circle.moderate': case 'circle.review': {
+      const rows=await tx.select({id:posts.id,title:posts.title,body:posts.body,state:posts.moderation}).from(posts)
+        .where(and(eq(posts.communityId,id),s==='circle.review'?eq(posts.moderation,'normal'):undefined))
+        .orderBy(desc(posts.createdAt),posts.id).limit(limit+1).offset(offset)
+      return page(['标题','内容','状态'],rows.map(r=>item(r.id,[r.title,r.body,r.state==='removed'?'已下架':'正常'],
+        s==='circle.moderate'?r.state==='removed'?'restorePost':'removePost':undefined)),
+        s==='circle.review'?'核查现有内容，违规处置需单独授权':'')
+    }
+  }
+}

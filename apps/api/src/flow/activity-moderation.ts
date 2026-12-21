@@ -54,7 +54,7 @@ export class ActivityModerationService {
     })) }
   }
 
-  async change(tx: Transaction, id: string, action: 'remove' | 'restore', reason: string, actor: { id: string }) {
+  async change(tx: Transaction, id: string, action: 'remove' | 'restore', reason: string, actor: { id: string } | { memberId:string }) {
     const trimmed = reason?.trim()
     if (!trimmed || trimmed.length > 1000) fail('INVALID_REASON', '请填写 1–1000 字的操作原因')
     const [activity] = await tx.select().from(activities).where(eq(activities.id, id)).for('update')
@@ -64,8 +64,8 @@ export class ActivityModerationService {
     if (activity.moderation === moderation) return { ok: true }
     // Only the moderation axis changes: times, lifecycle and registrations stay intact.
     await tx.update(activities).set({ moderation }).where(eq(activities.id, id))
-    await tx.insert(activityOperations).values({ id: randomUUID(), activityId: id, actorType: 'admin',
-      actorAdminAccountId: actor.id, action, reason: trimmed })
+    await tx.insert(activityOperations).values({ id: randomUUID(), activityId: id, ...('memberId' in actor ? {actorType:'member' as const,actorMemberId:actor.memberId}
+      : {actorType:'admin' as const,actorAdminAccountId:actor.id}), action, reason: trimmed })
     const title = action === 'remove' ? '活动已下架' : '活动已恢复'
     await this.delivery.activityChanged(tx, id, action === 'remove' ? 'activity_removed' : 'activity_restored',
       title, `《${activity.title}》${action === 'remove' ? '已下架' : '已恢复'}。原因：${trimmed}${action === 'restore' ? '。活动状态、原定时间和名额保持不变，请进入活动查看当前报名状态。' : ''}`)

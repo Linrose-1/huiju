@@ -111,7 +111,7 @@ export class PaidMembershipService {
     return { bytes: image.bytes, type: image.type }
   }
 
-  async approve(tx: Transaction, communityId: string, applicationId: string, actorId: string) {
+  async approve(tx: Transaction, communityId: string, applicationId: string, actorId: string | { memberId:string }) {
     const target = targetApplication(communityId, applicationId)
     const [application] = await tx.select({ memberId: applications.memberId }).from(applications).where(target).limit(1)
     if (!application) fail('MEMBERSHIP_APPLICATION_NOT_FOUND', '找不到该组织的入会申请', 404)
@@ -123,7 +123,7 @@ export class PaidMembershipService {
     if (current.status === 'approved') return { ok: true as const }
     if (!member) fail('COMMUNITY_MEMBER_NOT_FOUND', '找不到该申请人的组织关联', 409)
     if (!member.isRegistered) await tx.update(communityMembers).set({ isRegistered: true }).where(membership)
-    await tx.update(applications).set({ status: 'approved', approvedBy: actorId, approvedAt: new Date() }).where(target)
+    await tx.update(applications).set({ status: 'approved', ...(typeof actorId==='string'?{approvedBy:actorId}:{approvedByMember:actorId.memberId}), approvedAt: new Date() }).where(target)
     return { ok: true as const }
   }
 }

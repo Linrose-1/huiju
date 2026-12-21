@@ -2788,6 +2788,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/office/communities/{id}/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WorkController_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/communities/{id}/act": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WorkController_act"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/communities/{id}/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WorkController_proof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/communities/{id}/fee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WorkController_fee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/office/communities/{id}/access": {
         parameters: {
             query?: never;
@@ -5171,6 +5235,49 @@ export interface components {
         ReplacePublicationImageInput: {
             index: number;
             reference: string;
+        };
+        WorkInput: {
+            /** @default 0 */
+            offset: number;
+            /** @default 20 */
+            limit: number;
+            /** @enum {string} */
+            section: "members.stats" | "members.active" | "members.list" | "members.profile" | "members.rank" | "members.links" | "members.actions" | "members.free" | "members.register" | "members.revoke" | "members.remove" | "activity.stats" | "activity.list" | "activity.roster" | "activity.moderate" | "activity.feedback" | "reviews" | "circle.stats" | "circle.list" | "circle.review" | "circle.moderate" | "fees.follow" | "fees.review" | "fees.ledger" | "fees.settings" | "registrations";
+            activity?: string;
+            download?: boolean;
+        };
+        WorkRow: {
+            id: string;
+            cells: string[];
+            /** @enum {string} */
+            action?: "register" | "revoke" | "remove" | "free" | "paid" | "unpublish" | "restore" | "hideComment" | "hideReview" | "removePost" | "restorePost" | "open";
+        };
+        WorkPage: {
+            columns: string[];
+            items: components["schemas"]["WorkRow"][];
+            hasMore: boolean;
+            note?: string;
+            qr?: string;
+        };
+        WorkAction: {
+            target: string;
+            /** @enum {string} */
+            action: "register" | "revoke" | "remove" | "free" | "paid" | "unpublish" | "restore" | "hideComment" | "hideReview" | "removePost" | "restorePost";
+            reason?: string;
+        };
+        ProofInput: {
+            target: string;
+        };
+        WorkImage: {
+            image: string;
+        };
+        OfficeFeeInput: {
+            /** @enum {string} */
+            mode: "free" | "paid";
+            amountCents: number;
+            instructions: string;
+            version: string;
+            qr?: components["schemas"]["AvatarInput"];
         };
         OfficeRightsDto: {
             /** @enum {string} */
@@ -15885,6 +15992,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationReviewDto"];
+                };
+            };
+        };
+    };
+    WorkController_page: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkPage"];
+                };
+            };
+        };
+    };
+    WorkController_act: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkAction"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    WorkController_proof: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProofInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkImage"];
+                };
+            };
+        };
+    };
+    WorkController_fee: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfficeFeeInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
                 };
             };
         };

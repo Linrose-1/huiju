@@ -20,7 +20,8 @@ export const communityMembershipFees = mysqlTable('community_membership_fees', {
   amountCents: int('amount_cents', { unsigned: true }),
   offlineInstructions: varchar('offline_instructions', { length: 1000 }),
   paymentQrFile: varchar('payment_qr_file', { length: 64 }),
-  updatedBy: char('updated_by', { length: 36 }).notNull().references(() => adminAccounts.id),
+  updatedByMember: char('updated_by_member',{length:36}).references(()=>members.id),
+  updatedBy: char('updated_by', { length: 36 }).references(() => adminAccounts.id),
   updatedAt: datetime('updated_at', { mode: 'date', fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
 })
 
@@ -63,9 +64,11 @@ export const communityMembershipApplications = mysqlTable('community_membership_
   // Archived applications use NULL so the unique key admits multiple historical rows.
   current: boolean('is_current').default(true),
   createdAt: datetime('created_at', { mode: 'date', fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
+  approvedByMember: char('approved_by_member',{length:36}),
   approvedBy: char('approved_by', { length: 36 }),
   approvedAt: datetime('approved_at', { mode: 'date', fsp: 3 }),
 }, table => [
+  foreignKey({name:'application_office_approver_fk',columns:[table.approvedByMember],foreignColumns:[members.id]}),
   uniqueIndex('membership_applications_current_uq').on(table.communityId, table.memberId, table.current),
   index('membership_applications_pending_mode_idx').on(table.communityId, table.status, table.mode, table.createdAt, table.id),
   foreignKey({ name: 'membership_applications_approved_by_fk', columns: [table.approvedBy], foreignColumns: [adminAccounts.id] }),

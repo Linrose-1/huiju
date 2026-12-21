@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onUnmounted } from 'vue'
 import { officeApi, officeLogin, officeError, OfficeError, type OfficeTypes } from '../../services/office'
+import WorkPanel from './WorkPanel.vue'
 import DelegatePanel from './DelegatePanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
 import PolicyPanel from './PolicyPanel.vue'
@@ -29,6 +30,7 @@ async function login() {
   finally { password.value = ''; if (id === generation) busy.value = false }
 }
 function reset() {
+  changed.value=''
   generation++
   actor.value = selected.value = undefined
   rows.value = []
@@ -63,6 +65,7 @@ async function load(append = false) {
   } finally { if (id === generation) busy.value = false }
 }
 onUnmounted(() => { void logout(); generation++ })
+const changed = ref('')
 let checking = false
 async function checkRights() {
   const row = selected.value
@@ -70,9 +73,15 @@ async function checkRights() {
   checking = true
   try {
     const state = await officeApi(actor.value.token).officeAccess(row.communityId)
-    if (selected.value===row && (state.revision!==row.revision || state.owner!==row.owner || state.role!==row.role)) await load()
-  } catch {
-    if (selected.value===row) await load()
+    if (selected.value===row && (state.revision!==row.revision || state.owner!==row.owner || state.role!==row.role)) {
+      changed.value='「'+row.name+'」的管理权限已变更，已更新可用功能'
+      await load()
+    }
+  } catch (e) {
+    if (selected.value===row) {
+      changed.value=(e as {status?:number})?.status===403?'「'+row.name+'」的管理权限已变更，原操作已停止':'权限核对中断，已重新加载'
+      await load()
+    }
   } finally { checking=false }
 }
 const timer=globalThis.window.setInterval(checkRights,5000)
@@ -98,8 +107,9 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
       </el-form>
     </section>
     <section v-else>
+      <el-alert v-if="changed" :title="changed" type="warning" @close="changed=''" />
       <header><b>{{ actor.displayName }}</b><div><el-button :disabled="busy" @click="load()">刷新</el-button><el-button @click="logout">退出</el-button></div></header>
-      <el-select v-if="rows.length" v-model="selected" value-key="communityId" aria-label="切换管理社群">
+      <el-select v-if="rows.length" :disabled="busy" v-model="selected" @change="checkRights" value-key="communityId" aria-label="切换管理社群">
         <el-option v-for="row in rows" :key="row.communityId" :value="row" :label="row.name" />
       </el-select>
       <p v-else-if="!busy && !error">暂无可管理的社群</p>
@@ -110,6 +120,7 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
         <h2>{{ selected.name }}</h2>
         <p>{{ selected.owner ? '负责人' : selected.role==='chair'?'会长管理员':selected.role==='operator'?'运营管理员':'助理管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</p>
         <p v-if="selected && !selected.permissions.length" class="desc">暂未分配管理权限，请联系会长管理员</p>
+        <WorkPanel :permissions="selected.permissions" :group="selected.communityId" :token="actor.token" />
         <AdmissionPanel v-if="selected.permissions.includes('members.join')" :group="selected.communityId" :token="actor.token" />
         <PolicyPanel v-if="selected.owner" :group="selected.communityId" :token="actor.token" @saved="load()" />
         <DelegatePanel v-if="selected.role==='chair'" :token="actor.token" :group="selected.communityId" />

@@ -136,7 +136,7 @@ export class CommunityMembershipController {
       await this.authorize(tx, account, params.communityId)
       if (input.mode === 'paid' && !input.amountCents) fail('INVALID_MEMBERSHIP_FEE', '收费组织须设置正数金额')
       const values = { mode: input.mode, amountCents: input.mode === 'paid' ? input.amountCents! : null,
-        offlineInstructions: input.mode === 'paid' ? input.offlineInstructions?.trim() || null : null, updatedBy: account.id, updatedAt: new Date() }
+        offlineInstructions: input.mode === 'paid' ? input.offlineInstructions?.trim() || null : null, updatedBy: account.id, updatedByMember:null, updatedAt: new Date() }
       const [existing] = await tx.select().from(communityMembershipFees).where(eq(communityMembershipFees.communityId, params.communityId)).limit(1)
       if (existing) await tx.update(communityMembershipFees).set(values).where(eq(communityMembershipFees.communityId, params.communityId))
       else await tx.insert(communityMembershipFees).values({ communityId: params.communityId, ...values, paymentQrFile: null })
@@ -166,7 +166,7 @@ export class CommunityMembershipController {
       const directory = paymentQrDirectory()
       await mkdir(directory, { recursive: true })
       await writeFile(resolve(directory, file), normalized, { flag: 'wx' })
-      await tx.update(communityMembershipFees).set({ paymentQrFile: file, updatedBy: account.id, updatedAt: new Date() }).where(eq(communityMembershipFees.communityId, params.communityId))
+      await tx.update(communityMembershipFees).set({ paymentQrFile: file, updatedBy: account.id, updatedByMember:null, updatedAt: new Date() }).where(eq(communityMembershipFees.communityId, params.communityId))
       return { paymentQrUrl: `/api/v1/admin/communities/${params.communityId}/membership/payment-qr` }
     }, { write: true })
   }

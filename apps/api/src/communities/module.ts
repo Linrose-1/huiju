@@ -17,9 +17,15 @@ import { AdmissionService } from './admission.js'
 import { DelegationController } from './delegation-controller.js'
 import { DelegationService } from './delegation.js'
 
+import { WorkController } from './work-controller.js'
+import { WorkService } from './work.js'
+import { ActivitiesModule } from '../flow/activities.module.js'
+import { CircleModule } from '../circle/circle.module.js'
+import { FeedbackModule } from '../flow/feedback.module.js'
+
 @Module({
-  imports: [DatabaseModule, IdentityModule, AdminModule],
-  controllers: [DelegationController, OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController, PolicyController, AdmissionController],
-  providers: [DelegationService, OpeningService, OfficeAccount, HandoverService, AdmissionService],
+  imports: [ActivitiesModule, CircleModule, FeedbackModule, DatabaseModule, IdentityModule, AdminModule],
+  controllers: [WorkController, DelegationController, OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController, PolicyController, AdmissionController],
+  providers: [WorkService, DelegationService, OpeningService, OfficeAccount, HandoverService, AdmissionService],
 })
 export class CommunitiesModule {}

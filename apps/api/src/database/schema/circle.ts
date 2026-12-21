@@ -48,6 +48,7 @@ export const circleIntents = mysqlTable('circle_intents', {
 export const circleOperations = mysqlTable('circle_operations', {
   id: char('id', { length: 36 }).primaryKey(),
   postId: char('post_id', { length: 36 }).notNull().references(() => circlePosts.id, { onDelete: 'cascade' }),
-  adminId: char('admin_id', { length: 36 }).notNull().references(() => adminAccounts.id, { onDelete: 'restrict' }),
+  officeMemberId: char('office_member_id',{length:36}).references(()=>members.id),
+  adminId: char('admin_id', { length: 36 }).references(() => adminAccounts.id, { onDelete: 'restrict' }),
   action: mysqlEnum('action', ['remove', 'restore']).notNull(), reason: text('reason').notNull(), createdAt: created(),
 }, t => [index('circle_operations_post_idx').on(t.postId, t.createdAt)])

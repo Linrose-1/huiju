@@ -1,13 +1,14 @@
 import { sql } from 'drizzle-orm'
 import { char, datetime, mysqlEnum, mysqlTable, text, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
-import { adminAccounts } from './members.js'
+import { adminAccounts, members } from './members.js'
 
 // No cascading content FK: moderation evidence survives removal of its source.
 export const feedbackModerationLogs = mysqlTable('feedback_moderation_logs', {
   id: char('id', { length: 36 }).primaryKey(),
   kind: mysqlEnum('kind', ['comment', 'review']).notNull(),
   targetId: char('target_id', { length: 36 }).notNull(),
-  adminId: char('admin_id', { length: 36 }).notNull().references(() => adminAccounts.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
+  officeMemberId: char('office_member_id',{length:36}).references(()=>members.id),
+  adminId: char('admin_id', { length: 36 }).references(() => adminAccounts.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
   adminName: varchar('admin_name', { length: 100 }).notNull(),
   reason: varchar('reason', { length: 500 }).notNull(),
   contentSnapshot: text('content_snapshot').notNull(),

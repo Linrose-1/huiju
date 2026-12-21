@@ -73,7 +73,7 @@ export class FeedbackService {
     })) }
   }
 
-  async hideForModeration(tx: Tx, kind: Kind, id: string, reason: string, admin: { id: string; displayName: string }) {
+  async hideForModeration(tx: Tx, kind: Kind, id: string, reason: string, admin: { id: string; displayName: string } | { memberId:string; displayName:string }) {
     if (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 500) fail('INVALID_INPUT', '请填写 1–500 字的隐藏原因')
     const table = kind === 'comment' ? activityComments : activityReviews
     const [target] = await tx.select().from(table).where(eq(table.id, id)).limit(1)
@@ -86,7 +86,7 @@ export class FeedbackService {
     const now = new Date()
     await tx.update(table).set({ hiddenAt: now, updatedAt: now }).where(eq(table.id, id))
     await tx.insert(feedbackModerationLogs).values({ id: randomUUID(), kind, targetId: id,
-      adminId: admin.id, adminName: admin.displayName, reason: reason.trim(), contentSnapshot: row.content, createdAt: now })
+      ...('memberId' in admin ? {officeMemberId:admin.memberId}:{adminId:admin.id}), adminName: admin.displayName, reason: reason.trim(), contentSnapshot: row.content, createdAt: now })
     return { ok: true }
   }
 
