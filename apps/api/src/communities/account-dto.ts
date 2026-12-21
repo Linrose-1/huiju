@@ -39,11 +39,16 @@ export class OfficePollDto {
   @ApiPropertyOptional() displayName?: string
   @ApiPropertyOptional() token?: string
 }
-export class OfficeSummaryDto {
+export class OfficeRightsDto {
+  @ApiProperty({enum:['chair','operator','assistant']}) role!: 'chair'|'operator'|'assistant'
+  @ApiProperty({type:[String]}) permissions!: string[]
+  @ApiProperty() revision!: string
+  @ApiProperty() owner!: boolean
+}
+export class OfficeSummaryDto extends OfficeRightsDto {
   @ApiProperty() communityId!: string
   @ApiProperty() name!: string
   @ApiProperty({ enum: ['private', 'open'] }) operatingMode!: 'private' | 'open'
-  @ApiProperty() owner!: boolean
   @ApiProperty() joined!: boolean
   @ApiProperty() registered!: boolean
 }

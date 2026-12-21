@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DelegatePanel from './DelegatePanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
 import PolicyPanel from './PolicyPanel.vue'
 import ChairsPanel from './ChairsPanel.vue'
@@ -67,6 +68,22 @@ onPullDownRefresh(() => load().finally(() => uni.stopPullDownRefresh()))
 onReachBottom(() => { bottom.value++; if (!error.value) void load(true) })
 onHide(hide)
 onUnload(hide)
+let checking = false
+async function checkRights() {
+  const row = selected.value
+  if (!row || busy.value || checking) return
+  checking = true
+  try {
+    const state = await api.officeAccess(row.communityId)
+    if (selected.value===row && (state.revision!==row.revision || state.owner!==row.owner || state.role!==row.role)) await load()
+  } catch {
+    if (selected.value===row) await load()
+  } finally { checking=false }
+}
+let timer:ReturnType<typeof globalThis.setInterval> | undefined
+onShow(()=>{ globalThis.clearInterval(timer); timer=globalThis.setInterval(checkRights,5000) })
+onHide(()=>globalThis.clearInterval(timer))
+onUnload(()=>globalThis.clearInterval(timer))
 </script>
 <template>
   <view class="office">
@@ -75,17 +92,19 @@ onUnload(hide)
         <view class="title">{{ selected.name }} ﹀</view>
         <view class="desc">点此切换管理社群</view>
       </picker>
-      <view v-if="selected">{{ selected.owner ? '负责人' : '会长管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</view>
-      <button v-if="selected" class="link" :disabled="busy" @click="groupEntry">{{ selected.joined ? '邀请成员' : '本人加入或邀请成员' }}</button>
+      <view v-if="selected">{{ selected.owner ? '负责人' : selected.role==='chair'?'会长管理员':selected.role==='operator'?'运营管理员':'助理管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</view>
+      <button v-if="selected?.permissions.length" class="link" :disabled="busy" @click="groupEntry">{{ selected.joined ? '邀请成员' : '本人加入或邀请成员' }}</button>
       <view v-if="busy" class="desc">正在加载…</view>
       <template v-else-if="error"><view class="note">{{ error }}</view><button class="link" @click="load(!!rows.length)">重试</button></template>
       <view v-else-if="!rows.length" class="desc">暂无可管理的社群</view>
       <button v-else-if="more" class="link" @click="load(true)">加载更多社群</button>
       <view v-else class="desc">已显示全部管理社群</view>
     </view>
-    <AdmissionPanel v-if="selected" :group="selected.communityId" :bottom="bottom" />
+    <view v-if="selected && !selected.permissions.length" class="desc">暂未分配管理权限，请联系会长管理员</view>
+    <AdmissionPanel v-if="selected?.permissions.includes('members.join')"  :group="selected.communityId" :bottom="bottom" />
     <PolicyPanel v-if="selected?.owner" :key="'policy-' + selected.communityId" :group="selected.communityId" @saved="load()" />
-    <ChairsPanel v-if="selected" :bottom="bottom" :key="selected.communityId" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
+    <DelegatePanel v-if="selected?.role==='chair'" :key="'grant-'+selected.communityId" :bottom="bottom" :group="selected.communityId" />
+    <ChairsPanel v-if="selected?.role==='chair'" :bottom="bottom" :key="selected.communityId" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
     <ChairsPanel v-if="ready" :bottom="bottom" @changed="load()" />
     <view v-if="ready" class="sheet">
       <view class="title">电脑登录</view>

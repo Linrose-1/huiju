@@ -2,14 +2,15 @@ import { Injectable } from '@nestjs/common'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { communities, communityMembers as cm, communityMembershipApplications as applications } from '../database/schema/communities.js'
-import { chairs, offices } from '../database/schema/community-office.js'
+import { chairs, delegates, offices } from '../database/schema/community-office.js'
 import { invitations, joinRequests as requests, joinSources } from '../database/schema/community-admission.js'
 import { members } from '../database/schema/members.js'
 import { fail, FlowDatabase } from '../flow/common.js'
 import { allocateCommunityNumber } from '../flow/member-number.js'
 import { WechatAdapter } from '../flow/wechat.js'
 import type { PageQuery } from '../flow/pagination.js'
-import { OfficeAccount, requireChair } from './account.js'
+import { authority, delegated } from './rights.js'
+import { OfficeAccount } from './account.js'
 import { record, type Tx } from './common.js'
 import { effective } from './policy.js'
 import { lockOffice } from './handover.js'
@@ -32,8 +33,9 @@ async function access(tx: Tx, group: Group, memberId: string) {
   const [chair] = await tx.select().from(chairs).where(and(eq(chairs.communityId,group.id),eq(chairs.memberId,memberId))).for('share')
   const [relation] = await tx.select().from(cm).where(membership(group.id,memberId)).for('share')
   const registered = !!relation?.isRegistered, joined = registered || !!relation?.joinConfirmedAt
-  const canInvite = !!chair || (group.invite === 'members' && joined) || (group.invite === 'registered' && registered)
-  return { registered, joined, chair:!!chair, canInvite, canLeave:joined && !registered && !chair && !relation?.isAdmin }
+  const [grant] = await tx.select().from(delegates).where(delegated(group.id,memberId)).for('share')
+  const canInvite = !!chair || !!grant?.permissions.length || (group.invite === 'members' && joined) || (group.invite === 'registered' && registered)
+  return { registered, joined, chair:!!chair, canInvite, canLeave:joined && !registered && !chair && !grant && !relation?.isAdmin }
 }
 async function resolve(tx:Tx,group:Group,memberId:string,scene?:string) {
   const rights = await access(tx,group,memberId)
@@ -133,7 +135,7 @@ export class AdmissionService {
   async queue(id:string,page:PageQuery,header?:string):Promise<JoinQueueDto> {
     const actor = await this.account.actor(header)
     return this.database.db.transaction(async tx=>{
-      await requireChair(tx,id,actor)
+      await authority(tx,id,actor,'members.join')
       const rows = await tx.select({id:requests.id,name:members.displayName,number:members.memberNumber,createdAt:requests.createdAt,
         source:requests.inviterId}).from(requests).innerJoin(members,eq(members.id,requests.memberId))
         .where(and(eq(requests.communityId,id),eq(requests.state,'pending'))).orderBy(requests.createdAt,requests.id)
@@ -146,7 +148,7 @@ export class AdmissionService {
     const memberId = await this.account.actor(header)
     return this.database.db.transaction(async tx=>{
       await lockOffice(tx,id)
-      await requireChair(tx,id,memberId)
+      await authority(tx,id,memberId,'members.join')
       const [row] = await tx.select().from(requests).where(and(eq(requests.id,input.id),eq(requests.communityId,id))).for('update')
       if (!row || row.state !== 'pending') return changed()
       if (row.memberId === memberId) fail('SELF_REVIEW_DENIED','不能审核本人申请，请其他会长管理员处理',403)

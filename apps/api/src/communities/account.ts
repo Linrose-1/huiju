@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common'
-import { and, desc, eq, gt, isNull, lt, or } from 'drizzle-orm'
+import { and, desc, eq, gt, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
 import { AdminService } from '../admin/service.js'
 import { checkOrigin, checkPassword, digest, hashPassword, readToken, verifyPassword } from '../admin/security.js'
 import { adminSessions, members, adminAccounts } from '../database/schema/members.js'
 import { adminCredentials } from '../database/schema/admin.js'
 import { communities, communityMembers } from '../database/schema/communities.js'
-import { chairs, offices } from '../database/schema/community-office.js'
+import { permissionKeys } from './rights.js'
+import { chairs, delegates, offices } from '../database/schema/community-office.js'
 import { loginTickets, officeBindings, officePasswords, officeSessions } from '../database/schema/community-login.js'
 import { fail, FlowDatabase } from '../flow/common.js'
 import { complete, IdentityService } from '../flow/identity.js'
@@ -65,14 +66,18 @@ export class OfficeAccount {
   async list(query: PageQuery, header?: string): Promise<OfficeListDto> {
     const memberId = await this.actor(header)
     const rows = await this.database.db.select({ communityId: communities.id, name: communities.name,
+      chairAt:chairs.appointedAt,role:delegates.role,permissions:delegates.permissions,revision:delegates.revision,
       operatingMode: communities.operatingMode, ownerId: offices.ownerId, confirmed: communityMembers.joinConfirmedAt, registered: communityMembers.isRegistered })
-      .from(chairs).innerJoin(offices, eq(offices.communityId, chairs.communityId))
-      .innerJoin(communities, eq(communities.id, chairs.communityId))
-      .leftJoin(communityMembers, and(eq(communityMembers.memberId, memberId), eq(communityMembers.communityId, chairs.communityId)))
-      .where(eq(chairs.memberId, memberId)).orderBy(desc(chairs.appointedAt), chairs.communityId)
+      .from(offices).innerJoin(communities,eq(communities.id,offices.communityId))
+      .leftJoin(chairs,and(eq(chairs.memberId,memberId),eq(chairs.communityId,offices.communityId)))
+      .leftJoin(delegates,and(eq(delegates.memberId,memberId),eq(delegates.communityId,offices.communityId)))
+      .leftJoin(communityMembers, and(eq(communityMembers.memberId, memberId), eq(communityMembers.communityId, offices.communityId)))
+      .where(or(isNotNull(chairs.memberId),isNotNull(delegates.memberId)))
+      .orderBy(desc(sql`${chairs.memberId} IS NOT NULL OR JSON_LENGTH(${delegates.permissions}) > 0`),
+        desc(chairs.appointedAt),desc(delegates.appointedAt),offices.communityId)
       .limit(query.limit + 1).offset(query.offset)
-    return { items: rows.slice(0, query.limit).map(({ ownerId, confirmed, registered, ...item }) =>
-      ({ ...item, owner: ownerId === memberId, joined: Boolean(registered || confirmed), registered: !!registered })), hasMore: rows.length > query.limit }
+    return { items: rows.slice(0, query.limit).map(({ ownerId, confirmed, registered, chairAt, role, revision, permissions, ...item }) =>
+      ({ ...item, role:role ?? 'chair', revision:revision ?? chairAt!.toISOString(), permissions:permissions ?? permissionKeys, owner: ownerId === memberId, joined: Boolean(registered || confirmed), registered: !!registered })), hasMore: rows.length > query.limit }
   }
 
   async password(value: string, header?: string) {

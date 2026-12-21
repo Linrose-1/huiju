@@ -14,9 +14,12 @@ import { PolicyController } from './policy.js'
 import { AdmissionController } from './admission-controller.js'
 import { AdmissionService } from './admission.js'
 
+import { DelegationController } from './delegation-controller.js'
+import { DelegationService } from './delegation.js'
+
 @Module({
   imports: [DatabaseModule, IdentityModule, AdminModule],
-  controllers: [OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController, PolicyController, AdmissionController],
-  providers: [OpeningService, OfficeAccount, HandoverService, AdmissionService],
+  controllers: [DelegationController, OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController, PolicyController, AdmissionController],
+  providers: [DelegationService, OpeningService, OfficeAccount, HandoverService, AdmissionService],
 })
 export class CommunitiesModule {}

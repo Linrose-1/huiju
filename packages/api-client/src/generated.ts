@@ -2788,6 +2788,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/office/communities/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DelegationController_access"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/communities/{id}/candidate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DelegationController_candidate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/communities/{id}/delegates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DelegationController_list"];
+        put?: never;
+        post: operations["DelegationController_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/communities/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DelegationController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/community-openings": {
         parameters: {
             query?: never;
@@ -5108,6 +5172,56 @@ export interface components {
             index: number;
             reference: string;
         };
+        OfficeRightsDto: {
+            /** @enum {string} */
+            role: "chair" | "operator" | "assistant";
+            permissions: string[];
+            revision: string;
+            owner: boolean;
+        };
+        DelegateDto: {
+            number: string;
+            name: string;
+            /** @enum {string} */
+            role: "operator" | "assistant";
+            permissions: string[];
+            revision: string;
+        };
+        OfficePermissionDto: {
+            key: string;
+            group: string;
+            label: string;
+            preset: boolean;
+            sensitive: boolean;
+        };
+        DelegatePage: {
+            items: components["schemas"]["DelegateDto"][];
+            catalog: components["schemas"]["OfficePermissionDto"][];
+            hasMore: boolean;
+        };
+        DelegateChange: {
+            number: string;
+            /** @enum {string} */
+            action: "appoint" | "edit" | "clear" | "remove";
+            /** @enum {string} */
+            role: "operator" | "assistant";
+            revision: string;
+            permissions: string[];
+            confirmed: string[];
+        };
+        GrantEvent: {
+            id: string;
+            actor: string;
+            target: string;
+            action: string;
+            before: string;
+            after: string;
+            time: string;
+        };
+        GrantHistory: {
+            items: components["schemas"]["GrantEvent"][];
+            hasMore: boolean;
+        };
         OpeningDto: {
             id: string;
             version: number;
@@ -5194,11 +5308,15 @@ export interface components {
             accept: boolean;
         };
         OfficeSummaryDto: {
+            /** @enum {string} */
+            role: "chair" | "operator" | "assistant";
+            permissions: string[];
+            revision: string;
+            owner: boolean;
             communityId: string;
             name: string;
             /** @enum {string} */
             operatingMode: "private" | "open";
-            owner: boolean;
             joined: boolean;
             registered: boolean;
         };
@@ -15767,6 +15885,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationReviewDto"];
+                };
+            };
+        };
+    };
+    DelegationController_access: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfficeRightsDto"];
+                };
+            };
+        };
+    };
+    DelegationController_candidate: {
+        parameters: {
+            query: {
+                number: string;
+            };
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegateDto"];
+                };
+            };
+        };
+    };
+    DelegationController_list: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegatePage"];
+                };
+            };
+        };
+    };
+    DelegationController_change: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelegateChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    DelegationController_history: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantHistory"];
                 };
             };
         };

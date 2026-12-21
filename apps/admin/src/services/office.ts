@@ -35,6 +35,11 @@ export function officeApi(token:string) {
   const header = bearer(token)
   const params = (id:string) => ({ path:{id},header })
   return {
+    async officeAccess(id:string) { return readOffice(await client.GET('/api/v1/office/communities/{id}/access',{params:params(id)})) },
+    async candidate(id:string,number:string) { return readOffice(await client.GET('/api/v1/office/communities/{id}/candidate',{params:{...params(id),query:{number}}})) },
+    async delegates(id:string,offset:number) { return readOffice(await client.GET('/api/v1/office/communities/{id}/delegates',{params:{...params(id),query:{offset}}})) },
+    async grantHistory(id:string,offset:number) { return readOffice(await client.GET('/api/v1/office/communities/{id}/history',{params:{...params(id),query:{offset}}})) },
+    async changeDelegate(id:string,body:OfficeTypes['DelegateChange']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/delegates',{params:params(id),body})) },
     async logout() { return readOffice(await client.POST('/api/v1/office/logout',{params:{header}})) },
     async groups(offset:number) { return readOffice(await client.GET('/api/v1/office/communities',{params:{header,query:{offset,limit:20}}})) },
     async joinQueue(id:string,offset:number) { return readOffice(await client.GET('/api/v1/admissions/{id}/queue',{params:{...params(id),query:{offset}}})) },

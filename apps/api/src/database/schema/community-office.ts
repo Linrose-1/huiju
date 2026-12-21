@@ -60,3 +60,12 @@ export const communityEvents = mysqlTable('community_events', {
   details: json('details').$type<Record<string, unknown>>().notNull(),
   createdAt: time('created_at').notNull().default(now),
 }, t => [index('office_events_idx').on(t.communityId, t.createdAt, t.id)])
+
+export const delegates = mysqlTable('office_delegates', {
+  communityId: community().notNull(),
+  memberId: member('member_id').notNull(),
+  role: mysqlEnum('role',['operator','assistant']).notNull(),
+  permissions: json('permissions').$type<string[]>().notNull(),
+  revision: char('revision',{length:36}).notNull(),
+  appointedAt: time('appointed_at').notNull().default(now),
+}, t => [primaryKey({columns:[t.communityId,t.memberId]}),index('delegate_member_idx').on(t.memberId,t.communityId)])

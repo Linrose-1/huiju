@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import { and, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
-import { chairs, offices } from '../database/schema/community-office.js'
+import { delegated } from './rights.js'
+import { chairs, delegates, offices } from '../database/schema/community-office.js'
 import { communities, communityMembers } from '../database/schema/communities.js'
 import { handovers as h } from '../database/schema/office-handover.js'
 import { members } from '../database/schema/members.js'
@@ -86,6 +87,8 @@ export class HandoverService {
           if (!joined || !(joined.joinConfirmedAt || joined.isRegistered) || !complete(person)) {
             fail('CHAIR_NOT_JOINED','请核对已加入本社群的会员用户编号',400)
           }
+          const [grant] = await tx.select().from(delegates).where(delegated(id,person.id)).for('share')
+          if (grant) fail('DELEGATE_EXISTS','请先解除运营或助理任命',409)
           if (current) fail('CHAIR_EXISTS','该会员已是会长管理员',409)
           await tx.insert(chairs).values({ communityId: id, memberId: person.id })
         } else {
@@ -93,7 +96,8 @@ export class HandoverService {
           await tx.update(h).set({ state: 'invalid', updatedAt: new Date() }).where(and(active(id), eq(h.nextId, person.id)))
           await tx.delete(chairs).where(byChair(id, person.id))
         }
-        await record(tx, { memberId }, 'chair.' + input.action, { targetId: person.id }, id)
+        await record(tx, { memberId }, 'chair.' + input.action, { number:person.memberNumber, name:person.displayName, targetId: person.id,
+          before:current ? '会长管理员' : '未任命', after:current ? '未任命' : '会长管理员' }, id)
       }
       return { ok: true }
     })

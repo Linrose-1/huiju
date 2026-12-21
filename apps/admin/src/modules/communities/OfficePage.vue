@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onUnmounted } from 'vue'
 import { officeApi, officeLogin, officeError, OfficeError, type OfficeTypes } from '../../services/office'
+import DelegatePanel from './DelegatePanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
 import PolicyPanel from './PolicyPanel.vue'
 import ChairsPanel from './ChairsPanel.vue'
@@ -62,6 +63,21 @@ async function load(append = false) {
   } finally { if (id === generation) busy.value = false }
 }
 onUnmounted(() => { void logout(); generation++ })
+let checking = false
+async function checkRights() {
+  const row = selected.value
+  if (!row || busy.value || checking || !actor.value || globalThis.document.hidden) return
+  checking = true
+  try {
+    const state = await officeApi(actor.value.token).officeAccess(row.communityId)
+    if (selected.value===row && (state.revision!==row.revision || state.owner!==row.owner || state.role!==row.role)) await load()
+  } catch {
+    if (selected.value===row) await load()
+  } finally { checking=false }
+}
+const timer=globalThis.window.setInterval(checkRights,5000)
+globalThis.window.addEventListener('focus',checkRights)
+onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.removeEventListener('focus',checkRights)})
 </script>
 <template>
   <main class="office">
@@ -78,7 +94,7 @@ onUnmounted(() => { void logout(); generation++ })
         <el-form-item :label="tab === 'personal' ? '用户编号' : '已绑定微信的后台账号'"><el-input v-model="username" autocomplete="username" maxlength="64" /></el-form-item>
         <el-form-item label="密码"><el-input v-model="password" type="password" autocomplete="current-password" show-password maxlength="128" /></el-form-item>
         <el-button type="primary" native-type="submit" :disabled="!username.trim() || !password" :loading="busy">登录社群管理</el-button>
-        <p class="muted">{{ tab === 'personal' ? '在小程序「我的 → 管理我的社群」设置电脑密码' : '在平台后台的个人菜单中绑定微信后使用' }}</p>
+        <p class="muted">{{ tab === 'personal' ? '在小程序「我世界 → 社群管理或电脑登录」设置电脑密码' : '在平台后台的个人菜单中绑定微信后使用' }}</p>
       </el-form>
     </section>
     <section v-else>
@@ -92,10 +108,12 @@ onUnmounted(() => { void logout(); generation++ })
       <p v-else-if="rows.length" class="muted">已显示全部管理社群</p>
       <article v-if="selected" :key="selected.communityId">
         <h2>{{ selected.name }}</h2>
-        <p>{{ selected.owner ? '负责人' : '会长管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</p>
-        <AdmissionPanel :group="selected.communityId" :token="actor.token" />
+        <p>{{ selected.owner ? '负责人' : selected.role==='chair'?'会长管理员':selected.role==='operator'?'运营管理员':'助理管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</p>
+        <p v-if="selected && !selected.permissions.length" class="desc">暂未分配管理权限，请联系会长管理员</p>
+        <AdmissionPanel v-if="selected.permissions.includes('members.join')" :group="selected.communityId" :token="actor.token" />
         <PolicyPanel v-if="selected.owner" :group="selected.communityId" :token="actor.token" @saved="load()" />
-        <ChairsPanel :token="actor.token" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
+        <DelegatePanel v-if="selected.role==='chair'" :token="actor.token" :group="selected.communityId" />
+        <ChairsPanel v-if="selected.role==='chair'" :token="actor.token" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
       </article>
       <ChairsPanel v-if="!busy && !error" :token="actor.token" @changed="load()" />
     </section>

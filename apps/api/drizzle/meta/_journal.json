@@ -351,6 +351,13 @@
       "when": 1797858390307,
       "tag": "0049_platform_opening_access",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "5",
+      "when": 1797858805021,
+      "tag": "0050_office_delegates",
+      "breakpoints": true
     }
   ]
 }

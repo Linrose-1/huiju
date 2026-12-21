@@ -24,6 +24,7 @@ const startLabel = computed(() => {
 })
 const unreadCount = ref(0)
 const canEditContent = ref(false)
+const manageAccess = ref(false)
 const canViewRoster = ref(false)
 const contextCommunityId = ref('')
 const targetOrganization = ref<ApplicationOrganization | null>(null)
@@ -85,7 +86,7 @@ async function load() {
   const isCurrent = () => current === generation && token === session.token && epoch === session.epoch
   summary.value = null; unreadCount.value = 0; error.value = ''; loading.value = false
   canEditContent.value = false
-  canViewRoster.value = false
+  manageAccess.value = false; canViewRoster.value = false
   targetOrganization.value = null
   openingEntry.value = ''
   loading.value = true
@@ -99,6 +100,9 @@ async function load() {
       }).catch(() => undefined)
     }
     if (!session.member?.profileComplete) return
+    void Promise.resolve().then(() => api.offices()).then(result => {
+      if (isCurrent()) manageAccess.value = result.items.some(row => row.permissions.length > 0)
+    }).catch(() => undefined)
     void Promise.resolve().then(() => api.openings(0, 1)).then(result => {
       if (isCurrent()) openingEntry.value = result.enabled ? '创建我的社群' : result.items.length ? '我的开户记录' : ''
     }).catch(() => undefined)
@@ -131,7 +135,7 @@ finally {
     session.clear()
     summary.value = null
 } }
-watch(() => [session.token, session.epoch], () => { summary.value = null; unreadCount.value = 0; loading.value = false; canEditContent.value = false; canViewRoster.value = false; targetOrganization.value = null }, { flush: 'sync' })
+watch(() => [session.token, session.epoch], () => { summary.value = null; unreadCount.value = 0; loading.value = false; canEditContent.value = false; manageAccess.value = false; canViewRoster.value = false; targetOrganization.value = null }, { flush: 'sync' })
 onShow(() => { active = true; void load() })
 onHide(() => { active = false; generation++ })
 onUnload(() => { active = false; generation++ })
@@ -391,7 +395,7 @@ onUnload(() => { active = false; generation++ })
         </button>
         <button v-if="session.member?.profileComplete" class="menu-row row" hover-class="menu-pressed" @click="openMemberPage(routes.communityManagement)">
           <view class="menu-icon"><uni-icons type="gear" size="48rpx" color="#17543d" /></view>
-          <view class="grow"><view class="tile-title">管理我的社群</view><view class="muted small">切换管理社群、设置电脑登录密码</view></view>
+          <view class="grow"><view class="tile-title">{{ manageAccess ? '社群管理' : '电脑登录' }}</view><view class="muted small">{{ manageAccess ? '切换社群、办理日常工作' : '设置个人登录密码、查看交接通知' }}</view></view>
           <text class="entry-arrow">›</text>
         </button>
         <button v-if="openingEntry && session.member?.profileComplete" class="menu-row row" hover-class="menu-pressed" @click="openMemberPage(routes.communityOpening)">
