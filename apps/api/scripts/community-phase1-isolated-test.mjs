@@ -224,6 +224,35 @@ try {
   await call(chair, guest, undefined,403)
   assert.equal((await call(inbox,guest)).items[0].state,'accepted')
   console.log('1.4 passed: chair isolation, identity, 24h expiry, withdrawal race, assisted review, stale invitations and immediate revocation')
+  const policy = office+'/'+a+'/policy'
+  const initial = await call(policy,owner)
+  assert.deepEqual(initial,{mode:'private',version:1,circleName:'',join:'default',invite:'default'})
+  const publish = { ...initial, mode:'open', confirmed:true, circleName:'学友圈',invite:'admins' }
+  await call(policy,guest,publish,403)
+  await call(policy,current,{...publish,confirmed:false},400)
+  await call(policy,current,{...publish,circleName:'学友圈名称'},400)
+  assert.deepEqual(await call(policy,owner),initial)
+  const open = await call(policy,current,publish)
+  await call(policy,owner,publish,409)
+  assert.equal((await call('/office/spaces/'+a,guest)).circleName,'学友圈')
+  await call('/office/spaces/'+b,guest,undefined,403)
+  assert.equal((await call('/office/spaces',guest)).items.length,1)
+  assert.equal((await call(office+'/'+b+'/policy',owner)).mode,'private')
+  const publishedPost = randomUUID(), publishedActivity = randomUUID()
+  await rows("INSERT INTO circle_posts(id,community_id,visibility,author_id,request_id,category,title,body) VALUES (?,?,'platform',?,?,'service','公开帖子','演示')",[publishedPost,a,guest.id,randomUUID()])
+  await rows("INSERT INTO activities(id,community_id,visibility,organizer_member_id,title,description,location,consultation_contact,starts_at,ends_at,fee_type,lifecycle) VALUES (?,?,'platform',?,'公开活动','演示','演示','演示','2099-01-01','2099-01-02','free','published')",[publishedActivity,a,guest.id])
+  const links = ['/circle/posts/'+publishedPost,'/activities/'+publishedActivity]
+  for (const link of links) await call(link)
+  const privateState = await call(policy,owner,{...open,mode:'private',confirmed:true})
+  for (const link of links) {
+    await call(link,null,undefined,404)
+    await call(link,guest)
+  }
+  const reopened = await call(policy,owner,{...privateState,mode:'open',confirmed:true})
+  assert.equal(reopened.invite,'admins')
+  for (const link of links) await call(link,null,undefined,404)
+  assert.equal((await rows("SELECT COUNT(*) n FROM community_events WHERE community_id=? AND action='policy.change'",[a]))[0].n,3)
+  console.log('1.5 passed: confirmed versioned settings, per-community names, private links, irreversible narrowing and audit')
 } finally {
   await app?.close()
   await db.end()

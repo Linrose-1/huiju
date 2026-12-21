@@ -2,6 +2,7 @@
 import { ref, onUnmounted } from 'vue'
 import { client } from '../../services/admin'
 import { bearer, readOffice, officeError, OfficeError, type OfficeTypes } from '../../services/office'
+import PolicyPanel from './PolicyPanel.vue'
 import ChairsPanel from './ChairsPanel.vue'
 import OfficeCode from './OfficeCode.vue'
 
@@ -45,6 +46,7 @@ async function load(append = false) {
   if (!actor.value || (append && (!more.value || busy.value))) return
   const id = ++generation
   busy.value = true
+  const previous = selected.value?.communityId
   if (!append) { selected.value = undefined; rows.value = []; more.value = false }
   error.value = ''
   try {
@@ -52,7 +54,7 @@ async function load(append = false) {
     if (id !== generation) return
     rows.value.push(...result.items.filter(item => !rows.value.some(r => r.communityId === item.communityId)))
     more.value = result.hasMore
-    if (!append) selected.value = rows.value[0]
+    if (!append) selected.value = rows.value.find(r => r.communityId === previous) ?? rows.value[0]
   } catch (e) {
     if (id !== generation) return
     if (e instanceof OfficeError && e.status === 401) reset()
@@ -91,6 +93,7 @@ onUnmounted(() => { void logout(); generation++ })
       <article v-if="selected" :key="selected.communityId">
         <h2>{{ selected.name }}</h2>
         <p>{{ selected.owner ? '负责人' : '会长管理员' }} · {{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }} · {{ selected.registered ? '在册会员' : selected.joined ? '普通成员' : '未加入' }}</p>
+        <PolicyPanel v-if="selected.owner" :group="selected.communityId" :token="actor.token" @saved="load()" />
         <ChairsPanel :token="actor.token" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
       </article>
       <ChairsPanel v-if="!busy && !error" :token="actor.token" @changed="load()" />

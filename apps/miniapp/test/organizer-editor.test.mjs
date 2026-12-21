@@ -10,6 +10,7 @@ import { setImmediate } from 'node:timers/promises'
 import { URL } from 'node:url'
 import { reactive } from 'vue'
 import ts from 'typescript'
+import { spaceDependency } from './space-fixture.mjs'
 
 const require = createRequire(import.meta.url)
 const presentation = {}
@@ -68,7 +69,7 @@ function harness({ loadOptions = {}, stagedDraft = null, storage = new Map(), sh
   }).outputText
   const page = {}
   new Function('require', 'exports', 'uni', 'Date', code)(
-    name => name in dependencies ? dependencies[name] : require(name), page,
+    name => name in dependencies ? dependencies[name] : spaceDependency(name) || require(name), page,
     { getStorageSync: key => storage.get(key), setStorageSync: (key,value) => storage.set(key,value), removeStorageSync: key => storage.delete(key), getWindowInfo: () => windowInfo, getSystemInfoSync: () => windowInfo, pageScrollTo: options => scrolls.push(options), navigateBack: () => navigations.push('back'), showModal }, DateClass,
   )
   page.cropper.value = { open: async path => path, cancel() {} }

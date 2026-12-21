@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import PageReturn from '@/components/base/PageReturn.vue'
 import { ref, computed, watch } from 'vue'
+import { activeSpace, usePublication } from '@/services/space-context'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, errorMessage } from '@/services/api'
 import type { CirclePost, CircleWriteInput } from '@/services/api/types'
@@ -12,6 +13,7 @@ import RequestState from '@/components/base/RequestState.vue'
 const session = useSessionStore(), id = ref(''), post = ref<CirclePost|null>(null), loading = ref(false), error = ref(''), actionError = ref(''), busy = ref(false), picking = ref(false)
 const category = ref<CircleWriteInput['category']>('park'), subtype = ref<CircleWriteInput['subtype']>('rent'), title = ref(''), body = ref(''), location = ref(''), area = ref(''), price = ref(''), validUntil = ref(''), storeName = ref('')
 type Picture = { key: string; id?: string; path: string; base64?: string; mimeType?: 'image/png'|'image/jpeg'; failed?: boolean }
+const { group, choices, selectedIndex, choose, setGroup, publication } = usePublication()
 const images = ref<Picture[]>([]), pendingWrite = ref<CircleWriteInput|null>(null)
 const locked = computed(() => busy.value || picking.value || !!pendingWrite.value || post.value?.state === 'ended')
 const readyToken = ref<string|null>(null)
@@ -26,6 +28,7 @@ async function load() {
     if (!visible || current !== version) return
     if (readyToken.value === session.token) return
     const token = session.token, epoch = session.epoch
+    if (!id.value) setGroup(activeSpace.value)
     if (id.value) {
       const value = await api.circlePost(id.value, true)
       if (current !== version || token !== session.token || epoch !== session.epoch || !visible) return
@@ -75,7 +78,7 @@ async function save() {
         }
         catch(e) { if(valid()) picture.failed=true; throw e }
       }
-      pendingWrite.value = {requestId:newRequestId(),category:category.value,subtype:category.value==='park'?subtype.value:null,title:title.value.trim(),body:body.value.trim(),location:location.value.trim()||null,area:category.value==='park'?area.value.trim()||null:null,price:category.value==='park'?price.value.trim()||null:null,validUntil:category.value==='park'?validUntil.value||null:null,storeName:category.value==='store'?storeName.value.trim():null,imageIds:images.value.map(x=>x.id!)}
+      pendingWrite.value = {...publication(),requestId:newRequestId(),category:category.value,subtype:category.value==='park'?subtype.value:null,title:title.value.trim(),body:body.value.trim(),location:location.value.trim()||null,area:category.value==='park'?area.value.trim()||null:null,price:category.value==='park'?price.value.trim()||null:null,validUntil:category.value==='park'?validUntil.value||null:null,storeName:category.value==='store'?storeName.value.trim():null,imageIds:images.value.map(x=>x.id!)}
     }
     const value = await api.saveCirclePost(pendingWrite.value,id.value)
     if(!valid()) return
@@ -104,6 +107,9 @@ onUnload(()=>{visible=false;reset()})
       @retry="load"
     />
     <template v-if="!loading && !error && readyToken !== null">
+      <picker v-if="group" :disabled="locked" :range="choices" range-key="label" :value="selectedIndex" @change="choose">
+        <view style="padding:24rpx;background:white;color:#145639">{{ group.name }} · {{ choices[selectedIndex].label }} ﹀</view>
+      </picker>
       <view
         v-if="post?.state==='removed'"
         class="circle-card circle-copy"

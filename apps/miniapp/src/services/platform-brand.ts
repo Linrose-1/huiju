@@ -1,4 +1,5 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { activeSpace, selectSpace } from './space-context'
 import { onShow } from '@dcloudio/uni-app'
 import { api, ApiError } from '@/services/api'
 import type { PlatformAppearance } from '@/services/api/types'
@@ -36,7 +37,7 @@ export function refreshPlatformBrand(): Promise<void> {
 
 const appliedNames = Object.values(defaultTabNames)
 function applyTabNames() {
-  const { circle, activity, assistant, mine } = platformBrand.value.tabNames
+  const { circle, activity, assistant, mine } = scopedBrand.value.tabNames
   const names = [circle, activity, assistant, mine]
   names.forEach((text, index) => {
     if (appliedNames[index] === text || typeof uni.setTabBarItem !== 'function') return
@@ -44,7 +45,24 @@ function applyTabNames() {
   })
 }
 
+const scopedBrand = computed(() => {
+  const base = platformBrand.value, name = activeSpace.value?.circleName
+  return name ? { ...base, tabNames:{ ...base.tabNames,circle:name } } : base
+})
 export function usePlatformBrand() {
-  onShow(() => refreshPlatformBrand().catch(() => undefined).then(applyTabNames))
-  return platformBrand
+  onShow(async () => {
+    applyTabNames()
+    const previous = activeSpace.value
+    if (previous) {
+      try {
+        const latest = await api.space(previous.id)
+        if (activeSpace.value === previous) selectSpace(latest)
+      } catch (e) {
+        if (activeSpace.value === previous && e instanceof ApiError && [401,403].includes(e.status)) selectSpace()
+      }
+    }
+    await refreshPlatformBrand().catch(() => undefined)
+    applyTabNames()
+  })
+  return scopedBrand
 }

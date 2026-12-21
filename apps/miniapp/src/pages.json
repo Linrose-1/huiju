@@ -224,6 +224,7 @@
     {
       "root": "pages/community",
       "pages": [
+        { "path": "spaces", "style": { "navigationBarTitleText": "我的社群", "enablePullDownRefresh": true } },
         { "path": "manage", "style": { "navigationBarTitleText": "管理我的社群", "enablePullDownRefresh": true } },
         { "path": "confirm", "style": { "navigationBarTitleText": "确认电脑操作" } },
         { "path": "opening", "style": { "navigationBarTitleText": "创建我的社群", "enablePullDownRefresh": true } },

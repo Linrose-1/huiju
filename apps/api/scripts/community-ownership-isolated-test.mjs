@@ -163,7 +163,20 @@ try {
     await request('/members/me/notifications/' + notice + '/read', normal, {}, 404)
     await request(detail, owner)
     await request(route, owner)
+    await rows('INSERT INTO community_offices(community_id,owner_id,account_id) VALUES (?,?,?)',[a,owner.id,randomUUID()])
+    const publicDraft = { ...input, requestId:randomUUID(), visibility:'platform', policyVersion:1 }
+    const publicPost = { ...post, requestId:randomUUID(), imageIds:[], visibility:'platform', policyVersion:1 }
+    await request('/activities',owner,publicDraft,409)
+    await request(posts,owner,publicPost,409)
+    await request(posts,normal,{...publicPost,visibility:'registered'},403)
     await rows("UPDATE communities SET operating_mode='open' WHERE id=?", [a])
+    await request(posts,owner,{...publicPost,policyVersion:2},409)
+    const published = await request(posts,owner,publicPost)
+    await request(posts+'/'+published.id)
+    const draft = await request('/activities',owner,publicDraft)
+    assert.equal(draft.visibility,'platform')
+    const restricted = await request(posts,owner,{...publicPost,visibility:'registered',requestId:randomUUID()})
+    await request(posts+'/'+restricted.id,normal,undefined,404)
     await request(detail, undefined, undefined, 404)
     for (const table of ['activities', 'circle_posts']) {
       await rows("UPDATE " + table + " SET visibility='platform' WHERE community_id=?", [a])

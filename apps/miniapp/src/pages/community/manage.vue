@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PolicyPanel from './PolicyPanel.vue'
 import ChairsPanel from './ChairsPanel.vue'
 import { ref } from 'vue'
 import { onShow, onHide, onUnload, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
@@ -69,6 +70,7 @@ onUnload(hide)
       <button v-else-if="more" class="link" @click="load(true)">加载更多社群</button>
       <view v-else class="desc">已显示全部管理社群</view>
     </view>
+    <PolicyPanel v-if="selected?.owner" :key="'policy-' + selected.communityId" :group="selected.communityId" @saved="load()" />
     <ChairsPanel v-if="selected" :key="selected.communityId" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
     <ChairsPanel v-if="ready" @changed="load()" />
     <view v-if="ready" class="sheet">

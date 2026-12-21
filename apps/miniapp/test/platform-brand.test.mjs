@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { URL } from 'node:url'
 import ts from 'typescript'
+import { spaceDependency } from './space-fixture.mjs'
 const require = createRequire(import.meta.url)
 function harness() {
   const calls = [], tabChanges = [], hooks = {}
@@ -21,7 +22,7 @@ function harness() {
     },
   }
   const result = {}
-  new Function('require', 'exports', 'uni', code)(name => deps[name], result, {
+  new Function('require', 'exports', 'uni', code)(name => deps[name] || spaceDependency(name), result, {
     setTabBarItem({ index, text, success }) { tabChanges.push({ index, text }); success() },
   })
   return { brand: result.usePlatformBrand(), refresh: result.refreshPlatformBrand, calls, hooks, deps, tabChanges }
@@ -75,7 +76,7 @@ test('previews only a currently published code at its original media URL and ign
     '@/services/platform-brand': { platformBrand: brand, refreshPlatformBrand: async () => undefined },
     '@/services/api/environment': { mediaUrl: url => 'https://app.example.test' + url },
   }
-  new Function('require', 'exports', 'uni', code)(name => deps[name], result, { previewImage: options => previews.push(options) })
+  new Function('require', 'exports', 'uni', code)(name => deps[name] || spaceDependency(name), result, { previewImage: options => previews.push(options) })
   await hooks.onShow()
   const { codeUrl } = configured.partners[0]
   result.previewCode(codeUrl)

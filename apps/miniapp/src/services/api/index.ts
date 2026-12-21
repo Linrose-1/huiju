@@ -91,6 +91,10 @@ export const api = {
   changeChair: (id: string, body: import('./types').ChairInput) => request('/office/communities/' + id + '/chairs','POST',body,true),
   handovers: (offset: number) => request<{ items: import('./types').Handover[]; hasMore: boolean }>('/office/handovers?offset=' + offset,'GET',undefined,true),
   replyHandover: (id: string, body: import('./types').HandoverReply) => request('/office/communities/' + id + '/handovers','POST',body,true),
+  spaces: (offset = 0) => request<{items:import('./types').Space[];hasMore:boolean}>('/office/spaces?offset='+offset,'GET',undefined,true),
+  space: (id: string) => request<import('./types').Space>('/office/spaces/'+encodeURIComponent(id),'GET',undefined,true),
+  policy: (id: string) => request<import('./types').Policy>('/office/communities/'+id+'/policy','GET',undefined,true),
+  savePolicy: (id: string, input: import('./types').Policy) => request<import('./types').Policy>('/office/communities/'+id+'/policy','POST',{...input,confirmed:true},true),
   offices: (offset = 0) => request<import('./types').OfficeList>('/office/communities?limit=20&offset=' + offset, 'GET', undefined, true),
   officePassword: (password: string) => request('/office/password', 'POST', { password }, true),
   officePreview: (scene: string) => request<import('./types').OfficeChallenge>('/office/preview', 'POST', { scene }, true),
@@ -127,7 +131,7 @@ export const api = {
   moreActivitySearch: (id: string, cursor: string) => request<ActivitySearchResult>(`/ai/activity-searches/${encodeURIComponent(id)}?cursor=${encodeURIComponent(cursor)}`, 'GET', undefined, true),
   searchImpressions: (id: string, activityIds: string[]) => request<{ ok: boolean }>(`/ai/activity-searches/${encodeURIComponent(id)}/impressions`, 'POST', { activityIds }, true),
   searchView: (id: string, activityId: string) => request<{ sourceToken: string | null }>(`/ai/activity-searches/${encodeURIComponent(id)}/views`, 'POST', { activityId }, true),
-  circlePosts: (query: { offset?: number; category?: string; following?: boolean } = {}, mine = false) => request<CircleList>(`/circle/${mine ? 'mine' : 'posts'}?offset=${query.offset ?? 0}&limit=20&category=${encodeURIComponent(query.category || 'all')}${query.following ? '&following=true' : ''}`, 'GET', undefined, mine || query.following ? true : 'none'),
+  circlePosts: (query: { communityId?: string; offset?: number; category?: string; following?: boolean } = {}, mine = false) => request<CircleList>(`/circle/${mine ? 'mine' : 'posts'}?offset=${query.offset ?? 0}&limit=20&category=${encodeURIComponent(query.category || 'all')}${query.following ? '&following=true' : ''}${query.communityId ? '&communityId='+encodeURIComponent(query.communityId) : ''}`, 'GET', undefined, mine || query.following || query.communityId ? true : 'none'),
   circleInbox: (offset = 0, limit = 20) => request<CircleInbox>(`/circle/inbox?offset=${offset}&limit=${limit}`, 'GET', undefined, true),
   readCircleInbox: (id: string) => request<{ ok: boolean }>(`/circle/inbox/${encodeURIComponent(id)}/read`, 'POST', {}, true),
   circleComments: (id: string, offset = 0, commentId = '') => request<{ items: CircleComment[]; hasMore: boolean; nextOffset: number }>(`/circle/posts/${encodeURIComponent(id)}/comments?offset=${offset}&limit=20${commentId ? '&commentId='+encodeURIComponent(commentId) : ''}`, 'GET', undefined, 'none'),
@@ -201,11 +205,12 @@ export const api = {
   phone: (code: string) => memberMutation('/members/me/phone', 'POST', { code }),
   profile: (displayName: string) => memberMutation('/members/me/profile', 'POST', { displayName }),
   avatar: (base64: string, mimeType: 'image/png' | 'image/jpeg') => memberMutation('/members/me/avatar', 'POST', { base64, mimeType }),
-  activities: (query: { offset?: number; sort?: 'latest' | 'upcoming'; q?: string } = {}) => {
+  activities: (query: { communityId?: string; offset?: number; sort?: 'latest' | 'upcoming'; q?: string } = {}) => {
     const params = [`offset=${query.offset ?? 0}`]
+    if (query.communityId) params.push('communityId=' + encodeURIComponent(query.communityId))
     if (query.sort) params.push(`sort=${query.sort}`)
     if (query.q) params.push(`q=${encodeURIComponent(query.q)}`)
-    return request<ActivityList>(`/activities?${params.join('&')}`)
+    return request<ActivityList>(`/activities?${params.join('&')}`, 'GET', undefined, !!query.communityId)
   },
   activity: (id: string) => request<Activity>(`/activities/${encodeURIComponent(id)}`),
   roster: (id: string, query: ListQuery = {}) => request<PublicRoster>(`/activities/${encodeURIComponent(id)}/registrations?${listQuery(query)}`),

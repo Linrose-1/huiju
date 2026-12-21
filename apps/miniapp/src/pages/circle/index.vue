@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { activeSpace } from '@/services/space-context'
+import { useScopedMedia } from '@/services/scoped-media'
 import TabHeader from '@/components/base/TabHeader.vue'
 import { usePlatformBrand } from '@/services/platform-brand'
 import HomeAdvertising from '@/components/business/HomeAdvertising.vue'
@@ -22,12 +24,13 @@ const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } =
 onTabItemTap(closeAvatar)
 const adActive = ref(false), adRefresh = ref(0)
 const brand = usePlatformBrand()
+const scopedMedia = useScopedMedia()
 onShow(() => { adActive.value = true }); onHide(() => { adActive.value = false }); onUnload(() => { adActive.value = false })
 onPullDownRefresh(() => { adRefresh.value++ })
 
 const category = ref('all'), filters = [{ key: 'all', label: '全部' }, ...circleCategories]
 const following = ref(false)
-const list = useCircleList<CirclePost>(offset => api.circlePosts({ offset, category: category.value, following: following.value }))
+const list = useCircleList<CirclePost>(offset => api.circlePosts({ ...(activeSpace.value ? {communityId:activeSpace.value.id} : {}), offset, category: category.value, following: following.value }))
 const { items, loading, loadingMore, error, moreError, hasMore } = list
 function selectCategory(key: string) { if (category.value === key) return; category.value = key; void list.load() }
 let visible = false
@@ -71,7 +74,11 @@ watch(() => [session.token, session.epoch], () => {
   if (visible) { void list.load(); void loadInbox() }
 }, { flush: 'sync' })
 watch(() => session.member?.profileComplete, () => { if (visible) void loadInbox() })
-onShow(() => { visible = true; void list.refresh(); void loadInbox() })
+watch(() => activeSpace.value?.id, () => {
+  feedRevision++; following.value = false; list.clear(); scopedMedia.reset()
+  if (visible) void list.load()
+}, { flush:'sync' })
+onShow(() => { visible = true; if (activeSpace.value) list.clear(); void list.refresh(); void loadInbox() })
 onHide(() => { visible = false; feedRevision++; inboxVersion++; list.pause() })
 onUnload(() => { visible = false; feedRevision++; inboxVersion++; list.clear() })
 onReachBottom(() => list.load(true))
@@ -83,6 +90,7 @@ onShareTimeline(shareTimeline)
 <template>
   <view class="circle-home">
     <TabHeader :title="brand.tabNames.circle" subtitle="商友连接 资源共享" />
+    <view v-if="activeSpace" style="padding:24rpx;color:#16543d" @click="navigate(routes.spaces)">{{ activeSpace.name }} · 切换社群 ›</view>
     <view
       v-if="shareError"
       class="error"
@@ -184,7 +192,7 @@ onShareTimeline(shareTimeline)
               <text>{{ post.location }}</text>
             </view>
           </view>
-          <image v-if="post.images[0]" class="post-thumbnail" :src="mediaUrl(post.images[0].url)" mode="aspectFill" />
+          <image v-if="post.images[0]" class="post-thumbnail" :src="scopedMedia.source(post.images[0].url)" @error="scopedMedia.recover(post.images[0].url)" mode="aspectFill" />
         </view>
         <view class="post-footer">
           <view class="post-byline">

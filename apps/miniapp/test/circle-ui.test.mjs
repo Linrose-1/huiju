@@ -5,13 +5,14 @@ import { readFileSync, existsSync } from 'node:fs'
 import { URL } from 'node:url'
 import { createRequire } from 'node:module'
 import ts from 'typescript'
+import { spaceDependency } from './space-fixture.mjs'
 import { loadPageShare } from './page-share-harness.mjs'
 import { reactive } from 'vue'
 const require = createRequire(import.meta.url)
 const source = path => readFileSync(new URL('../src/'+path, import.meta.url),'utf8')
 function evaluate(text,deps,globals={}) {
   const code=ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,exports={}
-  new Function('require','exports',...Object.keys(globals),code)(name=>name in deps?deps[name]:require(name),exports,...Object.values(globals))
+  new Function('require','exports',...Object.keys(globals),code)(name=>name in deps?deps[name]:spaceDependency(name)||require(name),exports,...Object.values(globals))
   return exports
 }
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}

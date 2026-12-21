@@ -1,5 +1,5 @@
 import { DEFAULT_COMMUNITY_ID } from '../database/schema/communities.js'
-import { visibleActivity } from './community-scope.js'
+import { publicationScope, visibleActivity } from './community-scope.js'
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
 import { createHash, randomUUID } from 'node:crypto'
@@ -293,6 +293,7 @@ export class OrganizerService implements OnModuleInit {
       .from(registrationQuestions).where(eq(registrationQuestions.activityId, activity.id)).orderBy(asc(registrationQuestions.sortOrder))
     const [organizer] = await db.select({ memberId: members.id, avatarUrl: members.avatarUrl, displayName: members.displayName }).from(members).where(eq(members.id, activity.organizerMemberId))
     return {
+      communityId: activity.communityId, visibility: activity.visibility,
       id: activity.id, title: activity.title, description: activity.description, coverUrl: activity.coverUrl,
       registrationScope: activity.registrationScope,
       audienceTypes: activity.audienceTypes ?? [], audienceOther: activity.audienceOther ?? null,
@@ -394,7 +395,9 @@ export class OrganizerService implements OnModuleInit {
       await this.database.db.transaction(async tx => {
         await this.profile(tx, member.id)
         await requireGatheringMembership(tx, member.id, communityId)
-        const visibility = original?.visibility ?? (input.communityId ? 'members' : 'platform')
+        const visibility = communityId === DEFAULT_COMMUNITY_ID && !input.communityId
+          ? original?.visibility ?? 'platform'
+          : await publicationScope(tx, communityId, member.id, input.visibility ?? original?.visibility, input.policyVersion)
         await tx.insert(activities).values({ id, organizerMemberId: member.id, communityId, visibility, ...values })
         await this.questions(tx, id, input)
       })

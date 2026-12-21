@@ -3092,6 +3092,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/office/communities/{id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PolicyController_settings"];
+        put?: never;
+        post: operations["PolicyController_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PolicyController_spaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/office/spaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PolicyController_space"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3392,6 +3440,9 @@ export interface components {
             feeType: "free" | "paid";
             feeAmountCents?: number | null;
             questions: components["schemas"]["QuestionWriteInput"][];
+            /** @enum {string} */
+            visibility?: "members" | "registered" | "platform";
+            policyVersion?: number;
             /** @description 指定社群，服务端重新核验可见范围 */
             communityId?: string;
             /**
@@ -3443,6 +3494,9 @@ export interface components {
             cancellationReason: string | null;
             consultationContact?: string;
             questions: components["schemas"]["QuestionDto"][];
+            communityId?: string;
+            /** @enum {string} */
+            visibility?: "members" | "registered" | "platform";
             coverSourceUrl: string | null;
             /** @enum {string} */
             lifecycle: "draft" | "published" | "cancelled";
@@ -4321,6 +4375,9 @@ export interface components {
             hasMore: boolean;
         };
         CircleWriteInput: {
+            /** @enum {string} */
+            visibility?: "members" | "registered" | "platform";
+            policyVersion?: number;
             /** @description 指定社群，服务端重新核验可见范围 */
             communityId?: string;
             requestId: string;
@@ -5048,6 +5105,40 @@ export interface components {
             contact: string;
             reason: string;
             verified: boolean;
+        };
+        PolicyDto: {
+            version: number;
+            /** @enum {string} */
+            mode: "private" | "open";
+            /** @enum {string} */
+            join: "default" | "free" | "review" | "invitation";
+            /** @enum {string} */
+            invite: "default" | "admins" | "registered" | "members";
+            circleName: string;
+        };
+        PolicyInput: {
+            version: number;
+            /** @enum {string} */
+            mode: "private" | "open";
+            /** @enum {string} */
+            join: "default" | "free" | "review" | "invitation";
+            /** @enum {string} */
+            invite: "default" | "admins" | "registered" | "members";
+            circleName: string;
+            confirmed: boolean;
+        };
+        SpaceDto: {
+            id: string;
+            name: string;
+            registered: boolean;
+            circleName: string;
+            version: number;
+            /** @enum {string} */
+            mode: "private" | "open";
+        };
+        SpaceListDto: {
+            items: components["schemas"]["SpaceDto"][];
+            hasMore: boolean;
         };
     };
     responses: never;
@@ -15944,6 +16035,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkDto"];
+                };
+            };
+        };
+    };
+    PolicyController_settings: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDto"];
+                };
+            };
+        };
+    };
+    PolicyController_save: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDto"];
+                };
+            };
+        };
+    };
+    PolicyController_spaces: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceListDto"];
+                };
+            };
+        };
+    };
+    PolicyController_space: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceDto"];
                 };
             };
         };

@@ -1,7 +1,32 @@
 import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { fail } from './common.js'
+import type { FlowDatabase } from './common.js'
+import { offices } from '../database/schema/community-office.js'
+import { communities, type contentVisibility } from '../database/schema/communities.js'
 import { activities } from '../database/schema/activities.js'
 import { circlePosts } from '../database/schema/circle.js'
 import { communityMembers, DEFAULT_COMMUNITY_ID } from '../database/schema/communities.js'
+
+type Tx = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
+export type Audience = typeof contentVisibility[number]
+export async function publicationScope(tx: Tx, id: string | undefined, memberId: string, scope?: Audience, version?: number): Promise<Audience> {
+  if (!id) {
+    if (scope && scope !== 'platform') fail('COMMUNITY_REQUIRED','请选择发布社群',400)
+    return 'platform'
+  }
+  if (scope === 'platform') {
+    const [office] = await tx.select().from(offices).where(eq(offices.communityId,id)).for('share')
+    const [group] = await tx.select().from(communities).where(eq(communities.id,id)).for('share')
+    if (!office || group?.operatingMode !== 'open' || office.policyVersion !== version) {
+      fail('COMMUNITY_PUBLIC_UNAVAILABLE','社群未开放或配置已变化，请重新选择可见范围',409)
+    }
+  }
+  if (scope === 'registered') {
+    const [row] = await tx.select().from(communityMembers).where(and(eq(communityMembers.communityId,id),eq(communityMembers.memberId,memberId))).for('share')
+    if (!row?.isRegistered) fail('COMMUNITY_REGISTERED_REQUIRED','仅在册会员可以向在册会员发布',403)
+  }
+  return scope ?? 'members'
+}
 
 // Number allocation alone is neither a confirmed join nor a paid seat.
 export const currentCommunityMember = or(

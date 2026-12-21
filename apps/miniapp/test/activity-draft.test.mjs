@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { setImmediate } from 'node:timers'
 import { URL } from 'node:url'
 import ts from 'typescript'
+import { spaceDependency } from './space-fixture.mjs'
 
 const require = createRequire(import.meta.url)
 const { reactive, effectScope } = require('vue')
@@ -211,7 +212,7 @@ test('editor applies explicit AI fields but requires a fee choice when unknown',
   }
   const page = {}, scope = effectScope()
   deps['@/services/pending-image-review'] = pendingImageReviewFixture(deps['@/services/api'].ApiError, session)
-  scope.run(() => new Function('require', 'exports', script('../src/pages/activity/editor.vue', 'applyAiDraft, form, questions, payload, aiDraftApplied'))(name => deps[name] || require(name), page))
+  scope.run(() => new Function('require', 'exports', script('../src/pages/activity/editor.vue', 'applyAiDraft, form, questions, payload, aiDraftApplied'))(name => deps[name] || spaceDependency(name) || require(name), page))
   t.after(() => scope.stop())
   page.applyAiDraft({ title: '园区分享会', description: '交流活动', location: '上海园区', startsAt: null, endsAt: null, registrationDeadline: null, capacity: null, feeType: null, feeAmountCents: null, questions: [{ prompt: '所属企业', type: null, required: null, options: null }] })
   assert.equal(page.form.title, '园区分享会')

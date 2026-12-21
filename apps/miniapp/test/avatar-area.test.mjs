@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { URL } from 'node:url'
 import * as vue from 'vue'
 import ts from 'typescript'
+import { spaceDependency } from './space-fixture.mjs'
 
 function compile(path, dependencies, names = '', globals = {}) {
   const source = readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -13,7 +14,7 @@ function compile(path, dependencies, names = '', globals = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   })
   const exports = {}
-  new Function('exports', 'require', ...Object.keys(globals), outputText)(exports, name => dependencies[name], ...Object.values(globals))
+  new Function('exports', 'require', ...Object.keys(globals), outputText)(exports, name => dependencies[name] || spaceDependency(name), ...Object.values(globals))
   return exports
 }
 

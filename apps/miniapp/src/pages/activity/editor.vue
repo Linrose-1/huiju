@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { activeSpace, usePublication } from '@/services/space-context'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, ApiError, errorMessage } from '@/services/api'
 import type { ActivityWriteInput, CommonQuestionField, ManagedActivity, ActivityQuestionHistoryItem } from '@/services/api/types'
@@ -30,6 +31,7 @@ const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } =
 const questionTypes: QuestionType[] = ['short_text', 'long_text', 'single', 'multiple']
 const questionLabels = ['简答', '长文本', '单选', '多选']
 const id = ref(''), loading = ref(true), busy = ref(false), error = ref(''), submitError = ref('')
+const { group, choices, selectedIndex, choose, setGroup, publication } = usePublication()
 const membershipRequired = ref(false)
 const showForm = computed(() => !loading.value && !error.value && !membershipRequired.value)
 const repeatOf = ref('')
@@ -89,10 +91,10 @@ watch([form, questions, coverUrl, coverSourceUrl, extraImages, descriptionDelta,
 const capacityLimited = ref(false)
 const editingQuestion = ref<DraftQuestion | null>(null)
 const optionRows = computed(() => editingQuestion.value?.options ? editingQuestion.value.options.split('\n') : ['', ''])
-function writeOption(index: number, event: Event) {
+function writeOption(index: number, event: globalThis.Event) {
   if (!editingQuestion.value) return
   const rows = [...optionRows.value]
-  rows[index] = (event as CustomEvent<{ value: string }>).detail.value
+  rows[index] = (event as globalThis.CustomEvent<{ value: string }>).detail.value
   editingQuestion.value.options = rows.join('\n')
 }
 function addOption() {
@@ -195,7 +197,7 @@ const target = computed(() => routes.editor + (id.value ? '?id=' + encodeURIComp
 // Only a new, manually created activity uses the device draft.
 function manualDraftKey() {
   return !fromAi && !repeatOf.value && !id.value && formOwner && formOwner === session.member?.id
-    ? 'manual-activity:v1:' + API_BASE_URL + ':' + formOwner : ''
+    ? 'manual-activity:v1:' + API_BASE_URL + ':' + formOwner + (group.value ? ':' + group.value.id : '') : ''
 }
 function draftSnapshot() {
   return { form: { ...form }, step: step.value, questions: questions.value, editingQuestion: editingQuestion.value,
@@ -205,10 +207,10 @@ function draftSnapshot() {
 }
 let initialDraft = '', savedDraft = ''
 let pendingCreate: { requestId: string; originalInput: string; edited: boolean } | undefined
-let saveTimer: ReturnType<typeof setTimeout> | undefined
+let saveTimer: ReturnType<typeof globalThis.setTimeout> | undefined
 const restoredDraft = ref(false)
 function flushManualDraft() {
-  clearTimeout(saveTimer)
+  globalThis.clearTimeout(saveTimer)
   const key = manualDraftKey()
   if (!initialized || !key || disposed) return
   const serialized = JSON.stringify(draftSnapshot())
@@ -222,8 +224,8 @@ function flushManualDraft() {
   }
 }
 watch(draftSnapshot, () => {
-  clearTimeout(saveTimer)
-  if (initialized && manualDraftKey()) saveTimer = setTimeout(flushManualDraft, 350)
+  globalThis.clearTimeout(saveTimer)
+  if (initialized && manualDraftKey()) saveTimer = globalThis.setTimeout(flushManualDraft, 350)
 }, { deep: true })
 let restorePrompt: { key: string; choice: Promise<boolean> } | undefined
 async function restoreManualDraft(key: string, request: number) {
@@ -276,7 +278,7 @@ function reset() {
   restorePrompt = undefined
   membershipRequired.value = false
   submitError.value = ''
-  clearTimeout(saveTimer)
+  globalThis.clearTimeout(saveTimer)
   restoredDraft.value = false
   onAiDraftSaved = undefined
   locationCoordinates.value = null
@@ -343,14 +345,17 @@ async function load() {
     if (!ready) { error.value = '请登录并完善资料后继续'; return }
     const token = session.token, epoch = session.epoch
     const owner = useSessionStore().member?.id || ''
-    if (formOwner && formOwner !== owner) reset()
+    if (formOwner && formOwner !== owner) { reset(); setGroup() }
     formOwner = owner
     const copying = !id.value && !!repeatOf.value
     const readId = id.value || (copying && !initialized ? repeatOf.value : '')
     const activity = readId ? await api.managedActivity(readId) : null
     if (request !== generation || disposed || token !== session.token || epoch !== session.epoch) return
     if (copying || !activity || activity.lifecycle === 'draft') {
-      const access = await api.communityAccess()
+      const spaceId = activity?.communityId || (copying || id.value || fromAi || initialized ? group.value?.id : activeSpace.value?.id)
+      const scope = spaceId && spaceId !== 'xuejia' ? await api.space(spaceId) : undefined
+      const access = scope ? { isRegistered:scope.registered } : await api.communityAccess()
+      if (request === generation && !disposed) setGroup(scope)
       if (request !== generation || disposed || token !== session.token || epoch !== session.epoch) return
       if (!access.isRegistered) { membershipRequired.value = true; return }
     }
@@ -785,7 +790,7 @@ async function writeActivity(input: ActivityWriteInput, current: () => boolean) 
   const attempt = pendingCreate ??= { requestId: newRequestId(), originalInput: serialized, edited: false }
   attempt.edited ||= serialized !== attempt.originalInput
   const activity = await api.createActivity({
-    ...input, requestId: attempt.requestId, ...(repeatOf.value ? { repeatOfActivityId: repeatOf.value } : {}),
+    ...input, ...publication(), requestId: attempt.requestId, ...(repeatOf.value ? { repeatOfActivityId: repeatOf.value } : {}),
   })
   if (current() && attempt.edited && activity.lifecycle === 'draft') return api.updateActivity(activity.id, input)
   return activity
@@ -893,7 +898,11 @@ onUnload(() => { flushManualDraft(); cropper.value?.cancel(); clearQuestionHisto
         确认发布
       </button>
     </view>
-    <GatherMembershipNote v-if="membershipRequired" class="editor-membership-note" />
+    <view v-if="membershipRequired && group" class="editor-membership-note">只有{{ group.name }}的正式在册会员可以发起聚会。</view>
+    <GatherMembershipNote v-else-if="membershipRequired" class="editor-membership-note" />
+      <picker v-if="group && showForm && !id" :disabled="busy" :range="choices" range-key="label" :value="selectedIndex" @change="choose">
+        <view style="padding:24rpx;background:white;color:#145639">{{ group.name }} · {{ choices[selectedIndex].label }} ﹀</view>
+      </picker>
     <RequestState
       v-else
       :loading="loading"

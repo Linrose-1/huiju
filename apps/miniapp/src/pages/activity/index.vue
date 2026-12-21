@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { activeSpace } from '@/services/space-context'
+import { useScopedMedia } from '@/services/scoped-media'
 import TabHeader from '@/components/base/TabHeader.vue'
 import { usePlatformBrand } from '@/services/platform-brand'
 import HomeAdvertising from '@/components/business/HomeAdvertising.vue'
@@ -19,6 +21,7 @@ import { useAvatarArea } from '@/services/avatar-area'
 const { avatarTarget, avatarRevision, avatarVisible, openAvatar, closeAvatar } = useAvatarArea()
 const adActive = ref(false), adRefresh = ref(0)
 const brand = usePlatformBrand()
+const scopedMedia = useScopedMedia()
 onShow(() => { adActive.value = true }); onHide(() => { adActive.value = false }); onUnload(() => { adActive.value = false })
 onPullDownRefresh(() => { adRefresh.value++ })
 
@@ -72,10 +75,10 @@ async function load(background = false) {
     error.value = ''
     moreError.value = ''
     try {
-        let result = await api.activities({ sort: tab.value === '即将开始' ? 'upcoming' : 'latest', q: search.value.trim() })
+        let result = await api.activities({ ...(activeSpace.value ? {communityId:activeSpace.value.id} : {}), sort: tab.value === '即将开始' ? 'upcoming' : 'latest', q: search.value.trim() })
         const nextItems = [...result.items]
         while (current === generation && result.hasMore && result.items.length && nextItems.length < targetCount) {
-            result = await api.activities({ offset: nextItems.length, sort: tab.value === '即将开始' ? 'upcoming' : 'latest', q: search.value.trim() })
+            result = await api.activities({ ...(activeSpace.value ? {communityId:activeSpace.value.id} : {}), offset: nextItems.length, sort: tab.value === '即将开始' ? 'upcoming' : 'latest', q: search.value.trim() })
             nextItems.push(...result.items)
         }
         if (current === generation) {
@@ -100,7 +103,7 @@ async function more() {
     const current = generation
     loadingMore.value = true
     try {
-        const result = await api.activities({ offset, sort: tab.value === '即将开始' ? 'upcoming' : 'latest', q: search.value.trim() })
+        const result = await api.activities({ ...(activeSpace.value ? {communityId:activeSpace.value.id} : {}), offset, sort: tab.value === '即将开始' ? 'upcoming' : 'latest', q: search.value.trim() })
         if (current !== generation) return
         offset += result.items.length
         const known = new Set(items.value.map(item => item.id))
@@ -135,7 +138,11 @@ watch(search, () => {
     searchTimer = globalThis.setTimeout(() => { if (!disposed) void load() }, 300)
 }, { flush: 'sync' })
 onLoad(options => { useSessionStore().captureInvite(options?.inviteCode) })
-onShow(() => { void load(true) })
+watch(() => activeSpace.value?.id, () => {
+    generation++; items.value = []; loaded = false; offset = 0; hasMore.value = false; scopedMedia.reset()
+    if (adActive.value) void load()
+}, { flush:'sync' })
+onShow(() => { void load(!activeSpace.value) })
 onPullDownRefresh(load)
 onReachBottom(more)
 const { shareError, shareBusy, retryShare, shareMessage, shareTimeline } = usePageShare(() => ({path: routes.activity, title: '有聚点活动'}), true)
@@ -145,6 +152,7 @@ onShareTimeline(shareTimeline)
 <template>
   <view>
     <TabHeader :title="brand.tabNames.activity" subtitle="主题聚会 商机分享" />
+    <view v-if="activeSpace" style="padding:24rpx;color:#16543d" @click="navigate(routes.spaces)">{{ activeSpace.name }} · 切换社群 ›</view>
     <view
       v-if="shareError"
       class="error"
@@ -259,7 +267,7 @@ onShareTimeline(shareTimeline)
           <view class="cover-wrap">
             <image
               v-if="activity.coverUrl"
-              :src="mediaUrl(activity.coverUrl)"
+              :src="scopedMedia.source(activity.coverUrl)" @error="scopedMedia.recover(activity.coverUrl)"
               class="cover"
               mode="aspectFill"
             /><view

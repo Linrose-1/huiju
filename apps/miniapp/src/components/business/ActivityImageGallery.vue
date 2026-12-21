@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { mediaUrl } from '@/services/api/environment'
+import { useScopedMedia } from '@/services/scoped-media'
+const { source:mediaUrl, recover } = useScopedMedia()
 const props = defineProps<{ urls: string[] }>()
 const current = ref(0), failed = ref<Record<number, boolean>>({}), retries = ref<Record<number, number>>({})
 watch(() => props.urls, () => { current.value = 0; failed.value = {}; retries.value = {} }, { deep: true })
 function preview(index: number) { uni.previewImage({ current: mediaUrl(props.urls[index]), urls: props.urls.map(mediaUrl) }) }
+function failedImage(url: string,index: number) { recover(url, () => { failed.value[index] = true }) }
 function retry(index: number) { failed.value[index] = false; retries.value[index] = (retries.value[index] || 0) + 1 }
 </script>
 <template>
@@ -40,7 +42,7 @@ function retry(index: number) { failed.value[index] = false; retries.value[index
           :src="mediaUrl(url)"
           :mode="index === 0 ? 'aspectFill' : 'aspectFit'"
           @click="preview(index)"
-          @error="failed[index] = true"
+          @error="failedImage(url,index)"
         />
       </swiper-item>
     </swiper>

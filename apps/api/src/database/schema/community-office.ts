@@ -32,9 +32,15 @@ export const openings = mysqlTable('community_openings', {
   uniqueIndex('openings_community_uq').on(t.communityId),
 ])
 
+export const joinChoices = ['default', 'free', 'review', 'invitation'] as const
+export const inviteChoices = ['default', 'admins', 'registered', 'members'] as const
 export const offices = mysqlTable('community_offices', {
   communityId: community().primaryKey(),
   ownerId: member('owner_id').notNull(),
+  policyVersion: int('policy_version').notNull().default(1),
+  circleName: varchar('circle_name', { length: 6 }),
+  joinChoice: mysqlEnum('join_choice', joinChoices).notNull().default('default'),
+  inviteChoice: mysqlEnum('invite_choice', inviteChoices).notNull().default('default'),
   accountId: char('account_id', { length: 36 }).notNull(),
   createdAt: time('created_at').notNull().default(now),
 }, t => [uniqueIndex('office_billing_account_uq').on(t.accountId)])

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator'
+import { ArrayMaxSize, ArrayUnique, IsInt, Min, IsArray, IsIn, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator'
 import { ReaderDto } from '../flow/reading-dto.js'
 import { PageQuery } from '../flow/pagination.js'
 export const categories = ['park', 'operation', 'service', 'store'] as const
@@ -12,6 +12,8 @@ export class CirclePublicQuery extends CircleQuery {
   @ApiPropertyOptional({ enum: ['true', 'false'] }) @IsOptional() @IsIn(['true', 'false']) following?: 'true' | 'false'
 }
 export class CircleWriteInput {
+  @ApiPropertyOptional({enum:['members','registered','platform']}) @IsOptional() @IsIn(['members','registered','platform']) visibility?: 'members'|'registered'|'platform'
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) policyVersion?: number
   @ApiPropertyOptional({ maxLength: 32, description: '指定社群，服务端重新核验可见范围' }) @IsOptional() @Matches(/^[A-Za-z0-9_-]{1,32}$/) communityId?: string
   @ApiProperty() @IsUUID() requestId!: string
   @ApiProperty({ enum: categories }) @IsIn(categories) category!: typeof categories[number]

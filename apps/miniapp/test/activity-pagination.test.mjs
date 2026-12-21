@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { setTimeout } from 'node:timers'
 import { URL } from 'node:url'
 import ts from 'typescript'
+import { spaceDependency } from './space-fixture.mjs'
 
 const require = createRequire(import.meta.url)
 const { effectScope } = require('vue')
@@ -29,7 +30,7 @@ function harness(t) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText
   const page = {}, scope = effectScope()
-  scope.run(() => new Function('require', 'exports', 'uni', code)(name => deps[name] || require(name), page, { stopPullDownRefresh() {} }))
+  scope.run(() => new Function('require', 'exports', 'uni', code)(name => deps[name] || spaceDependency(name) || require(name), page, { stopPullDownRefresh() {} }))
   t.after(() => scope.stop())
   return { page, requests, destinations, bottom: () => bottom(), hide: () => hide(), show: () => show() }
 }

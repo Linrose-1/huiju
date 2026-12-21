@@ -5,11 +5,12 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { URL } from 'node:url'
 import ts from 'typescript'
+import { spaceDependency } from './space-fixture.mjs'
 const require = createRequire(import.meta.url)
 function execute(source, dependencies = {}, uni = {}) {
   const exports = {}
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
-  new Function('require', 'exports', 'uni', code)(name => dependencies[name] || require(name), exports, uni)
+  new Function('require', 'exports', 'uni', code)(name => dependencies[name] || spaceDependency(name) || require(name), exports, uni)
   return exports
 }
 const { activityCodeTarget, activityPosterScene } = execute(readFileSync(new URL('../src/services/activity-code.ts', import.meta.url), 'utf8'))

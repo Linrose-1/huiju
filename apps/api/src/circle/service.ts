@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import { ContentSafetyService } from '../content-safety/service.js'
 import { PublicationReviewService, reviewImages, type PublicationReviewJob } from '../content-safety/publication-review.js'
 import { communityMembers } from '../database/schema/communities.js'
-import { currentCommunityMember, visiblePost } from '../flow/community-scope.js'
+import { currentCommunityMember, visiblePost, publicationScope, type Audience } from '../flow/community-scope.js'
 import { FlowDatabase, fail } from '../flow/common.js'
 import { complete, IdentityService, validAvatar } from '../flow/identity.js'
 import { members, adminAccounts } from '../database/schema/members.js'
@@ -20,7 +20,7 @@ import { PageQuery } from '../flow/pagination.js'
 export type CircleTx = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
 type Post = typeof circlePosts.$inferSelect
 type Comment = typeof circleComments.$inferSelect
-type PostValues = ReturnType<typeof postValues> & { communityId?: string }
+type PostValues = ReturnType<typeof postValues> & { communityId?: string; visibility?: Audience; policyVersion?: number }
 function postRequest(input: CircleWriteInput) {
   const id = input.requestId.toLowerCase()
   return input.communityId ? newPostId('community:' + input.communityId, id) : id
@@ -325,7 +325,8 @@ export class CircleService implements OnModuleInit {
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
     if (!this.publications || !this.safety) fail('CONTENT_CHECK_UNAVAILABLE', '内容审核暂不可用，请稍后重试', 503)
     if (input.communityId) await this.requireJoined(this.database.db, member.id, input.communityId)
-    const values = { ...postValues(input), communityId: input.communityId }
+    const values = { ...postValues(input), communityId: input.communityId, visibility:input.visibility, policyVersion:input.policyVersion }
+    if (input.visibility) await this.database.db.transaction(tx => publicationScope(tx,input.communityId,member.id,input.visibility,input.policyVersion))
     const requestId = postRequest(input)
     const imageIds = input.imageIds.map(id => id.toLowerCase())
     const existing = await this.findByRequest(member.id, requestId)
@@ -366,11 +367,11 @@ export class CircleService implements OnModuleInit {
       await this.checkPostText(member.id, values)
       retained = await this.checkNewPostImages(input.imageIds, member.id, id)
     }
-    const postId = await this.writePost(member.id, requestId, { ...values, communityId: input.communityId }, input.imageIds, { id, retained })
+    const postId = await this.writePost(member.id, requestId, { ...values, communityId: input.communityId, visibility: input.visibility, policyVersion: input.policyVersion }, input.imageIds, { id, retained })
     return this.detail(postId, header, true)
   }
 
-  private async writePost(memberId: string, requestId: string, { communityId, ...values }: PostValues, imageIds: string[],
+  private async writePost(memberId: string, requestId: string, { communityId, visibility, policyVersion, ...values }: PostValues, imageIds: string[],
     options: { id?: string; retained?: string[]; targetId?: string }) {
     return this.database.db.transaction(async tx => {
       await this.profile(tx, memberId)
@@ -397,7 +398,7 @@ export class CircleService implements OnModuleInit {
           return existing.id
         }
         id = options.targetId ?? newPostId(memberId, requestId)
-        await tx.insert(circlePosts).values({ id, authorId: memberId, requestId, communityId, visibility: communityId ? 'members' : 'platform', ...values })
+        await tx.insert(circlePosts).values({ id, authorId: memberId, requestId, communityId, visibility: await publicationScope(tx,communityId,memberId,visibility,policyVersion), ...values })
       }
       await this.attach(tx, id, imageIds, memberId)
       return id

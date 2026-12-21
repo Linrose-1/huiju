@@ -8,6 +8,8 @@ import type { CirclePost } from '@/services/api/types'
 import { useSessionStore } from '@/stores/session'
 import { routes, navigate, requireProfile } from '@/services/navigation'
 import { mediaUrl } from '@/services/api/environment'
+import { useScopedMedia } from '@/services/scoped-media'
+const scopedMedia = useScopedMedia()
 import { categoryLabel, subtypeLabel, stateLabel, circleTime, newRequestId } from '@/services/circle'
 import { circlePendingKey } from '@/services/circle-pending'
 import CircleReadersEntry from '@/components/business/CircleReadersEntry.vue'
@@ -127,7 +129,7 @@ async function submit() {
   } finally { if (valid()) sending.value = false }
 }
 function goHome() { uni.switchTab({url:routes.circle}) }
-function preview(index: number) { if (post.value?.images.length) uni.previewImage({ current: index, urls: post.value.images.map(x => mediaUrl(x.url)) }) }
+function preview(index: number) { if (post.value?.images.length) uni.previewImage({ current: index, urls: post.value.images.map(x => scopedMedia.source(x.url)) }) }
 onLoad(options => { id.value = String(options?.id || ''); commentId.value = String(options?.commentId || ''); noticeId.value = String(options?.noticeId || ''); pendingIntent = options?.intent === '1'; session.captureInvite(options?.inviteCode) })
 onShow(() => { visible = true; commentsVisible.value = true; void load(true) })
 onPullDownRefresh(async () => {
@@ -194,7 +196,7 @@ onShareTimeline(shareTimeline)
             >
               <image
                 class="detail-hero-image"
-                :src="mediaUrl(picture.url)"
+                :src="scopedMedia.source(picture.url)" @error="scopedMedia.recover(picture.url)"
                 mode="aspectFill"
                 @tap="preview(index)"
               />
