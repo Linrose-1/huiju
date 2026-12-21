@@ -7351,6 +7351,119 @@
         ]
       }
     },
+    "/api/v1/admin/accounts/{id}/opening-access": {
+      "put": {
+        "operationId": "AdminController_openingAccess",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminOpeningAccessInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccountDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "admin_session": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/accounts/{id}/role": {
       "put": {
         "operationId": "AdminController_role",
@@ -21959,6 +22072,14 @@
       "AdminAccountDto": {
         "type": "object",
         "properties": {
+          "openingAccess": {
+            "type": "string",
+            "enum": [
+              "none",
+              "status",
+              "review"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -22077,6 +22198,39 @@
           "temporaryPassword",
           "username",
           "displayName"
+        ]
+      },
+      "AdminOpeningAccessInput": {
+        "type": "object",
+        "properties": {
+          "access": {
+            "type": "string",
+            "enum": [
+              "none",
+              "status",
+              "review"
+            ]
+          },
+          "expected": {
+            "type": "string",
+            "enum": [
+              "none",
+              "status",
+              "review"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "operator",
+              "basic"
+            ]
+          }
+        },
+        "required": [
+          "access",
+          "expected",
+          "role"
         ]
       },
       "AdminRoleInput": {

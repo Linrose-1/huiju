@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminApi, adminRoleLabels, errorMessage, formatDate, isSuperAdmin, type AdminAccount, type EditableAdminRole } from '../../services/admin'
 import { useRequestScope } from '../../services/request-scope'
 
@@ -37,6 +37,22 @@ async function load() {
   try { const result = await adminApi.accounts(targetOffset); if (current()) { offset.value = targetOffset; items.value = result.items; hasMore.value = result.hasMore } }
   catch (value) { if (current()) error.value = errorMessage(value) }
   finally { if (current()) loading.value = false }
+}
+type Access = NonNullable<AdminAccount['openingAccess']>
+const accessNames = { none:'不开放',status:'只查进度',review:'审核申请' }
+async function authorize(row: AdminAccount, access: Access) {
+  if (!isSuperAdmin.value || submitting.value || loading.value || row.role === 'super_admin' || row.openingAccess === access) return
+  const current = begin()
+  submitting.value = true
+  error.value = ''
+  try {
+    const ok = await ElMessageBox.confirm('将「'+row.displayName+'」的开户权限设为「'+accessNames[access]+'」？只影响平台开户工作。','确认平台授权',
+      {confirmButtonText:'确认',cancelButtonText:'取消'}).then(()=>true,()=>false)
+    if (!ok || !current()) return
+    const result = await adminApi.openingAccess(row.id,{ role:row.role,expected:row.openingAccess ?? 'none',access })
+    if (current()) { Object.assign(row,result); ElMessage.success('平台权限已更新') }
+  } catch(e) { if (current()) error.value = errorMessage(e) }
+  finally { if (current()) submitting.value=false }
 }
 function changePage(back: boolean) {
   if (loading.value || submitting.value || (back ? !offset.value : !hasMore.value)) return
@@ -140,6 +156,16 @@ onMounted(load)
         >
           <template #default="{ row }">
             {{ roleLabel(row.role) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="平台开户权限" min-width="155">
+          <template #default="{row}">
+            <span v-if="row.role==='super_admin'">全部开户管理</span>
+            <el-select v-else :model-value="row.openingAccess || 'none'" :disabled="submitting || loading" aria-label="开户权限" @change="authorize(row,$event)">
+              <el-option label="不开放" value="none" />
+              <el-option label="只查进度" value="status" />
+              <el-option v-if="row.role==='operator'" label="审核申请" value="review" />
+            </el-select>
           </template>
         </el-table-column>
         <el-table-column
@@ -268,7 +294,8 @@ onMounted(load)
             <el-radio value="operator">{{ adminRoleLabels.operator }}</el-radio>
             <el-radio value="basic">{{ adminRoleLabels.basic }}</el-radio>
           </el-radio-group>
-          <small class="muted" v-if="role === 'basic'">基本管理员可查看活动汇总和修改本人密码。</small>
+          <small v-if="action === 'role'" class="muted">变更等级会清除原开户授权。</small>
+          <small class="muted" v-if="role === 'basic'">初级管理员可查看活动汇总、修改本人密码，可单独授权查询开户进度。</small>
         </el-form-item>
         <el-form-item
           v-if="needsPassword"
@@ -304,6 +331,6 @@ onMounted(load)
   <el-result
     v-else
     icon="warning"
-    title="仅超级管理员可以管理运营账号"
+    title="仅平台高级管理员可以管理运营账号"
   />
 </template>

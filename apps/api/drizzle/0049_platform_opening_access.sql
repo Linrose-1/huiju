@@ -1,0 +1,1 @@
+ALTER TABLE `admin_credentials` ADD `opening_access` enum('none','status','review') DEFAULT 'none' NOT NULL;

@@ -3,6 +3,7 @@ import { boolean, char, datetime, int, mysqlEnum, mysqlTable, uniqueIndex, varch
 import { adminAccounts } from './members.js'
 
 export const assignableAdminRoles = ['operator', 'basic'] as const
+export const openingAccessLevels = ['none', 'status', 'review'] as const
 export const adminRoles = ['super_admin', ...assignableAdminRoles] as const
 
 // Existing administrator rows without credentials remain unable to log in.
@@ -10,6 +11,7 @@ export const adminCredentials = mysqlTable('admin_credentials', {
   adminAccountId: char('admin_account_id', { length: 36 }).primaryKey().references(() => adminAccounts.id, { onDelete: 'restrict' }),
   username: varchar('username', { length: 64 }).notNull(),
   role: mysqlEnum('role', adminRoles).notNull().default('operator'),
+  openingAccess: mysqlEnum('opening_access', openingAccessLevels).notNull().default('none'),
   passwordHash: varchar('password_hash', { length: 256 }).notNull(),
   mustChangePassword: boolean('must_change_password').notNull().default(true),
   failedAttempts: int('failed_attempts', { unsigned: true }).notNull().default(0),

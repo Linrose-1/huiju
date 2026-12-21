@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common'
 import { and, eq, gt, isNull } from 'drizzle-orm'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { adminAccountAudit, adminCredentials, assignableAdminRoles } from '../database/schema/admin.js'
+import { record } from '../communities/common.js'
+import type { AdminOpeningAccessInput } from './dto.js'
 import { officeSessions } from '../database/schema/community-login.js'
 import { adminAccounts, adminSessions } from '../database/schema/members.js'
 import { fail, FlowDatabase } from '../flow/common.js'
@@ -14,7 +16,8 @@ export type AdminTransaction = Parameters<Parameters<FlowDatabase['db']['transac
 type AccountRow = { account: typeof adminAccounts.$inferSelect; credential: typeof adminCredentials.$inferSelect }
 type SessionAccess = { write?: boolean; superOnly?: boolean; allowBasic?: boolean }
 function present(row: AccountRow): AdminAccountDto {
-  return { id: row.account.id, username: row.credential.username, displayName: row.account.displayName, role: row.credential.role, active: row.account.status === 'active', mustChangePassword: false, createdAt: row.account.createdAt.toISOString() }
+  const openingAccess = row.credential.role === 'super_admin' ? 'review' : row.credential.openingAccess
+  return { openingAccess, id: row.account.id, username: row.credential.username, displayName: row.account.displayName, role: row.credential.role, active: row.account.status === 'active', mustChangePassword: false, createdAt: row.account.createdAt.toISOString() }
 }
 
 @Injectable()
@@ -149,15 +152,32 @@ export class AdminService {
     if (row.credential.role === 'super_admin') fail('ADMIN_FORBIDDEN', '超级管理员账号须由部署维护人员管理', 403)
     return row
   }
+  setOpeningAccess(context: AdminRequestContext, id: string, input: AdminOpeningAccessInput) {
+    return this.withSession(context, async (tx, actor) => {
+      const row = await this.requireManagedAccount(tx, id)
+      const before = row.credential.openingAccess
+      if (row.credential.role !== input.role || before !== input.expected) fail('ADMIN_CHANGED','账号权限已变化，请刷新',409)
+      if (input.access === 'review' && input.role !== 'operator') fail('ADMIN_FORBIDDEN','初级管理员仅可获授权查询开户进度',403)
+      if (input.access === before) return present(row)
+      await tx.update(adminCredentials).set({openingAccess:input.access}).where(eq(adminCredentials.adminAccountId,id))
+      await record(tx,{adminId:actor.id},'platform.opening',{targetId:id,before,after:input.access})
+      return present({...row,credential:{...row.credential,openingAccess:input.access}})
+    }, { write:true, superOnly:true })
+  }
+
   setRole(context: AdminRequestContext, id: string, role: AssignableAdminRole) {
     if (!assignableAdminRoles.includes(role)) fail('INVALID_ADMIN_ROLE', '只能分配普通管理员或基本管理员')
     return this.withSession(context, async (tx, actor) => {
       const row = await this.requireManagedAccount(tx, id)
       if (row.credential.role === role) return present(row)
+      if (row.credential.openingAccess && row.credential.openingAccess !== 'none') {
+        await tx.update(adminCredentials).set({ openingAccess:'none' }).where(eq(adminCredentials.adminAccountId,id))
+        await record(tx,{adminId:actor.id},'platform.opening',{targetId:id,before:row.credential.openingAccess,after:'none'})
+      }
       await tx.update(adminCredentials).set({ role }).where(eq(adminCredentials.adminAccountId, id))
       await this.revoke(tx, id)
       await this.audit(tx, actor.id, id, 'change_role')
-      return present({ ...row, credential: { ...row.credential, role } })
+      return present({ ...row, credential: { ...row.credential, role, openingAccess:'none' } })
     }, { write: true, superOnly: true })
   }
   resetPassword(context: AdminRequestContext, id: string, temporaryPassword: string) {

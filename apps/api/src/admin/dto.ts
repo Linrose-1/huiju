@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { Transform } from 'class-transformer'
 import { IsBoolean, IsIn, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator'
-import { adminRoles, assignableAdminRoles } from '../database/schema/admin.js'
+import { adminRoles, assignableAdminRoles, openingAccessLevels } from '../database/schema/admin.js'
 
 export type AssignableAdminRole = typeof assignableAdminRoles[number]
 
@@ -34,7 +34,13 @@ export class AdminPasswordInput {
 export class AdminStatusInput {
   @ApiProperty() @IsBoolean() active!: boolean
 }
+export class AdminOpeningAccessInput {
+  @ApiProperty({ enum: openingAccessLevels }) @IsIn(openingAccessLevels) access!: typeof openingAccessLevels[number]
+  @ApiProperty({ enum: openingAccessLevels }) @IsIn(openingAccessLevels) expected!: typeof openingAccessLevels[number]
+  @ApiProperty({ enum: assignableAdminRoles }) @IsIn(assignableAdminRoles) role!: AssignableAdminRole
+}
 export class AdminAccountDto {
+  @ApiPropertyOptional({ enum: openingAccessLevels }) openingAccess?: typeof openingAccessLevels[number]
   @ApiProperty() id!: string
   @ApiProperty() username!: string
   @ApiProperty() displayName!: string

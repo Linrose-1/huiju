@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Header, Headers, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common'
 import { ApiBearerAuth, ApiCookieAuth, ApiHeader, ApiOkResponse, ApiTags } from '@nestjs/swagger'
 import { AdminService } from '../admin/service.js'
+import { fail } from '../flow/common.js'
 import { OkDto } from '../flow/dto.js'
 import { context, type AdminRequest } from './common.js'
 import { OpeningService } from './opening.js'
@@ -26,7 +27,12 @@ export class AdminOpeningController {
   constructor(private readonly admin: AdminService, private readonly openings: OpeningService) {}
   @Get() @Header('Cache-Control', 'private, no-store') @ApiOkResponse({ type: OpeningListDto })
   list(@Query() page: OpeningQuery, @Req() req: AdminRequest) {
-    return this.admin.withSession(context(req), tx => this.openings.list(tx, page), { superOnly: true })
+    return this.admin.withSession(context(req), async (tx, actor) => {
+      if (!actor.openingAccess || actor.openingAccess === 'none') fail('ADMIN_FORBIDDEN','没有社群开户权限',403)
+      const data = await this.openings.list(tx,page)
+      if (actor.role === 'super_admin' || (actor.role === 'operator' && actor.openingAccess === 'review')) return data
+      return { ...data, items:data.items.map(row=>({...row,applicant:'',contact:'',memberNumber:'',reason:null,communityId:null})) }
+    }, {allowBasic:true})
   }
   @Put('settings') @ApiHeader({ name: 'X-CSRF-Token', required: true }) @ApiOkResponse({ type: OpeningGateDto })
   settings(@Body() input: OpeningGateDto, @Req() req: AdminRequest) {
@@ -38,6 +44,9 @@ export class AdminOpeningController {
   }
   @Post(':id/review') @HttpCode(200) @ApiHeader({ name: 'X-CSRF-Token', required: true }) @ApiOkResponse({ type: OkDto })
   review(@Param('id', ParseUUIDPipe) id: string, @Body() input: OpeningDecision, @Req() req: AdminRequest) {
-    return this.admin.withSession(context(req), (tx, actor) => this.openings.decide(tx, actor.id, id, input), { superOnly: true, write: true })
+    return this.admin.withSession(context(req), (tx, actor) => {
+      if (actor.openingAccess !== 'review') fail('ADMIN_FORBIDDEN','没有社群开户审核权限',403)
+      return this.openings.decide(tx, actor.id, id, input)
+    }, { write:true })
   }
 }

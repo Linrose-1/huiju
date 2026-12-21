@@ -1140,6 +1140,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/{id}/opening-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["AdminController_openingAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounts/{id}/role": {
         parameters: {
             query?: never;
@@ -4108,6 +4124,8 @@ export interface components {
             password: string;
         };
         AdminAccountDto: {
+            /** @enum {string} */
+            openingAccess?: "none" | "status" | "review";
             id: string;
             username: string;
             displayName: string;
@@ -4137,6 +4155,14 @@ export interface components {
              * @default operator
              * @enum {string}
              */
+            role: "operator" | "basic";
+        };
+        AdminOpeningAccessInput: {
+            /** @enum {string} */
+            access: "none" | "status" | "review";
+            /** @enum {string} */
+            expected: "none" | "status" | "review";
+            /** @enum {string} */
             role: "operator" | "basic";
         };
         AdminRoleInput: {
@@ -9945,6 +9971,81 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AdminCreateInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccountDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDto"];
+                };
+            };
+        };
+    };
+    AdminController_openingAccess: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminOpeningAccessInput"];
             };
         };
         responses: {

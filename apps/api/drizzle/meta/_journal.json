@@ -344,6 +344,13 @@
       "when": 1797857177020,
       "tag": "0048_community_admission",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "5",
+      "when": 1797858390307,
+      "tag": "0049_platform_opening_access",
+      "breakpoints": true
     }
   ]
 }

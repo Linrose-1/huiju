@@ -5,9 +5,9 @@ import type { components } from '../../../../packages/api-client/src/generated'
 export type AdminAccount = components['schemas']['AdminAccountDto']
 export type EditableAdminRole = 'operator' | 'basic'
 export const adminRoleLabels: Record<EditableAdminRole | 'super_admin', string> = {
-  super_admin: '超级管理员',
-  operator: '普通运营',
-  basic: '基本管理员',
+  super_admin: '高级管理员',
+  operator: '中级管理员',
+  basic: '初级管理员',
 }
 export type MemberSummary = components['schemas']['AdminMemberSummaryDto']
 export type MemberDetail = components['schemas']['AdminMemberDetailDto']
@@ -157,6 +157,10 @@ export const adminApi = {
   contentHistory: (offset: number) => unwrap(client.GET('/api/v1/admin/platform/content/history', { ...options(), params: { query: { offset, limit: 20 } } })),
   contentEditors: (offset: number) => unwrap(client.GET('/api/v1/admin/platform/editors', { ...options(), params: { query: { offset, limit: 20 } } })),
   setContentEditor: (memberId: string, enabled: boolean) => unwrap(client.PUT('/api/v1/admin/platform/editors/{memberId}', { ...options(), params: { path: { memberId }, header: csrfHeader() }, body: { enabled } })),
+  async refreshOpeningAccess() {
+    const result = await unwrap(client.GET('/api/v1/admin/auth/session',options()))
+    if (session.account?.id === result.account.id) session.account.openingAccess = result.account.openingAccess
+  },
   async restore() { acceptSession(await unwrap(client.GET('/api/v1/admin/auth/session', options()))) },
   async login(username: string, password: string) {
     acceptSession(await unwrap(client.POST('/api/v1/admin/auth/login', { ...options(), body: { username, password } })))
@@ -194,6 +198,10 @@ export const adminApi = {
   createAccount: (username: string, displayName: string, temporaryPassword: string, role: EditableAdminRole = 'operator') => unwrap(client.POST('/api/v1/admin/accounts', {
     ...options(), params: { header: csrfHeader() }, body: { username, displayName, temporaryPassword, role },
   })),
+  openingAccess: (id: string, body: components['schemas']['AdminOpeningAccessInput']) =>
+    unwrap(client.PUT('/api/v1/admin/accounts/{id}/opening-access', {
+      ...options(), params: {path:{id},header:csrfHeader()}, body,
+    })),
   accountRole: (id: string, role: EditableAdminRole) => unwrap(client.PUT('/api/v1/admin/accounts/{id}/role', {
     ...options(), params: { path: { id }, header: csrfHeader() }, body: { role },
   })),

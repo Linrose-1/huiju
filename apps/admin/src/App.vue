@@ -28,13 +28,16 @@ const navigation: { title: string; superAdmin?: boolean; items: { path: string; 
     { path: '/legal', label: '协议管理', operatorAccess: true }, { path: '/accounts', label: '运营账号' },
   ] },
 ]
-const basicNavigation = [{ title: '活动', superAdmin: false, items: [{ path: '/activities', label: '活动汇总' }] }]
-const visibleNavigation = computed(() => isBasicAdmin.value ? basicNavigation : navigation.map(group => ({
+const openingAllowed = computed(() => !!session.account?.openingAccess && session.account.openingAccess !== 'none')
+const basicNavigation = computed(() => [{ title: '活动', superAdmin: false, items: [{ path: '/activities', label: '活动汇总' },
+  ...(openingAllowed.value ? [{path:'/community-openings',label:'开户进度'}] : [])] }])
+const visibleNavigation = computed(() => isBasicAdmin.value ? basicNavigation.value : navigation.map(group => ({
   ...group,
-  items: group.items.filter(item => (!group.superAdmin || isSuperAdmin.value || item.operatorAccess)
+  items: group.items.filter(item => (!group.superAdmin || isSuperAdmin.value || item.operatorAccess || (item.path === '/community-openings' && openingAllowed.value))
     && (!item.review || canReviewMembershipApplications.value)),
 })))
 const pageLabel = computed(() => {
+  if (route.path === '/community-openings') return '社群开户'
   if (isBasicAdmin.value) return route.path.replace(/\/$/, '').toLowerCase() === '/password' ? '修改密码' : '活动汇总'
   return route.meta?.title ?? (route.path === '/password' ? '修改密码'
     : navigation.flatMap(group => group.items).find(item => item.path === route.path)?.label ?? '管理后台')
@@ -91,7 +94,11 @@ watch(() => session.epoch, () => {
 watch(canReviewMembershipApplications, granted => {
   if (ready.value && !granted && route.meta?.membershipReview) void router.replace(allowedRoute(route.path) ?? '/analytics')
 })
+watch(() => session.account?.openingAccess, () => {
+  if (ready.value && route.path === '/community-openings' && allowedRoute(route.path)) void router.replace(allowedRoute(route.path)!)
+})
 function refreshReviewOnFocus() {
+  if (ready.value && session.account && !isSuperAdmin.value) void adminApi.refreshOpeningAccess().catch(() => {})
   if (ready.value && session.account && !isBasicAdmin.value) void refreshMembershipReviewAccess()
 }
 onMounted(restore)
@@ -222,7 +229,7 @@ watch(() => [brand.value.displayName, brand.value.visible], () => {
         </template>
       </nav>
       <main class="page-main">
-        <router-view v-if="!isBasicAdmin || !allowedRoute(route.path)" :key="`${session.epoch}:${route.path}`" />
+        <router-view v-if="!isBasicAdmin || !allowedRoute(route.path)" :key="`${session.epoch}:${route.path}:${route.path === '/community-openings' ? session.account.openingAccess : ''}`" />
       </main>
     </div>
   </div>

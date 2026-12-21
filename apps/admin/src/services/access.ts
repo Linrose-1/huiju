@@ -8,6 +8,7 @@ export function isMembershipApplicationsRoute(path: string) {
 export function allowedRoute(path: string) {
   if (path === '/office') return undefined
   if (!session.account) return path === '/login' ? undefined : '/login'
+  if (path.replace(/\/$/, '').toLowerCase() === '/community-openings' && session.account.openingAccess && session.account.openingAccess !== 'none') return undefined
   if (session.account.role === 'basic') {
     const route = path.replace(/\/$/, '').toLowerCase()
     return route === '/activities' || route === '/password' ? undefined : '/activities'

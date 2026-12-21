@@ -3,8 +3,9 @@ import AssistedTransfer from './AssistedTransfer.vue'
 import { onMounted, onScopeDispose, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { openingsApi, type Opening, type Pilot } from '../../services/community-openings'
-import { errorMessage, session } from '../../services/admin'
+import { errorMessage, session, isSuperAdmin } from '../../services/admin'
 
+const canReview = session.account?.openingAccess === 'review'
 const labels = { active: '已开通', pending: '待审核', rejected: '已驳回', awaiting_payment: '待付费' }
 const data = ref<Awaited<ReturnType<typeof openingsApi.list>>>()
 const state = ref<Opening['state']>(), offset = ref(0), loading = ref(false), busy = ref(false)
@@ -28,7 +29,7 @@ async function load(next = 0) {
   try {
     const result = await openingsApi.list(next, state.value)
     if (current() && key === revision) { data.value = result; offset.value = next }
-  } catch (e) { if (current() && key === revision) error.value = errorMessage(e) }
+  } catch (e) { if (current() && key === revision) { data.value = undefined; error.value = errorMessage(e) } }
   finally { if (key === revision) loading.value = false }
 }
 onMounted(() => load())
@@ -98,7 +99,7 @@ function decide(approve: boolean) {
 </script>
 <template>
   <section class="openings">
-    <el-card shadow="never">
+    <el-card v-if="isSuperAdmin" shadow="never">
       <div class="bar">
         <div><h2>社群开户</h2><p>平台可直接开通免费试点。自主申请审核通过后，需完成付费才能启用。</p></div>
         <AssistedTransfer />
@@ -114,12 +115,12 @@ function decide(approve: boolean) {
       <el-alert v-if="error" type="error" :title="error" :closable="false" />
       <el-table v-loading="loading" :data="data?.items ?? []" empty-text="暂无开户记录">
         <el-table-column label="社群全称" min-width="175"><template #default="{row}">{{ row.name }}<p>{{ row.communityId }}</p></template></el-table-column>
-        <el-table-column label="拟任负责人" min-width="150"><template #default="{row}">{{ row.applicant }}<p>{{ row.memberNumber }}</p></template></el-table-column>
-        <el-table-column label="联系电话" prop="contact" min-width="130" />
+        <el-table-column v-if="canReview" label="拟任负责人" min-width="150"><template #default="{row}">{{ row.applicant }}<p>{{ row.memberNumber }}</p></template></el-table-column>
+        <el-table-column v-if="canReview" label="联系电话" prop="contact" min-width="130" />
         <el-table-column label="方式"><template #default="{row}">{{ row.channel === 'pilot' ? '平台试点' : '自主申请' }}</template></el-table-column>
         <el-table-column label="状态" min-width="120"><template #default="{row}">{{ labels[row.state as Opening['state']] }}<p>{{ row.reason }}</p></template></el-table-column>
         <el-table-column label="更新时间" width="165"><template #default="{row}">{{ new Date(row.updatedAt).toLocaleString() }}</template></el-table-column>
-        <el-table-column width="80"><template #default="{row}"><el-button v-if="row.state === 'pending'" link type="primary" :disabled="busy" @click="start(row)">审核</el-button></template></el-table-column>
+        <el-table-column v-if="canReview" width="80"><template #default="{row}"><el-button v-if="row.state === 'pending'" link type="primary" :disabled="busy" @click="start(row)">审核</el-button></template></el-table-column>
       </el-table>
       <footer><el-button :disabled="!offset || loading || busy" @click="load(offset-15)">上一页</el-button>第 {{ offset/15+1 }} 页<el-button :disabled="!data?.hasMore || loading || busy" @click="load(offset+15)">下一页</el-button></footer>
     </el-card>
