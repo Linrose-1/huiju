@@ -40,12 +40,14 @@ import { ActivityDto, ActivityListDto, AnswersInput, ErrorDto, MyActivitySummary
 export class FlowController {
   constructor(private readonly activity: ActivityService) {}
 
-  @ApiOperation({ security: [] })
+  @ApiOperation({ security: [{}, { bearer: [] }] })
+  @Header('Cache-Control', 'private, no-store')
   @Get('activities')
   @ApiOkResponse({ type: ActivityListDto })
-  list(@Query() query: ActivityListQuery) { return this.activity.list(query) }
+  list(@Query() query: ActivityListQuery, @Headers('authorization') header?: string) { return query.communityId ? this.activity.list(query, header) : this.activity.list(query) }
 
-  @ApiOperation({ security: [] })
+  @ApiOperation({ security: [{}, { bearer: [] }] })
+  @Header('Cache-Control', 'private, no-store')
   @Get('activities/:id')
   @ApiOkResponse({ type: ActivityDto })
   detail(

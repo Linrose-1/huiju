@@ -16,7 +16,7 @@ import {
   varchar,
 } from 'drizzle-orm/mysql-core'
 import { adminAccounts, members } from './members.js'
-import { communities, DEFAULT_COMMUNITY_ID } from './communities.js'
+import { communities, contentVisibility, DEFAULT_COMMUNITY_ID } from './communities.js'
 import type { DescriptionDelta } from '../../flow/activity-description.js'
 import type { ActivityImageData } from '../../flow/activity-images.js'
 
@@ -40,6 +40,7 @@ export const activities = mysqlTable(
       }),
     title: varchar('title', { length: 200 }).notNull(),
     communityId: varchar('community_id', { length: 32 }).notNull().default(DEFAULT_COMMUNITY_ID).references(() => communities.id),
+    visibility: mysqlEnum('visibility', contentVisibility).notNull().default('members'),
     registrationScope: mysqlEnum('registration_scope', registrationScopes).notNull().default('all'),
     audienceTypes: json('audience_types').$type<ActivityAudienceType[]>(),
     audienceOther: varchar('audience_other', { length: 60 }),

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import { rosterRelation } from './community-scope.js'
 import { readPaymentQr } from './community-payment-qr.js'
 import { archiveMembershipApplication } from './paid-membership.js'
 import { and, asc, count, eq } from 'drizzle-orm'
@@ -14,7 +15,7 @@ import type { PageQuery } from './pagination.js'
 import type { ApplicationOrganizationDetailDto, ApplicationOrganizationListDto } from './community-roster-dto.js'
 
 const membership = (id: string, communityId = DEFAULT_COMMUNITY_ID) =>
-  and(eq(communityMembers.communityId, communityId), eq(communityMembers.memberId, id))
+  and(eq(communityMembers.communityId, communityId), eq(communityMembers.memberId, id), rosterRelation)
 type Tx = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
 
 export async function requireGatheringMembership(tx: Tx, memberId: string, communityId = DEFAULT_COMMUNITY_ID) {
@@ -73,7 +74,7 @@ export class CommunityRosterService {
   private applicationTargets(memberId: string, communityId?: string) {
     return this.database.db.select(communityFields).from(communityMembers)
       .innerJoin(communities, eq(communities.id, communityMembers.communityId))
-      .where(and(eq(communityMembers.memberId, memberId), eq(communityMembers.isRegistered, false),
+      .where(and(eq(communityMembers.memberId, memberId), eq(communityMembers.isRegistered, false), rosterRelation,
         communityId === undefined ? undefined : eq(communities.id, communityId)))
   }
 
@@ -115,7 +116,7 @@ export class CommunityRosterService {
       const [actor] = await tx.select(grantFields).from(communityMembers).where(membership(callerId, communityId)).for('share')
       const grant = permissions(actor)
       if (!grant.canViewRoster) fail('COMMUNITY_ADMIN_REQUIRED', '尚未获得本社群成员名单查看权限', 403)
-      const inCommunity = eq(communityMembers.communityId, communityId)
+      const inCommunity = and(eq(communityMembers.communityId, communityId), rosterRelation)
       const items = await tx.select(rowFields).from(communityMembers).innerJoin(members, eq(members.id, communityMembers.memberId))
         .where(inCommunity).orderBy(asc(communityMembers.sequenceNo)).limit(query.limit).offset(query.offset)
       const [summary] = await tx.select({ total: count() }).from(communityMembers).where(inCommunity)
@@ -141,7 +142,7 @@ export class CommunityRosterService {
   }
 
   async memberPermissions(tx: Tx, memberId: string, page: PageQuery): Promise<CommunityPermissionListDto> {
-    const where = eq(communityMembers.memberId, memberId)
+    const where = and(eq(communityMembers.memberId, memberId), rosterRelation)
     const rows = await tx.select({ ...communityFields, ...grantFields }).from(communityMembers)
       .innerJoin(communities, eq(communities.id, communityMembers.communityId)).where(where)
       .orderBy(asc(communities.id)).limit(page.limit + 1).offset(page.offset)

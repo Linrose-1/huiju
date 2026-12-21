@@ -24,11 +24,12 @@ function fixture(history: Record<string, string> = {}, caller = member, target =
     where: (condition: SQL) => {
       const { sql, params } = dialect.sqlToQuery(condition)
       if (table === activities) {
-        expect(params).toEqual([target.id])
+        expect(sql).toContain('cm.community_id')
+        expect(params).toEqual([target.id, caller.id])
         return { limit: async () => [target] }
       }
       if (table === communityMembers) {
-        expect(params).toEqual([target.communityId, caller.id])
+        expect(params).toEqual([target.communityId, caller.id, 'xuejia', true])
         return { limit: async () => [] }
       }
       if (table === registrationQuestions) {

@@ -3072,6 +3072,8 @@ export interface components {
             feeType: "free" | "paid";
             feeAmountCents?: number | null;
             questions: components["schemas"]["QuestionWriteInput"][];
+            /** @description 指定社群，服务端重新核验可见范围 */
+            communityId?: string;
             /**
              * Format: uuid
              * @description 本次创建请求编号，重试时沿用并返回同一活动
@@ -3999,6 +4001,8 @@ export interface components {
             hasMore: boolean;
         };
         CircleWriteInput: {
+            /** @description 指定社群，服务端重新核验可见范围 */
+            communityId?: string;
             requestId: string;
             /** @enum {string} */
             category: "park" | "operation" | "service" | "store";
@@ -4604,11 +4608,15 @@ export interface operations {
     FlowController_list: {
         parameters: {
             query?: {
+                /** @description 指定社群，服务端重新核验可见范围 */
+                communityId?: string;
                 offset?: number;
                 sort?: "latest" | "upcoming";
                 q?: string;
             };
-            header?: never;
+            header: {
+                authorization: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -5671,7 +5679,9 @@ export interface operations {
     OrganizerController_coverImage: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                authorization: string;
+            };
             path: {
                 name: string;
             };
@@ -6004,7 +6014,9 @@ export interface operations {
             query?: {
                 offset?: components["schemas"]["Object"];
             };
-            header?: never;
+            header: {
+                authorization: string;
+            };
             path: {
                 id: string;
             };
@@ -7934,7 +7946,9 @@ export interface operations {
             query?: {
                 offset?: components["schemas"]["Object"];
             };
-            header?: never;
+            header: {
+                authorization: string;
+            };
             path: {
                 id: string;
             };
@@ -8177,7 +8191,9 @@ export interface operations {
             query?: {
                 offset?: components["schemas"]["Object"];
             };
-            header?: never;
+            header: {
+                authorization: string;
+            };
             path: {
                 id: string;
             };
@@ -10889,6 +10905,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                /** @description 指定社群，服务端重新核验可见范围 */
+                communityId?: string;
                 category?: "all" | "park" | "operation" | "service" | "store";
             };
             header?: never;
@@ -11152,6 +11170,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                /** @description 指定社群，服务端重新核验可见范围 */
+                communityId?: string;
                 category?: "all" | "park" | "operation" | "service" | "store";
                 following?: "true" | "false";
             };
@@ -11410,6 +11430,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                /** @description 指定社群，服务端重新核验可见范围 */
+                communityId?: string;
                 category?: "all" | "park" | "operation" | "service" | "store";
             };
             header: {
@@ -11738,7 +11760,9 @@ export interface operations {
                 limit?: number;
                 commentId?: string;
             };
-            header?: never;
+            header: {
+                authorization: string;
+            };
             path: {
                 id: string;
             };

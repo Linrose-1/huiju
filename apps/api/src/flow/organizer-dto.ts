@@ -68,6 +68,7 @@ export class ActivityWriteInput {
   @ApiProperty({ type: [QuestionWriteInput] }) @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => QuestionWriteInput) questions!: QuestionWriteInput[]
 }
 export class ActivityCreateInput extends ActivityWriteInput {
+  @ApiPropertyOptional({ maxLength: 32, description: '指定社群，服务端重新核验可见范围' }) @IsOptional() @Matches(/^[A-Za-z0-9_-]{1,32}$/) communityId?: string
   @ApiPropertyOptional({ type: String, format: 'uuid', description: '本次创建请求编号，重试时沿用并返回同一活动' })
   @ValidateIf((_object, value) => value !== undefined) @IsUUID('4') requestId?: string
   @ApiPropertyOptional({ type: String, format: 'uuid', description: '再聚一次的来源活动，仅原发起人可使用' })

@@ -4,8 +4,11 @@ import { adminAccounts, members } from './members.js'
 
 export const DEFAULT_COMMUNITY_ID = 'xuejia'
 
+export const contentVisibility = ['members', 'registered', 'platform'] as const
+
 export const communities = mysqlTable('communities', {
   id: varchar('id', { length: 32 }).primaryKey(),
+  operatingMode: mysqlEnum('operating_mode', ['private', 'open']).notNull().default('private'),
   name: varchar('name', { length: 64 }).notNull(),
   numberPrefix: char('number_prefix', { length: 2 }).notNull(),
   lastSequence: int('last_sequence', { unsigned: true }).notNull().default(0),
@@ -36,9 +39,12 @@ export const communityMembers = mysqlTable('community_members', {
   isRegistered: boolean('is_registered').notNull().default(false),
   sequenceNo: int('sequence_no', { unsigned: true }).notNull(),
   userNumber: varchar('user_number', { length: 32 }).notNull(),
+  // joinedAt is also populated on automatic number allocation. Only an explicit join sets this timestamp.
+  joinConfirmedAt: datetime('join_confirmed_at', { mode: 'date', fsp: 3 }),
   joinedAt: datetime('joined_at', { mode: 'date', fsp: 3 }).notNull(),
 }, table => [
   primaryKey({ columns: [table.communityId, table.memberId] }),
+  index('community_registered_idx').on(table.communityId, table.isRegistered),
   uniqueIndex('community_members_sequence_uq').on(table.communityId, table.sequenceNo),
   uniqueIndex('community_members_number_uq').on(table.communityId, table.userNumber),
 ])

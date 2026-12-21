@@ -73,7 +73,7 @@ describe('activity images', () => {
 
   it('checks ownership, existence and 5:4 of new covers before entering write transaction', async () => {
     const { service, transaction } = serviceFixture()
-    const read = vi.spyOn(service, 'coverImage').mockResolvedValue(await png(125, 100))
+    const read = vi.spyOn(service as unknown as { readCover(name: string): Promise<Buffer> }, 'readCover').mockResolvedValue(await png(125, 100))
     await expect(service.create({ ...input, imageUrls: [cover] })).resolves.toBeDefined()
     expect(transaction).toHaveBeenCalledTimes(1)
     transaction.mockClear()
@@ -90,7 +90,7 @@ describe('activity images', () => {
   it('allows arbitrary proportions for later images but checks their ownership and existence', async () => {
     const { service, transaction } = serviceFixture()
     const first = await png(125, 100), later = await png(40, 160)
-    const read = vi.spyOn(service, 'coverImage').mockImplementation(name => Promise.resolve(name === cover.slice(prefix.length) ? first : later))
+    const read = vi.spyOn(service as unknown as { readCover(name: string): Promise<Buffer> }, 'readCover').mockImplementation(name => Promise.resolve(name === cover.slice(prefix.length) ? first : later))
     await service.create({ ...input, imageUrls: [cover, extra, third] })
     expect(read).toHaveBeenCalledTimes(3)
     expect(transaction).toHaveBeenCalledTimes(1)
@@ -108,7 +108,7 @@ describe('activity images', () => {
     const db = { transaction: (callback: (value: typeof tx) => Promise<void>) => callback(tx) }
     const service = new OrganizerService({ db } as unknown as FlowDatabase, { require: vi.fn().mockResolvedValue({ id: owner }) } as unknown as IdentityService)
     vi.spyOn(service, 'detail').mockResolvedValue({} as ManagedActivityDto)
-    const read = vi.spyOn(service, 'coverImage').mockResolvedValue(await png(40, 160))
+    const read = vi.spyOn(service as unknown as { readCover(name: string): Promise<Buffer> }, 'readCover').mockResolvedValue(await png(40, 160))
     await service.edit(legacy.id, { ...input, imageUrls: [legacy.coverUrl, extra] })
     expect(set).toHaveBeenCalledWith(expect.objectContaining({ coverUrl: legacy.coverUrl, imageUrls: { urls: [legacy.coverUrl, extra], coverSourceUrl: legacy.coverUrl } }))
     expect(read).toHaveBeenCalledTimes(1)
@@ -131,7 +131,7 @@ describe('activity images', () => {
   it('accepts owner source originals with any aspect ratio but rejects foreign or missing sources', async () => {
     const { service, transaction } = serviceFixture()
     const cropped = await png(125, 100), source = await png(40, 160)
-    const read = vi.spyOn(service, 'coverImage').mockImplementation(name => Promise.resolve(name === cover.slice(prefix.length) ? cropped : source))
+    const read = vi.spyOn(service as unknown as { readCover(name: string): Promise<Buffer> }, 'readCover').mockImplementation(name => Promise.resolve(name === cover.slice(prefix.length) ? cropped : source))
     await service.create({ ...input, imageUrls: [cover], coverSourceUrl: third })
     expect(read).toHaveBeenCalledWith(third.slice(prefix.length))
     expect(transaction).toHaveBeenCalledTimes(1)

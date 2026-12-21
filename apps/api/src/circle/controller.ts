@@ -23,14 +23,14 @@ export class CircleController {
   create(@Body() body: CircleWriteInput, @Headers('authorization') h?: string) { return this.circle.save(body, h) }
   @Post('posts/publish-for-review') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOkResponse({ type: PublicationReviewDto })
   submitForReview(@Body() body: CircleWriteInput, @Headers('authorization') h?: string) { return this.circle.submitForReview(body, h) }
-  @Get('posts/:id') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [] }) @ApiOkResponse({ type: CirclePostDto })
+  @Get('posts/:id') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [{}, { bearer: [] }] }) @ApiOkResponse({ type: CirclePostDto })
   detail(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') h?: string) { return this.circle.detail(id, h) }
   @Post('posts/:id/views') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOperation({ security: [{}, { bearer: [] }] }) @ApiOkResponse({ type: OkDto })
   recordView(@Param('id', ParseUUIDPipe) id: string, @Body() body: CircleRecordViewInput, @Headers('authorization') h?: string) { return this.circle.recordView(id, body, h) }
   @Get('posts/:id/readers') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [{}, { bearer: [] }] }) @ApiOkResponse({ type: CircleReadersListDto })
   readers(@Param('id', ParseUUIDPipe) id: string, @Query() q: PageQuery, @Headers('authorization') h?: string) { return this.circle.readers(id, q, h) }
-  @Get('posts/:id/comments') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [] }) @ApiOkResponse({ type: CircleCommentListDto })
-  comments(@Param('id', ParseUUIDPipe) id: string, @Query() q: CircleCommentQuery) { return this.circle.comments(id, q) }
+  @Get('posts/:id/comments') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [{}, { bearer: [] }] }) @ApiOkResponse({ type: CircleCommentListDto })
+  comments(@Param('id', ParseUUIDPipe) id: string, @Query() q: CircleCommentQuery, @Headers('authorization') h?: string) { return h ? this.circle.comments(id, q, h) : this.circle.comments(id, q) }
   @Post('posts/:id/comments') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOkResponse({ type: CircleCommentDto })
   comment(@Param('id', ParseUUIDPipe) id: string, @Body() body: CircleCommentInput, @Headers('authorization') h?: string) { return this.circle.comment(id, body, h) }
   @Get('posts/:id/manage') @Header('Cache-Control', 'no-store') @ApiOkResponse({ type: CirclePostDto })
@@ -47,7 +47,7 @@ export class CircleController {
   upload(@Body() body: AvatarInput, @Headers('authorization') h?: string) { return this.circle.upload(body, h) }
   @Post('images/for-review') @Header('Cache-Control', 'no-store') @HttpCode(200) @ApiOkResponse({ type: CircleImageDto })
   uploadForReview(@Body() body: AvatarInput, @Headers('authorization') h?: string) { return this.circle.upload(body, h, true) }
-  @Get('images/:id') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [] }) @Header('X-Content-Type-Options', 'nosniff')
+  @Get('images/:id') @Header('Cache-Control', 'private, no-store') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [{}, { bearer: [] }] }) @Header('X-Content-Type-Options', 'nosniff')
   async image(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') h?: string) {
     const image = await this.circle.image(id, h)
     return new StreamableFile(image.bytes, { type: image.type, disposition: 'inline', length: image.bytes.length })

@@ -5,12 +5,14 @@ import { PageQuery } from '../flow/pagination.js'
 export const categories = ['park', 'operation', 'service', 'store'] as const
 export const subtypes = ['rent', 'sale', 'transfer', 'seek_rent', 'buy'] as const
 export class CircleQuery extends PageQuery {
+  @ApiPropertyOptional({ maxLength: 32, description: '指定社群，服务端重新核验可见范围' }) @IsOptional() @Matches(/^[A-Za-z0-9_-]{1,32}$/) communityId?: string
   @ApiPropertyOptional({ enum: ['all', ...categories], default: 'all' }) @IsOptional() @IsIn(['all', ...categories]) category: string = 'all'
 }
 export class CirclePublicQuery extends CircleQuery {
   @ApiPropertyOptional({ enum: ['true', 'false'] }) @IsOptional() @IsIn(['true', 'false']) following?: 'true' | 'false'
 }
 export class CircleWriteInput {
+  @ApiPropertyOptional({ maxLength: 32, description: '指定社群，服务端重新核验可见范围' }) @IsOptional() @Matches(/^[A-Za-z0-9_-]{1,32}$/) communityId?: string
   @ApiProperty() @IsUUID() requestId!: string
   @ApiProperty({ enum: categories }) @IsIn(categories) category!: typeof categories[number]
   @ApiPropertyOptional({ enum: subtypes, nullable: true }) @IsOptional() @IsIn(subtypes) subtype?: typeof subtypes[number] | null

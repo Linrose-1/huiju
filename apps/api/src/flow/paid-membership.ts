@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import { rosterRelation } from './community-scope.js'
 import { randomUUID } from 'node:crypto'
 import { and, asc, eq, exists } from 'drizzle-orm'
 import { communities, communityAdminGrants, communityMembers, communityMembershipApplications as applications, communityMembershipFees } from '../database/schema/communities.js'
@@ -9,7 +10,7 @@ import type { MembershipApplicationInput, MembershipReviewQuery, PaidMembershipR
 
 type Transaction = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
 const relation = (communityId: string, memberId: string) =>
-  and(eq(communityMembers.communityId, communityId), eq(communityMembers.memberId, memberId))
+  and(eq(communityMembers.communityId, communityId), eq(communityMembers.memberId, memberId), rosterRelation)
 const ownApplication = (communityId: string, memberId: string) =>
   and(eq(applications.communityId, communityId), eq(applications.memberId, memberId), eq(applications.current, true))
 const targetApplication = (communityId: string, applicationId: string) =>

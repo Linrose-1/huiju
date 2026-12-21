@@ -1,3 +1,4 @@
+import { visibleActivity } from './community-scope.js'
 import { Inject, Injectable } from '@nestjs/common'
 import { and, count, eq, gte, lt } from 'drizzle-orm'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
@@ -45,8 +46,8 @@ export class ActivityPosterService {
     private readonly provider: PosterCopyProvider, private readonly wechat: WechatAdapter,
     @Inject(ContentSafetyService) private readonly content?: ContentSafetyService) {}
 
-  private async activity(id: string, db: Reader = this.database.db, lock = false) {
-    const query = db.select().from(activities).where(eq(activities.id, id))
+  private async activity(id: string, memberId?: string, db: Reader = this.database.db, lock = false) {
+    const query = db.select().from(activities).where(and(eq(activities.id, id), visibleActivity(memberId)))
     const [activity] = await (lock ? query.for('update') : query)
     requirePosterActivity(activity)
     return activity
@@ -71,19 +72,19 @@ export class ActivityPosterService {
   }
   async read(id: string, header?: string) {
     const member = (await this.identity.require(header))!
-    return this.present(await this.activity(id), member.id, this.database.db)
+    return this.present(await this.activity(id, member.id), member.id, this.database.db)
   }
   async save(id: string, input: PosterCopyInput, header?: string) {
     const member = (await this.identity.require(header))!, copy = checkedPosterCopy(input)
     if (this.content) {
-      const activity = await this.activity(id)
+      const activity = await this.activity(id, member.id)
       requireOrganizer(activity, member.id)
       if (posterSourceHash(activity) !== input.sourceHash) fail('POSTER_SOURCE_CHANGED', '活动内容已更新，请重新读取后确认海报', 409)
       await this.content.checkText(member.id, 3, [copy.subtitle, ...copy.highlights])
     }
     return this.database.db.transaction(async tx => {
       await this.lockMember(tx, member.id)
-      const activity = await this.activity(id, tx, true)
+      const activity = await this.activity(id, member.id, tx, true)
       requireOrganizer(activity, member.id)
       if (posterSourceHash(activity) !== input.sourceHash) fail('POSTER_SOURCE_CHANGED', '活动内容已更新，请重新读取后确认海报', 409)
       const [old] = await tx.select().from(activityPosterCopies).where(eq(activityPosterCopies.activityId, id))
@@ -111,7 +112,7 @@ export class ActivityPosterService {
     try {
       const activity = await this.database.db.transaction(async tx => {
         await this.lockMember(tx, member.id)
-        const activity = await this.activity(id, tx, true)
+        const activity = await this.activity(id, member.id, tx, true)
         requireOrganizer(activity, member.id)
         const now = new Date()
         const [current] = await tx.select().from(aiPosterReservations).where(eq(aiPosterReservations.memberId, member.id)).for('update')
@@ -128,7 +129,7 @@ export class ActivityPosterService {
       await this.identity.require(header)
       const remainingToday = await this.database.db.transaction(async tx => {
         await this.lockMember(tx, member.id)
-        const latest = await this.activity(id, tx, true)
+        const latest = await this.activity(id, member.id, tx, true)
         requireOrganizer(latest, member.id)
         if (posterSourceHash(latest) !== sourceHash) fail('POSTER_SOURCE_CHANGED', '活动内容已更新，请重新生成海报文案', 409)
         const now = new Date()
@@ -164,7 +165,7 @@ export class ActivityPosterService {
     try {
       const share = await this.database.db.transaction(async tx => {
         const currentMember = await this.lockMember(tx, member.id, false)
-        await this.activity(id, tx, true)
+        await this.activity(id, member.id, tx, true)
         const filter = and(eq(activityPosterShares.activityId, id), eq(activityPosterShares.memberId, member.id))
         const [old] = await tx.select().from(activityPosterShares).where(filter)
         if (old) return old
@@ -181,7 +182,7 @@ export class ActivityPosterService {
         this.codeCache.set(key, { image, until: Date.now() + 3600000 })
       }
       await this.identity.require(header)
-      await this.activity(id)
+      await this.activity(id, member.id)
       return { scene: share.scene, ...image }
     } finally { this.activeCodes.delete(member.id) }
   }

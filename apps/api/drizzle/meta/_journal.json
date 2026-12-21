@@ -302,6 +302,13 @@
       "when": 1797060592241,
       "tag": "0042_membership_reapplication",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "5",
+      "when": 1797853514416,
+      "tag": "0043_community_ownership",
+      "breakpoints": true
     }
   ]
 }

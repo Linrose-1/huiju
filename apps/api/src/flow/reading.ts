@@ -1,3 +1,4 @@
+import { visibleActivity } from './community-scope.js'
 import { Injectable } from '@nestjs/common'
 import { and, count, countDistinct, desc, eq, gte, sql } from 'drizzle-orm'
 import { createHash } from 'node:crypto'
@@ -27,7 +28,7 @@ export class ReadingService {
       .innerJoin(readingVisitors, eq(readingVisitors.visitorHash, readingEvents.visitorHash))
       .innerJoin(activities, eq(activities.id, readingEvents.activityId))
       .where(and(eq(readingVisitors.memberId, memberId), gte(readingEvents.recordedAt, new Date(Date.now() - 30 * 86400000)),
-        eq(activities.lifecycle, 'published'), eq(activities.moderation, 'normal')))
+        visibleActivity(), eq(activities.lifecycle, 'published'), eq(activities.moderation, 'normal')))
       .groupBy(activities.id).orderBy(desc(sql`max(${readingEvents.recordedAt})`)).limit(20)
   }
 
@@ -37,7 +38,7 @@ export class ReadingService {
     const visitorHash = createHash('sha256').update(input.visitorId.toLowerCase()).digest('hex')
     const eventId = input.eventId.toLowerCase()
     await this.database.db.transaction(async tx => {
-      const [activity] = await tx.select().from(activities).where(eq(activities.id, id)).for('update')
+      const [activity] = await tx.select().from(activities).where(and(eq(activities.id, id), visibleActivity(member?.id))).for('update')
       if (!activity || activity.lifecycle === 'draft') fail('NOT_FOUND', '活动不存在', 404)
       if (activity.moderation === 'removed') return
       // Lock the visitor across all activities before associating anonymous history.
@@ -54,9 +55,10 @@ export class ReadingService {
     return { ok: true }
   }
 
-  async readers(id: string, offset = 0): Promise<ReadingListDto> {
+  async readers(id: string, offset = 0, header?: string): Promise<ReadingListDto> {
+    const member = header ? await this.identity.require(header, true) : undefined
     return this.database.db.transaction(async tx => {
-      const [activity] = await tx.select().from(activities).where(eq(activities.id, id)).limit(1)
+      const [activity] = await tx.select().from(activities).where(and(eq(activities.id, id), visibleActivity(member?.id))).limit(1)
       if (!activity || activity.lifecycle === 'draft') fail('NOT_FOUND', '活动不存在', 404)
       if (activity.moderation === 'removed') return { items: [], total: 0, hasMore: false }
       const [{ total }] = await tx.select({ total: countDistinct(readingVisitors.memberId) })
@@ -74,7 +76,7 @@ export class ReadingService {
   async stats(id: string, header?: string): Promise<ReadingStatsDto> {
     const member = (await this.identity.require(header))!
     return this.database.db.transaction(async tx => {
-      const [activity] = await tx.select().from(activities).where(eq(activities.id, id)).limit(1)
+      const [activity] = await tx.select().from(activities).where(and(eq(activities.id, id), visibleActivity(member?.id))).limit(1)
       if (!activity) fail('NOT_FOUND', '活动不存在', 404)
       if (activity.organizerMemberId !== member.id) fail('FORBIDDEN', '仅活动发起人可查看浏览统计', 403)
       const [totals] = await tx.select({ views: count(), visitors: countDistinct(sql`coalesce(concat('member:', ${readingVisitors.memberId}), concat('visitor:', ${readingVisitors.visitorHash}))`) })

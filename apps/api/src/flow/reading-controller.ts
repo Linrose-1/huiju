@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common'
+import { Body, Controller, Get, Header, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { ErrorDto, OkDto } from './dto.js'
 import { RecordViewInput, ReadingListDto, ReadersQuery, ReadingStatsDto } from './reading-dto.js'
@@ -26,10 +26,10 @@ export class ReadingController {
   }
 
   @Get('readers')
-  @ApiOperation({ security: [] })
+  @Header('Cache-Control', 'private, no-store') @ApiOperation({ security: [{}, { bearer: [] }] })
   @ApiOkResponse({ type: ReadingListDto })
-  readers(@Param('id', ParseUUIDPipe) id: string, @Query() query: ReadersQuery) {
-    return this.reading.readers(id, query.offset)
+  readers(@Param('id', ParseUUIDPipe) id: string, @Query() query: ReadersQuery, @Headers('authorization') header?: string) {
+    return this.reading.readers(id, query.offset, header)
   }
 
   @Get('view-stats')

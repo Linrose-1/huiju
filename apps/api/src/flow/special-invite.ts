@@ -1,3 +1,4 @@
+import { visibleActivity } from './community-scope.js'
 import { Injectable } from '@nestjs/common'
 import { and, count, desc, eq, gt, isNull, sql } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
@@ -47,7 +48,7 @@ export class SpecialInviteService {
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
     if (!/^1\d{10}$/.test(phone)) fail('SPECIAL_INVITE_INVALID_PHONE', '请填写有效的受邀人手机号')
     return this.database.db.transaction(async tx => {
-      const [activity] = await tx.select().from(activities).where(eq(activities.id, activityId)).for('update')
+      const [activity] = await tx.select().from(activities).where(and(eq(activities.id, activityId), visibleActivity(member.id))).for('update')
       this.owner(activity, member.id)
       requireInviteAvailable(activity)
       const phoneHash = inviteHash('phone', phone)
@@ -63,7 +64,7 @@ export class SpecialInviteService {
   async list(activityId: string, query: SpecialInviteQuery, header?: string) {
     const member = (await this.identity.require(header))!
     const db = this.database.db
-    const [activity] = await db.select().from(activities).where(eq(activities.id, activityId))
+    const [activity] = await db.select().from(activities).where(and(eq(activities.id, activityId), visibleActivity(member.id)))
     this.owner(activity, member.id)
     const unusedStatus = specialInviteStatus(activity, null)
     const status = sql<string>`case when ${activityInviteCodes.usedAt} is not null then 'used' when ${activityInviteCodes.expiresAt} <= ${new Date()} then 'expired' else ${unusedStatus} end`
@@ -79,7 +80,7 @@ export class SpecialInviteService {
     const member = (await this.identity.require(header))!
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
     const db = this.database.db
-    const [activity] = await db.select().from(activities).where(eq(activities.id, activityId))
+    const [activity] = await db.select().from(activities).where(and(eq(activities.id, activityId), visibleActivity(member.id)))
     if (!activity || activity.lifecycle === 'draft') fail('NOT_FOUND', '活动不存在', 404)
     await requireRegistrationScope(db, activity, member.id)
     const row = await this.lookup(db, activityId, code, member.boundPhone!, false)

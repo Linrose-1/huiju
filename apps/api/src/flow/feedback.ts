@@ -1,3 +1,4 @@
+import { visibleActivity } from './community-scope.js'
 import { Inject, Injectable } from '@nestjs/common'
 import { and, avg, count, desc, eq, isNotNull, isNull } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
@@ -78,7 +79,7 @@ export class FeedbackService {
     const [target] = await tx.select().from(table).where(eq(table.id, id)).limit(1)
     if (!target) fail('NOT_FOUND', '内容不存在', 404)
     // Match member edits' activity -> feedback locking order.
-    await this.activity(tx, target.activityId, true)
+    await this.activity(tx, target.activityId, true, undefined, true)
     const [row] = await tx.select().from(table).where(eq(table.id, id)).for('update')
     if (!row || row.deletedAt) fail('NOT_FOUND', '内容已删除或不存在', 404)
     if (row.hiddenAt) return { ok: true }
@@ -89,8 +90,8 @@ export class FeedbackService {
     return { ok: true }
   }
 
-  private async activity(tx: Tx | FlowDatabase['db'], id: string, lock = false) {
-    const query = tx.select().from(activities).where(eq(activities.id, id))
+  private async activity(tx: Tx | FlowDatabase['db'], id: string, lock = false, memberId?: string, moderation = false) {
+    const query = tx.select().from(activities).where(and(eq(activities.id, id), moderation ? undefined : visibleActivity(memberId)))
     const [activity] = lock ? await query.for('update') : await query.limit(1)
     if (!activity || activity.lifecycle === 'draft') fail('NOT_FOUND', '活动不存在', 404)
     return activity
@@ -109,9 +110,9 @@ export class FeedbackService {
   }
 
   async comments(id: string, offset = 0, header?: string, mine = false) {
-    const member = mine ? (await this.identity.require(header))! : null
+    const member = mine ? await this.identity.require(header) : header ? await this.identity.require(header, true) : undefined
     return this.database.db.transaction(async tx => {
-      const activity = await this.activity(tx, id)
+      const activity = await this.activity(tx, id, false, member?.id)
       if (!mine && activity.moderation === 'removed') return { items: [], total: 0, hasMore: false }
       const where = and(eq(activityComments.activityId, id), isNull(activityComments.deletedAt),
         mine ? eq(activityComments.memberId, member!.id) : isNull(activityComments.hiddenAt))
@@ -123,9 +124,10 @@ export class FeedbackService {
     })
   }
 
-  async reviews(id: string, offset = 0) {
+  async reviews(id: string, offset = 0, header?: string) {
+    const member = header ? await this.identity.require(header, true) : undefined
     return this.database.db.transaction(async tx => {
-      const activity = await this.activity(tx, id)
+      const activity = await this.activity(tx, id, false, member?.id)
       if (activity.moderation === 'removed') return { items: [], total: 0, hasMore: false }
       const where = and(eq(activityReviews.activityId, id), isNull(activityReviews.deletedAt), isNull(activityReviews.hiddenAt))
       const [{ total }] = await tx.select({ total: count() }).from(activityReviews).where(where)
@@ -139,7 +141,7 @@ export class FeedbackService {
   async context(id: string, header?: string): Promise<FeedbackContextDto> {
     const member = await this.identity.require(header, true)
     return this.database.db.transaction(async tx => {
-      const activity = await this.activity(tx, id)
+      const activity = await this.activity(tx, id, false, member?.id)
       const registration = member ? (await tx.select().from(registrations).where(and(eq(registrations.activityId, id), eq(registrations.memberId, member.id))).limit(1))[0] : undefined
       const review = member ? (await tx.select().from(activityReviews).where(and(eq(activityReviews.activityId, id), eq(activityReviews.memberId, member.id), isNull(activityReviews.deletedAt))).limit(1))[0] : undefined
       const commentReason = feedbackReason(activity, member)
@@ -154,13 +156,13 @@ export class FeedbackService {
     const member = (await this.identity.require(header))!
     const content = validateContent(input)
     if (this.safety) {
-      const activity = await this.activity(this.database.db, id)
+      const activity = await this.activity(this.database.db, id, false, member.id)
       if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先完善手机号、头像和用户名称', 403)
       this.requireNew(activity, member)
       await this.safety.checkText(member.id, 2, [content])
     }
     await this.database.db.transaction(async tx => {
-      const activity = await this.activity(tx, id, true)
+      const activity = await this.activity(tx, id, true, member.id)
       const freshMember = await this.currentMember(tx, member.id)
       this.requireNew(activity, freshMember)
       await tx.insert(activityComments).values({ id: randomUUID(), activityId: id, memberId: member.id, content })
@@ -173,7 +175,7 @@ export class FeedbackService {
     const content = validateContent(input), score = validateScore(input)
     if (this.safety) {
       const db = this.database.db
-      const activity = await this.activity(db, id)
+      const activity = await this.activity(db, id, false, member.id)
       if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先完善手机号、头像和用户名称', 403)
       const [registration] = await db.select().from(registrations)
         .where(and(eq(registrations.activityId, id), eq(registrations.memberId, member.id))).limit(1)
@@ -184,7 +186,7 @@ export class FeedbackService {
       await this.safety.checkText(member.id, 2, [content])
     }
     await this.database.db.transaction(async tx => {
-      const activity = await this.activity(tx, id, true)
+      const activity = await this.activity(tx, id, true, member.id)
       const freshMember = await this.currentMember(tx, member.id)
       const [registration] = await tx.select().from(registrations).where(and(eq(registrations.activityId, id), eq(registrations.memberId, member.id))).for('update')
       this.requireNew(activity, freshMember, registration, true)
@@ -211,7 +213,7 @@ export class FeedbackService {
       await this.safety?.checkText(member.id, 2, [content])
     }
     await this.database.db.transaction(async tx => {
-      await this.activity(tx, target.activityId, true)
+      await this.activity(tx, target.activityId, true, member.id)
       // Editing retains ownership rights even after cancellation/removal. It cannot unhide content.
       const [row] = await tx.select().from(table).where(eq(table.id, id)).for('update')
       if (!row || row.memberId !== member.id) fail('FORBIDDEN', '仅能修改或删除本人内容', 403)
@@ -229,7 +231,7 @@ export class FeedbackService {
   async stats(id: string, header?: string): Promise<ReviewStatsDto> {
     const member = (await this.identity.require(header))!
     return this.database.db.transaction(async tx => {
-      const activity = await this.activity(tx, id)
+      const activity = await this.activity(tx, id, false, member?.id)
       if (activity.organizerMemberId !== member.id) fail('FORBIDDEN', '仅活动发起人可查看评分汇总', 403)
       const [result] = await tx.select({ count: count(), averageScore: avg(activityReviews.score) }).from(activityReviews)
         .where(and(eq(activityReviews.activityId, id), isNull(activityReviews.deletedAt), isNull(activityReviews.hiddenAt)))

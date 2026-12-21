@@ -39,11 +39,11 @@ describe('bounded list pagination', () => {
       nextRegistration: { ...next, startsAt: now.toISOString() }, latestOrganized: latest })
     const conditions = f.calls.filter(call => call.method === 'where').map(call =>
       dialect.sqlToQuery(call.args[0] as Parameters<MySqlDialect['sqlToQuery']>[0]))
-    expect(conditions[0].params).toEqual(['owner', 'active'])
-    expect(conditions[1].params).toEqual(['owner'])
-    expect(conditions[2].params.slice(0, 4)).toEqual(['owner', 'active', 'published', 'normal'])
+    expect(conditions[0].params).toEqual(['owner', 'owner', 'active'])
+    expect(conditions[1].params).toEqual(['owner', 'owner'])
+    expect(conditions[2].params.slice(0, 5)).toEqual(['owner', 'owner', 'active', 'published', 'normal'])
     expect(conditions[2].sql).toContain('starts_at` >')
-    expect(conditions[3].params).toEqual(['owner', 'published', 'normal'])
+    expect(conditions[3].params).toEqual(['owner', 'owner', 'published', 'normal'])
     const orderBy = f.calls.filter(call => call.method === 'orderBy').map(call =>
       dialect.sqlToQuery(call.args[0] as Parameters<MySqlDialect['sqlToQuery']>[0]).sql)
     expect(orderBy[0]).toContain('starts_at` asc')

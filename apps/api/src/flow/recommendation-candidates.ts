@@ -1,3 +1,4 @@
+import { visibleActivity } from './community-scope.js'
 import { Injectable } from '@nestjs/common'
 import { and, asc, desc, eq, gt, gte, lte, inArray, ne, sql } from 'drizzle-orm'
 import { FlowDatabase } from './common.js'
@@ -14,7 +15,7 @@ export type RecommendationCandidate = PublicCandidate & { coverUrl: string | nul
 export class RecommendationCandidatesService {
   constructor(private readonly database: FlowDatabase) {}
   private eligible(memberId: string, scope: ActivitySearchScope, now = new Date()) {
-    const visible = and(eq(activities.lifecycle, 'published'), eq(activities.moderation, 'normal'))
+    const visible = and(visibleActivity(), eq(activities.lifecycle, 'published'), eq(activities.moderation, 'normal'))
     if (scope === 'public') return visible
     if (scope === 'historical') return and(visible, lte(activities.endsAt, now))
     return and(visible, ne(activities.organizerMemberId, memberId),
@@ -44,7 +45,7 @@ export class RecommendationCandidatesService {
   async registrationHistory(memberId: string) {
     return this.database.db.select({ title: activities.title, location: activities.location }).from(registrations)
       .innerJoin(activities, eq(activities.id, registrations.activityId)).where(and(eq(registrations.memberId, memberId),
-        gte(registrations.currentRegisteredAt, new Date(Date.now() - 30 * 86400000)), eq(activities.lifecycle, 'published'), eq(activities.moderation, 'normal')))
+        gte(registrations.currentRegisteredAt, new Date(Date.now() - 30 * 86400000)), visibleActivity(), eq(activities.lifecycle, 'published'), eq(activities.moderation, 'normal')))
       .orderBy(desc(registrations.currentRegisteredAt)).limit(20)
   }
 }

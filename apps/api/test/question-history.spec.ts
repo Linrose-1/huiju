@@ -33,7 +33,7 @@ describe('personal activity question history', () => {
     expect(f.identity.require).toHaveBeenCalledWith('token')
     const where = sql(f.calls.find(c=>c.method==='where')!.args[0])
     expect(where.sql).toContain('`activities`.`organizer_member_id` = ?')
-    expect(where.params).toEqual(['current-owner'])
+    expect(where.params).toEqual(['current-owner', 'current-owner'])
     const group = sql(f.calls.find(c=>c.method==='groupBy')!.args[0]).sql
     expect(group).toContain('sha2(cast(json_array(')
     for (const column of ['prompt','type','options']) expect(group).toContain('`registration_questions`.`'+column+'`')

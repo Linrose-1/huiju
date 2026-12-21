@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common'
+import { Body, Controller, Get, Header, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { ErrorDto, OkDto } from './dto.js'
 import { ReadersQuery } from './reading-dto.js'
@@ -17,14 +17,14 @@ import { FeedbackService } from './feedback.js'
 export class FeedbackController {
   constructor(private readonly feedback: FeedbackService) {}
 
-  @Get('activities/:id/comments') @ApiOperation({ security: [] }) @ApiOkResponse({ type: CommentListDto })
-  comments(@Param('id', ParseUUIDPipe) id: string, @Query() query: ReadersQuery) { return this.feedback.comments(id, query.offset) }
+  @Get('activities/:id/comments') @Header('Cache-Control', 'private, no-store') @ApiOperation({ security: [{}, { bearer: [] }] }) @ApiOkResponse({ type: CommentListDto })
+  comments(@Param('id', ParseUUIDPipe) id: string, @Query() query: ReadersQuery, @Headers('authorization') header?: string) { return this.feedback.comments(id, query.offset, header) }
 
   @Get('activities/:id/comments/mine') @ApiOkResponse({ type: CommentListDto })
   mine(@Param('id', ParseUUIDPipe) id: string, @Query() query: ReadersQuery, @Headers('authorization') header?: string) { return this.feedback.comments(id, query.offset, header, true) }
 
-  @Get('activities/:id/reviews') @ApiOperation({ security: [] }) @ApiOkResponse({ type: ReviewListDto })
-  reviews(@Param('id', ParseUUIDPipe) id: string, @Query() query: ReadersQuery) { return this.feedback.reviews(id, query.offset) }
+  @Get('activities/:id/reviews') @Header('Cache-Control', 'private, no-store') @ApiOperation({ security: [{}, { bearer: [] }] }) @ApiOkResponse({ type: ReviewListDto })
+  reviews(@Param('id', ParseUUIDPipe) id: string, @Query() query: ReadersQuery, @Headers('authorization') header?: string) { return this.feedback.reviews(id, query.offset, header) }
 
   @Get('activities/:id/feedback-context') @ApiOperation({ security: [{}, { bearer: [] }] }) @ApiOkResponse({ type: FeedbackContextDto })
   context(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') header?: string) { return this.feedback.context(id, header) }

@@ -1,3 +1,5 @@
+import { DEFAULT_COMMUNITY_ID } from '../database/schema/communities.js'
+import { visibleActivity } from './community-scope.js'
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
 import { createHash, randomUUID } from 'node:crypto'
@@ -208,12 +210,13 @@ export class OrganizerService implements OnModuleInit {
     catch { fail('NOT_FOUND', '图片不存在', 404) }
   }
 
-  async coverImage(name: string) {
+  async coverImage(name: string, header?: string) {
     if (!coverName.test(name)) fail('NOT_FOUND', '图片不存在', 404)
-    if (stagedCoverName.test(name)) {
+    const member = header ? await this.identity.require(header, true) : undefined
+    if (!member || !name.startsWith(member.id + '_')) {
       const url = coverPrefix + name
       const [visible] = await this.database.db.select({ id: activities.id }).from(activities).where(and(
-        sql`${activities.lifecycle} IN ('published', 'cancelled')`, eq(activities.moderation, 'normal'),
+        visibleActivity(member?.id), sql`${activities.lifecycle} IN ('published', 'cancelled')`, eq(activities.moderation, 'normal'),
         sql`(${activities.coverUrl} = ${url}
           OR JSON_CONTAINS(${activities.imageUrls}, JSON_QUOTE(${url}), '$.urls')
           OR JSON_UNQUOTE(JSON_EXTRACT(${activities.imageUrls}, '$.coverSourceUrl')) = ${url})`,
@@ -230,7 +233,7 @@ export class OrganizerService implements OnModuleInit {
   }
 
   private readCoverForOwner(name: string) {
-    return stagedCoverName.test(name) ? this.readCover(name) : this.coverImage(name)
+    return this.readCover(name)
   }
 
   private async checkImages(values: { coverUrl: string | null; imageUrls: ActivityImageData | null }, memberId: string, previous?: Activity) {
@@ -274,7 +277,7 @@ export class OrganizerService implements OnModuleInit {
   }
 
   private async owner(tx: Tx, id: string, memberId: string) {
-    const [activity] = await tx.select().from(activities).where(eq(activities.id, id)).for('update')
+    const [activity] = await tx.select().from(activities).where(and(eq(activities.id, id), visibleActivity(memberId))).for('update')
     requireOrganizer(activity, memberId)
     return activity
   }
@@ -310,7 +313,7 @@ export class OrganizerService implements OnModuleInit {
   }
 
   private async readOwnedActivity(id: string, memberId: string) {
-    const [activity] = await this.database.db.select().from(activities).where(eq(activities.id, id))
+    const [activity] = await this.database.db.select().from(activities).where(and(eq(activities.id, id), visibleActivity(memberId)))
     requireOrganizer(activity, memberId)
     return activity
   }
@@ -322,7 +325,7 @@ export class OrganizerService implements OnModuleInit {
 
   async list(header?: string, query: MyActivityQuery = new MyActivityQuery()) {
     const member = (await this.identity.require(header))!
-    const where = eq(activities.organizerMemberId, member.id)
+    const where = and(eq(activities.organizerMemberId, member.id), visibleActivity(member.id))
     const status = activityStatusSql()
     const totals = await this.database.db.select({ status, value: count() }).from(activities).where(where).groupBy(status)
     const counts = activityCounts(totals)
@@ -344,7 +347,7 @@ export class OrganizerService implements OnModuleInit {
       options: sql`min(cast(${registrationQuestions.options} as char))`.mapWith((value: string) => JSON.parse(value) as string[]),
     }).from(registrationQuestions)
       .innerJoin(activities, eq(registrationQuestions.activityId, activities.id))
-      .where(eq(activities.organizerMemberId, member.id))
+      .where(and(eq(activities.organizerMemberId, member.id), visibleActivity(member.id)))
       .groupBy(configuration)
       .orderBy(desc(sql`max(${activities.updatedAt})`), desc(sql`max(${registrationQuestions.id})`))
       .limit(query.limit + 1).offset(query.offset)
@@ -365,12 +368,18 @@ export class OrganizerService implements OnModuleInit {
     const member = (await this.identity.require(header))!
     const requestId = input.requestId?.toLowerCase()
     // An organizer-scoped UUID lets the existing primary key enforce one draft per request.
-    const digest = requestId ? createHash('sha256').update(`activity-create:${member.id}:${requestId}`).digest('hex') : ''
+    const original = input.repeatOfActivityId ? await this.readOwnedActivity(input.repeatOfActivityId, member.id) : undefined
+    if (input.communityId && original && input.communityId !== original.communityId) {
+      fail('COMMUNITY_MISMATCH', '不能跨社群复制活动', 409)
+    }
+    const communityId = original?.communityId ?? input.communityId ?? DEFAULT_COMMUNITY_ID
+    const requestScope = !input.communityId && communityId === DEFAULT_COMMUNITY_ID ? '' : communityId + ':'
+    const digest = requestId ? createHash('sha256').update(`activity-create:${member.id}:${requestScope}${requestId}`).digest('hex') : ''
     const id = digest
       ? `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8${digest.slice(13, 16)}-a${digest.slice(17, 20)}-${digest.slice(20, 32)}`
       : randomUUID()
     const findCreated = async () => {
-      const [activity] = await this.database.db.select().from(activities).where(eq(activities.id, id))
+      const [activity] = await this.database.db.select().from(activities).where(and(eq(activities.id, id), visibleActivity(member.id)))
       return activity?.organizerMemberId === member.id ? activity : undefined
     }
     if (requestId) {
@@ -378,15 +387,15 @@ export class OrganizerService implements OnModuleInit {
       if (existing) return this.present(existing)
     }
     const values = activityValues(input)
-    const original = input.repeatOfActivityId ? await this.readOwnedActivity(input.repeatOfActivityId, member.id) : undefined
     await this.checkImages(values, member.id, original)
     if (values.startsAt <= new Date()) fail('INVALID_ACTIVITY_TIME', '开始时间须晚于当前时间')
     if (input.questions.some(q => q.id)) fail('INVALID_QUESTIONS', '新活动不能使用已有问题编号')
     try {
       await this.database.db.transaction(async tx => {
         await this.profile(tx, member.id)
-        await requireGatheringMembership(tx, member.id, original?.communityId)
-        await tx.insert(activities).values({ id, organizerMemberId: member.id, communityId: original?.communityId, ...values })
+        await requireGatheringMembership(tx, member.id, communityId)
+        const visibility = original?.visibility ?? (input.communityId ? 'members' : 'platform')
+        await tx.insert(activities).values({ id, organizerMemberId: member.id, communityId, visibility, ...values })
         await this.questions(tx, id, input)
       })
     } catch (error) {
@@ -597,7 +606,7 @@ export class OrganizerService implements OnModuleInit {
 
   async roster(id: string, header?: string, query: RosterQuery = new RosterQuery()) {
     const member = (await this.identity.require(header))!
-    const [activity] = await this.database.db.select().from(activities).where(eq(activities.id, id))
+    const [activity] = await this.database.db.select().from(activities).where(and(eq(activities.id, id), visibleActivity(member.id)))
     requireOrganizer(activity, member.id)
     const where = and(eq(registrations.activityId, id), query.registrationId ? eq(registrations.id, query.registrationId) : undefined)
     const [totals] = await this.database.db.select({ total: count(),

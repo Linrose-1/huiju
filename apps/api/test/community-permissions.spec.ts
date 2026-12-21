@@ -50,7 +50,10 @@ describe('community roster permissions', () => {
     await expect(f.roster.applicationOrganization('unavailable', 'session')).rejects.toMatchObject({
       response: { code: 'APPLICATION_ORGANIZATION_UNAVAILABLE' },
     })
-    expect(f.filters).toEqual([[member.id, false], [member.id, false, second.communityId], [second.communityId], [member.id, false, 'unavailable']])
+    expect(f.filters).toEqual([
+      [member.id, false, 'xuejia', true], [member.id, false, 'xuejia', true, second.communityId],
+      [second.communityId], [member.id, false, 'xuejia', true, 'unavailable'],
+    ])
   })
   it('allows only the super administrator to inspect grants or change them, with CSRF required', async () => {
     vi.stubEnv('ADMIN_ORIGIN', headers.origin)
@@ -70,7 +73,7 @@ describe('community roster permissions', () => {
       items: [{ communityId: legacy.communityId, communityName: legacy.communityName, canViewRoster: true, canRecognizeMembers: true }],
       total: 2, hasMore: true,
     })
-    expect(f.filters.slice(-2)).toEqual([[member.id], [member.id]])
+    expect(f.filters.slice(-2)).toEqual([[member.id, 'xuejia', true], [member.id, 'xuejia', true]])
   })
   it('downgrades only the requested member in the requested community and audits the change', async () => {
     vi.stubEnv('ADMIN_ORIGIN', headers.origin)
@@ -79,7 +82,7 @@ describe('community roster permissions', () => {
     await expect(f.controller.set(params, readOnly, { headers })).resolves.toEqual({ communityId: legacy.communityId, communityName: legacy.communityName, ...readOnly })
     expect(f.update).toHaveBeenCalledWith(communityMembers)
     expect(f.set).toHaveBeenCalledWith({ canViewRoster: true, isAdmin: false })
-    expect(f.filters.slice(-2)).toEqual([[legacy.communityId, member.id], [legacy.communityId, member.id]])
+    expect(f.filters.slice(-2)).toEqual([[legacy.communityId, member.id, 'xuejia', true], [legacy.communityId, member.id, 'xuejia', true]])
     expect(f.insert).toHaveBeenCalledWith(rosterPermissionAudit)
     expect(f.values).toHaveBeenCalledWith(expect.objectContaining({ ...params, actorId: 'admin', before: { canViewRoster: true, canRecognizeMembers: true }, after: readOnly }))
   })
@@ -104,7 +107,7 @@ describe('community roster permissions', () => {
       await expect(f.roster.recognize('target', state, 'session', 'group-a')).rejects.toMatchObject({ response: { code: 'COMMUNITY_RECOGNITION_REQUIRED' } })
     }
     await expect(f.roster.list(page, 'session', 'group-b')).rejects.toMatchObject({ response: { code: 'COMMUNITY_ADMIN_REQUIRED' } })
-    expect(f.filters).toEqual([['group-a', member.id], ['group-a'], ['group-a'], ['group-a', member.id], ['group-a', member.id], ['group-b', member.id]])
+    expect(f.filters).toEqual([['group-a', member.id], ['group-a'], ['group-a'], ['group-a', member.id], ['group-a', member.id], ['group-b', member.id]].map(params => [...params, 'xuejia', true]))
     expect(f.update).not.toHaveBeenCalled()
   })
 })

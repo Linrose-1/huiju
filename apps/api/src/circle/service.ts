@@ -6,6 +6,8 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { ContentSafetyService } from '../content-safety/service.js'
 import { PublicationReviewService, reviewImages, type PublicationReviewJob } from '../content-safety/publication-review.js'
+import { communityMembers } from '../database/schema/communities.js'
+import { currentCommunityMember, visiblePost } from '../flow/community-scope.js'
 import { FlowDatabase, fail } from '../flow/common.js'
 import { complete, IdentityService, validAvatar } from '../flow/identity.js'
 import { members, adminAccounts } from '../database/schema/members.js'
@@ -18,7 +20,11 @@ import { PageQuery } from '../flow/pagination.js'
 export type CircleTx = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
 type Post = typeof circlePosts.$inferSelect
 type Comment = typeof circleComments.$inferSelect
-type PostValues = ReturnType<typeof postValues>
+type PostValues = ReturnType<typeof postValues> & { communityId?: string }
+function postRequest(input: CircleWriteInput) {
+  const id = input.requestId.toLowerCase()
+  return input.communityId ? newPostId('community:' + input.communityId, id) : id
+}
 function newPostId(memberId: string, requestId: string) {
   // A retry can recover the final URL, even after the post write succeeded and the review receipt did not.
   const bytes = createHash('sha256').update(`circle:${memberId}:${requestId.toLowerCase()}`).digest()
@@ -56,6 +62,12 @@ export class CircleService implements OnModuleInit {
     this.publications?.register('circle', job => this.publishReviewedPost(job))
   }
   private directory() { return resolve(process.env.LOCAL_CIRCLE_DIRECTORY || '.local-uploads/circle') }
+  private async requireJoined(db: CircleTx | FlowDatabase['db'], memberId: string, communityId: string, lock = false) {
+    const query = db.select({ id: communityMembers.communityId }).from(communityMembers)
+      .where(and(eq(communityMembers.communityId, communityId), eq(communityMembers.memberId, memberId), currentCommunityMember))
+    const [row] = lock ? await query.for('share') : await query.limit(1)
+    if (!row || row.id !== communityId) fail('COMMUNITY_JOIN_REQUIRED', '请先加入该社群', 403)
+  }
   private async profile(tx: CircleTx, memberId: string) {
     const [member] = await tx.select().from(members).where(eq(members.id, memberId)).for('update')
     if (!member || !complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
@@ -92,10 +104,12 @@ export class CircleService implements OnModuleInit {
   }
   async list(query = new CirclePublicQuery(), header?: string, mine = false) {
     const following = !mine && query.following === 'true'
-    const member = mine || following ? (await this.identity.require(header))! : undefined
+    const member = mine || following ? (await this.identity.require(header))! : query.communityId ? await this.identity.require(header, true) : undefined
     if (following && !complete(member!)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
     return this.database.db.transaction(async tx => {
-      const where = and(mine ? eq(circlePosts.authorId, member!.id) : eq(circlePosts.moderation, 'normal'),
+      const where = and(visiblePost(query.communityId || mine ? member?.id : undefined),
+        query.communityId ? eq(circlePosts.communityId, query.communityId) : undefined,
+        mine ? eq(circlePosts.authorId, member!.id) : eq(circlePosts.moderation, 'normal'),
         query.category === 'all' ? undefined : eq(circlePosts.category, query.category as CircleWriteInput['category']),
         following ? exists(tx.select({ id: memberFollows.targetMemberId }).from(memberFollows).where(and(
           eq(memberFollows.followerMemberId, member!.id), eq(memberFollows.targetMemberId, circlePosts.authorId)))) : undefined)
@@ -107,7 +121,7 @@ export class CircleService implements OnModuleInit {
   async detail(id: string, header?: string, manage = false) {
     const member = await this.identity.require(header, !manage)
     return this.database.db.transaction(async tx => {
-      const [row] = await tx.select().from(circlePosts).where(eq(circlePosts.id, id))
+      const [row] = await tx.select().from(circlePosts).where(and(eq(circlePosts.id, id), visiblePost(member?.id)))
       if (!row) fail('NOT_FOUND', '帖子不存在', 404)
       if (manage) requireAuthor(row, member!.id)
       const summaries = await this.summaries(tx, [row])
@@ -119,9 +133,10 @@ export class CircleService implements OnModuleInit {
       ...(replyToDisplayName ? { replyToDisplayName } : {}),
       author: { memberId: author.id, displayName: author.displayName, avatarUrl: author.avatarUrl } }
   }
-  async comments(id: string, query: CircleCommentQuery): Promise<CircleCommentListDto> {
+  async comments(id: string, query: CircleCommentQuery, header?: string): Promise<CircleCommentListDto> {
+    const member = header ? await this.identity.require(header, true) : undefined
     return this.database.db.transaction(async tx => {
-      const [post] = await tx.select({ moderation: circlePosts.moderation }).from(circlePosts).where(eq(circlePosts.id, id))
+      const [post] = await tx.select({ moderation: circlePosts.moderation }).from(circlePosts).where(and(eq(circlePosts.id, id), visiblePost(member?.id)))
       if (!post || post.moderation === 'removed') fail('NOT_FOUND', '帖子不存在或已下架', 404)
       const where = eq(circleComments.postId, id)
       let offset = query.offset
@@ -150,7 +165,7 @@ export class CircleService implements OnModuleInit {
     const body = input.body.trim(), parentId = input.parentId?.toLowerCase() ?? null
     if (this.safety) {
       if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
-      const [post] = await this.database.db.select().from(circlePosts).where(eq(circlePosts.id, id))
+      const [post] = await this.database.db.select().from(circlePosts).where(and(eq(circlePosts.id, id), visiblePost(member?.id)))
       if (!post || post.moderation === 'removed') fail('NOT_FOUND', '帖子不存在或已下架', 404)
       const [existing] = input.requestId ? await this.database.db.select().from(circleComments).where(and(
         eq(circleComments.postId, post.id), eq(circleComments.authorMemberId, member.id), eq(circleComments.requestId, requestId))) : []
@@ -158,7 +173,7 @@ export class CircleService implements OnModuleInit {
     }
     return this.database.db.transaction(async tx => {
       await this.profile(tx, member.id)
-      const [post] = await tx.select().from(circlePosts).where(eq(circlePosts.id, id)).for('update')
+      const [post] = await tx.select().from(circlePosts).where(and(eq(circlePosts.id, id), visiblePost(member?.id))).for('update')
       if (!post || post.moderation === 'removed') fail('NOT_FOUND', '帖子不存在或已下架', 404)
       const [existing] = await tx.select().from(circleComments).where(and(
         eq(circleComments.postId, post.id), eq(circleComments.authorMemberId, member.id), eq(circleComments.requestId, requestId)))
@@ -196,7 +211,7 @@ export class CircleService implements OnModuleInit {
         createdAt: circleInboxItems.createdAt,
       }).from(circleInboxItems)
         .innerJoin(circlePosts, eq(circlePosts.id, circleInboxItems.postId))
-        .where(and(eq(circleInboxItems.recipientMemberId, member.id), isNull(circleInboxItems.readAt),
+        .where(and(visiblePost(member.id), eq(circleInboxItems.recipientMemberId, member.id), isNull(circleInboxItems.readAt),
           or(eq(circlePosts.moderation, 'normal'), and(eq(circleInboxItems.kind, 'intent'), eq(circlePosts.authorId, member.id)))))
       const friendNotices = tx.select({
         id: memberFriendRequests.id,
@@ -224,7 +239,8 @@ export class CircleService implements OnModuleInit {
     const member = (await this.identity.require(header))!
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
     const where = and(eq(circleInboxItems.id, id), eq(circleInboxItems.recipientMemberId, member.id))
-    const [item] = await this.database.db.select({ id: circleInboxItems.id }).from(circleInboxItems).where(where)
+    const [item] = await this.database.db.select({ id: circleInboxItems.id }).from(circleInboxItems)
+      .innerJoin(circlePosts, eq(circlePosts.id, circleInboxItems.postId)).where(and(where, visiblePost(member.id)))
     if (!item) fail('NOT_FOUND', '消息不存在', 404)
     await this.database.db.update(circleInboxItems).set({ readAt: new Date() }).where(and(where, isNull(circleInboxItems.readAt)))
     return { ok: true }
@@ -233,7 +249,7 @@ export class CircleService implements OnModuleInit {
     const member = await this.identity.require(header, true)
     await this.database.db.transaction(async tx => {
       const [post] = await tx.select({ id: circlePosts.id, authorId: circlePosts.authorId, moderation: circlePosts.moderation })
-        .from(circlePosts).where(eq(circlePosts.id, id)).for('share')
+        .from(circlePosts).where(and(eq(circlePosts.id, id), visiblePost(member?.id))).for('share')
       if (!post) fail('NOT_FOUND', '帖子不存在', 404)
       if (post.moderation === 'removed' || !member || !complete(member) || member.id === post.authorId) return
       const eventId = input.eventId.toLowerCase()
@@ -247,7 +263,7 @@ export class CircleService implements OnModuleInit {
   async readers(id: string, query: PageQuery, header?: string): Promise<CircleReadersListDto> {
     const member = await this.identity.require(header, true)
     return this.database.db.transaction(async tx => {
-      const [post] = await tx.select({ authorId: circlePosts.authorId, moderation: circlePosts.moderation }).from(circlePosts).where(eq(circlePosts.id, id))
+      const [post] = await tx.select({ authorId: circlePosts.authorId, moderation: circlePosts.moderation }).from(circlePosts).where(and(eq(circlePosts.id, id), visiblePost(member?.id)))
       if (!post) fail('NOT_FOUND', '帖子不存在', 404)
       if (post.moderation === 'removed') return { items: [], total: 0, hasMore: false }
       const [{ total }] = await tx.select({ total: countDistinct(reads.memberId) }).from(reads).where(eq(reads.postId, id))
@@ -308,8 +324,9 @@ export class CircleService implements OnModuleInit {
     const member = (await this.identity.require(header))!
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
     if (!this.publications || !this.safety) fail('CONTENT_CHECK_UNAVAILABLE', '内容审核暂不可用，请稍后重试', 503)
-    const values = postValues(input)
-    const requestId = input.requestId.toLowerCase()
+    if (input.communityId) await this.requireJoined(this.database.db, member.id, input.communityId)
+    const values = { ...postValues(input), communityId: input.communityId }
+    const requestId = postRequest(input)
     const imageIds = input.imageIds.map(id => id.toLowerCase())
     const existing = await this.findByRequest(member.id, requestId)
     const targetId = existing?.id ?? newPostId(member.id, requestId)
@@ -333,12 +350,13 @@ export class CircleService implements OnModuleInit {
 
   async save(input: CircleWriteInput, header?: string, id?: string) {
     const member = (await this.identity.require(header))!, values = postValues(input)
-    const requestId = input.requestId.toLowerCase()
+    const requestId = postRequest(input)
     let retained: string[] = []
     if (this.safety) {
       if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
+      if (input.communityId) await this.requireJoined(this.database.db, member.id, input.communityId)
       if (id) {
-        const [post] = await this.database.db.select().from(circlePosts).where(eq(circlePosts.id, id))
+        const [post] = await this.database.db.select().from(circlePosts).where(and(eq(circlePosts.id, id), visiblePost(member?.id)))
         requireAuthor(post, member.id)
         if (post.lifecycle === 'ended' && post.moderation !== 'removed') fail('POST_ENDED', '帖子已结束，不能修改', 409)
       } else {
@@ -348,19 +366,21 @@ export class CircleService implements OnModuleInit {
       await this.checkPostText(member.id, values)
       retained = await this.checkNewPostImages(input.imageIds, member.id, id)
     }
-    const postId = await this.writePost(member.id, requestId, values, input.imageIds, { id, retained })
+    const postId = await this.writePost(member.id, requestId, { ...values, communityId: input.communityId }, input.imageIds, { id, retained })
     return this.detail(postId, header, true)
   }
 
-  private async writePost(memberId: string, requestId: string, values: PostValues, imageIds: string[],
+  private async writePost(memberId: string, requestId: string, { communityId, ...values }: PostValues, imageIds: string[],
     options: { id?: string; retained?: string[]; targetId?: string }) {
     return this.database.db.transaction(async tx => {
       await this.profile(tx, memberId)
+      if (communityId) await this.requireJoined(tx, memberId, communityId, true)
       let { id } = options
       const retained = options.retained ?? []
       if (id) {
-        const [post] = await tx.select().from(circlePosts).where(eq(circlePosts.id, id)).for('update')
+        const [post] = await tx.select().from(circlePosts).where(and(eq(circlePosts.id, id), visiblePost(memberId))).for('update')
         requireAuthor(post, memberId)
+        if (communityId && post.communityId !== communityId) fail('COMMUNITY_MISMATCH', '不能跨社群编辑帖子', 409)
         if (post.lifecycle === 'ended' && post.moderation !== 'removed') fail('POST_ENDED', '帖子已结束，不能修改', 409)
         if (retained.length) {
           const attached = await tx.select({ id: circlePostImages.imageId }).from(circlePostImages)
@@ -372,9 +392,12 @@ export class CircleService implements OnModuleInit {
         await tx.update(circlePosts).set({ ...values, updatedAt: new Date() }).where(eq(circlePosts.id, id))
       } else {
         const [existing] = await tx.select().from(circlePosts).where(and(eq(circlePosts.authorId, memberId), eq(circlePosts.requestId, requestId)))
-        if (existing) return existing.id
+        if (existing) {
+          if ((existing.communityId ?? null) !== (communityId ?? null)) fail('COMMUNITY_MISMATCH', '请重新提交帖子', 409)
+          return existing.id
+        }
         id = options.targetId ?? newPostId(memberId, requestId)
-        await tx.insert(circlePosts).values({ id, authorId: memberId, requestId, ...values })
+        await tx.insert(circlePosts).values({ id, authorId: memberId, requestId, communityId, visibility: communityId ? 'members' : 'platform', ...values })
       }
       await this.attach(tx, id, imageIds, memberId)
       return id
@@ -383,7 +406,7 @@ export class CircleService implements OnModuleInit {
   async end(id: string, header?: string) {
     const member = (await this.identity.require(header))!
     await this.database.db.transaction(async tx => {
-      const [post] = await tx.select().from(circlePosts).where(eq(circlePosts.id, id)).for('update')
+      const [post] = await tx.select().from(circlePosts).where(and(eq(circlePosts.id, id), visiblePost(member?.id))).for('update')
       requireAuthor(post, member.id)
       if (post.moderation === 'removed') fail('POST_REMOVED', '下架帖子不能主动结束', 409)
       if (post.lifecycle === 'open') await tx.update(circlePosts).set({ lifecycle: 'ended', updatedAt: new Date() }).where(eq(circlePosts.id, id))
@@ -394,7 +417,7 @@ export class CircleService implements OnModuleInit {
     const member = (await this.identity.require(header))!
     return this.database.db.transaction(async tx => {
       await this.profile(tx, member.id)
-      const [post] = await tx.select().from(circlePosts).where(eq(circlePosts.id, id)).for('update')
+      const [post] = await tx.select().from(circlePosts).where(and(eq(circlePosts.id, id), visiblePost(member?.id))).for('update')
       if (!post) fail('NOT_FOUND', '帖子不存在', 404)
       const [existing] = await tx.select({ id: circleIntents.id }).from(circleIntents).where(and(eq(circleIntents.postId, id), eq(circleIntents.memberId, member.id), eq(circleIntents.requestId, input.requestId)))
       if (existing) return { ok: true }
@@ -410,7 +433,7 @@ export class CircleService implements OnModuleInit {
   async intents(id: string, query: CircleIntentQuery, header?: string): Promise<CircleIntentListDto> {
     const member = (await this.identity.require(header))!
     return this.database.db.transaction(async tx => {
-      const [post] = await tx.select().from(circlePosts).where(eq(circlePosts.id, id))
+      const [post] = await tx.select().from(circlePosts).where(and(eq(circlePosts.id, id), visiblePost(member?.id)))
       requireAuthor(post, member.id)
       const where = eq(circleIntents.postId, id)
       let offset = query.offset
@@ -444,18 +467,18 @@ export class CircleService implements OnModuleInit {
   async image(id: string, header?: string) {
     const [image] = await this.database.db.select().from(circleImages).where(eq(circleImages.id, id))
     if (!image) fail('NOT_FOUND', '图片不存在', 404)
+    const viewer = header ? await this.identity.require(header, true) : undefined
     const [publicUse] = await this.database.db.select({ id: circlePosts.id }).from(circlePostImages).innerJoin(circlePosts, eq(circlePosts.id, circlePostImages.postId))
-      .where(and(eq(circlePostImages.imageId, id), eq(circlePosts.moderation, 'normal'))).limit(1)
-    if (!publicUse) {
-      const member = await this.identity.require(header, true)
-      if (member?.id !== image.ownerId) fail('NOT_FOUND', '图片不存在', 404)
-    }
+      .where(and(eq(circlePostImages.imageId, id), visiblePost(viewer?.id), eq(circlePosts.moderation, 'normal'))).limit(1)
+    if (!publicUse && viewer?.id !== image.ownerId) fail('NOT_FOUND', '图片不存在', 404)
     if (!/^[a-f0-9-]{36}\.(png|jpg)$/.test(image.filename)) fail('NOT_FOUND', '图片不存在', 404)
     try { return { bytes: await readFile(resolve(this.directory(), image.filename)), type: image.filename.endsWith('.png') ? 'image/png' : 'image/jpeg' } }
     catch { fail('NOT_FOUND', '图片不存在', 404) }
   }
   async adminList(tx: CircleTx, query: CircleQuery) {
-    const rows = await tx.select().from(circlePosts).where(query.category === 'all' ? undefined : eq(circlePosts.category, query.category as CircleWriteInput['category']))
+    const rows = await tx.select().from(circlePosts).where(and(
+      query.communityId ? eq(circlePosts.communityId, query.communityId) : undefined,
+      query.category === 'all' ? undefined : eq(circlePosts.category, query.category as CircleWriteInput['category'])))
       .orderBy(desc(circlePosts.createdAt), desc(circlePosts.id)).limit(query.limit + 1).offset(query.offset)
     const page = rows.slice(0, query.limit), summaries = await this.summaries(tx, page)
     return { hasMore: rows.length > query.limit, items: await Promise.all(page.map(row => this.present(tx, row, row.authorId, summaries.get(row.id)))) }

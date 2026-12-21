@@ -27,6 +27,16 @@
         "operationId": "FlowController_list",
         "parameters": [
           {
+            "name": "communityId",
+            "required": false,
+            "in": "query",
+            "description": "指定社群，服务端重新核验可见范围",
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
             "name": "offset",
             "required": false,
             "in": "query",
@@ -56,6 +66,14 @@
             "in": "query",
             "schema": {
               "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
               "type": "string"
             }
           }
@@ -142,7 +160,12 @@
             }
           }
         },
-        "security": [],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
         "summary": "",
         "tags": [
           "activities"
@@ -295,7 +318,12 @@
             }
           }
         },
-        "security": [],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
         "summary": "",
         "tags": [
           "activities"
@@ -1663,6 +1691,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1670,7 +1706,12 @@
             "description": ""
           }
         },
-        "security": [],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
         "summary": "",
         "tags": [
           "organizer"
@@ -2344,6 +2385,14 @@
                 }
               ]
             }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2428,7 +2477,12 @@
             }
           }
         },
-        "security": [],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
         "summary": "",
         "tags": [
           "活动阅读"
@@ -5402,6 +5456,14 @@
                 }
               ]
             }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5486,7 +5548,12 @@
             }
           }
         },
-        "security": [],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
         "summary": "",
         "tags": [
           "feedback"
@@ -5768,6 +5835,14 @@
                 }
               ]
             }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5852,7 +5927,12 @@
             }
           }
         },
-        "security": [],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
         "summary": "",
         "tags": [
           "feedback"
@@ -10073,6 +10153,16 @@
             }
           },
           {
+            "name": "communityId",
+            "required": false,
+            "in": "query",
+            "description": "指定社群，服务端重新核验可见范围",
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
             "name": "category",
             "required": false,
             "in": "query",
@@ -10708,6 +10798,16 @@
             }
           },
           {
+            "name": "communityId",
+            "required": false,
+            "in": "query",
+            "description": "指定社群，服务端重新核验可见范围",
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
             "name": "category",
             "required": false,
             "in": "query",
@@ -11138,6 +11238,16 @@
             }
           },
           {
+            "name": "communityId",
+            "required": false,
+            "in": "query",
+            "description": "指定社群，服务端重新核验可见范围",
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
             "name": "category",
             "required": false,
             "in": "query",
@@ -11412,7 +11522,12 @@
             }
           }
         },
-        "security": [],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
         "summary": "",
         "tags": [
           "circle"
@@ -11683,6 +11798,14 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11747,7 +11870,12 @@
             }
           }
         },
-        "security": [],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
         "summary": "",
         "tags": [
           "circle"
@@ -12635,7 +12763,12 @@
             }
           }
         },
-        "security": [],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
         "summary": "",
         "tags": [
           "circle"
@@ -17904,6 +18037,11 @@
               "$ref": "#/components/schemas/QuestionWriteInput"
             }
           },
+          "communityId": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "指定社群，服务端重新核验可见范围"
+          },
           "requestId": {
             "type": "string",
             "format": "uuid",
@@ -21714,6 +21852,11 @@
       "CircleWriteInput": {
         "type": "object",
         "properties": {
+          "communityId": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "指定社群，服务端重新核验可见范围"
+          },
           "requestId": {
             "type": "string"
           },

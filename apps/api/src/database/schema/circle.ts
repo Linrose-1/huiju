@@ -1,9 +1,12 @@
 import { sql } from 'drizzle-orm'
 import { char, datetime, index, int, mysqlEnum, mysqlTable, text, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
 import { adminAccounts, members } from './members.js'
+import { communities, contentVisibility } from './communities.js'
 const created = () => datetime('created_at', { mode: 'date', fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`)
 export const circlePosts = mysqlTable('circle_posts', {
   id: char('id', { length: 36 }).primaryKey(),
+  communityId: varchar('community_id', { length: 32 }).references(() => communities.id),
+  visibility: mysqlEnum('visibility', contentVisibility),
   authorId: char('author_id', { length: 36 }).notNull().references(() => members.id, { onDelete: 'restrict' }),
   requestId: char('request_id', { length: 36 }).notNull(),
   category: mysqlEnum('category', ['park', 'operation', 'service', 'store']).notNull(),
@@ -17,6 +20,7 @@ export const circlePosts = mysqlTable('circle_posts', {
   removalReason: text('removal_reason'), createdAt: created(),
   updatedAt: datetime('updated_at', { mode: 'date', fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
 }, t => [uniqueIndex('circle_posts_request_uq').on(t.authorId, t.requestId),
+  index('circle_posts_community_idx').on(t.communityId, t.moderation, t.createdAt, t.id),
   index('circle_posts_public_idx').on(t.moderation, t.category, t.createdAt), index('circle_posts_author_idx').on(t.authorId, t.createdAt)])
 export const circleImages = mysqlTable('circle_images', {
   id: char('id', { length: 36 }).primaryKey(),

@@ -1,3 +1,4 @@
+import { visibleActivity } from './community-scope.js'
 import { Inject, Injectable } from '@nestjs/common'
 import {
   and,
@@ -172,10 +173,13 @@ export class ActivityService {
     }
   }
 
-  async list(query: ActivityListQuery = new ActivityListQuery()): Promise<ActivityListDto> {
+  async list(query: ActivityListQuery = new ActivityListQuery(), header?: string): Promise<ActivityListDto> {
     const pageSize = 10
+    const member = query.communityId ? await this.identity.require(header, true) : undefined
     const keyword = query.q?.trim()
     const where = and(
+      visibleActivity(member?.id),
+      query.communityId ? eq(activities.communityId, query.communityId) : undefined,
       eq(activities.lifecycle, 'published'),
       eq(activities.moderation, 'normal'),
       query.sort === 'upcoming' ? gt(activities.startsAt, new Date()) : undefined,
@@ -238,7 +242,7 @@ export class ActivityService {
     const [activity] = await this.database.db
       .select()
       .from(activities)
-      .where(eq(activities.id, id))
+      .where(and(eq(activities.id, id), visibleActivity(member?.id)))
       .limit(1)
     if (!activity || activity.lifecycle === 'draft') {
       fail('NOT_FOUND', '活动不存在', 404)
@@ -249,12 +253,13 @@ export class ActivityService {
   }
 
   async roster(id: string, query: PageQuery = new PageQuery(), header?: string) {
-    await this.detail(id)
+    const viewer = header ? await this.identity.require(header, true) : undefined
     const [activity] = await this.database.db
       .select()
       .from(activities)
-      .where(eq(activities.id, id))
+      .where(and(eq(activities.id, id), visibleActivity(viewer?.id)))
       .limit(1)
+    if (!activity || activity.lifecycle === 'draft') fail('NOT_FOUND', '活动不存在', 404)
     if (activity.moderation === 'removed') {
       return { items: [], total: 0, hasMore: false }
     }
@@ -272,7 +277,7 @@ export class ActivityService {
       .where(and(eq(registrations.activityId, id), eq(registrations.status, 'active')))
     const page = rows.slice(0, query.limit)
     const answers = new Map<string, { questionId: string; prompt: string; value: string | string[] }[]>()
-    const caller = header ? await this.identity.require(header, true) : null
+    const caller = viewer
     if (caller && complete(caller) && activity.lifecycle !== 'cancelled' && page.length) {
       const [registered] = await this.database.db.select({ id: registrations.id }).from(registrations)
         .where(and(eq(registrations.activityId, id), eq(registrations.memberId, caller.id), eq(registrations.status, 'active'))).limit(1)
@@ -329,7 +334,7 @@ export class ActivityService {
 
   async registrationPrefill(id: string, header?: string): Promise<RegistrationPrefillDto> {
     const member = (await this.identity.require(header))!
-    const [activity] = await this.database.db.select().from(activities).where(eq(activities.id, id)).limit(1)
+    const [activity] = await this.database.db.select().from(activities).where(and(eq(activities.id, id), visibleActivity(member.id))).limit(1)
     if (!activity || activity.lifecycle === 'draft') fail('NOT_FOUND', '活动不存在', 404)
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先绑定手机号并设置头像、名称', 403)
     requireRegistrationWindow(activity, new Date(), true)
@@ -367,11 +372,11 @@ export class ActivityService {
   async myActivitySummary(header?: string): Promise<MyActivitySummaryDto> {
     const member = (await this.identity.require(header))!
     if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先完善手机号、头像和用户名称', 403)
-    const registered = and(eq(registrations.memberId, member.id), eq(registrations.status, 'active'))
-    const organized = eq(activities.organizerMemberId, member.id)
+    const registered = and(visibleActivity(member.id), eq(registrations.memberId, member.id), eq(registrations.status, 'active'))
+    const organized = and(visibleActivity(member.id), eq(activities.organizerMemberId, member.id))
     const published = and(eq(activities.lifecycle, 'published'), eq(activities.moderation, 'normal'))
     return this.database.db.transaction(async tx => {
-      const [registrationTotal] = await tx.select({ total: count() }).from(registrations).where(registered)
+      const [registrationTotal] = await tx.select({ total: count() }).from(registrations).innerJoin(activities, eq(activities.id, registrations.activityId)).where(registered)
       const [organizedTotal] = await tx.select({ total: count() }).from(activities).where(organized)
       const [next] = await tx.select({ id: activities.id, title: activities.title, location: activities.location, startsAt: activities.startsAt })
         .from(registrations).innerJoin(activities, eq(activities.id, registrations.activityId))
@@ -391,11 +396,11 @@ export class ActivityService {
   async allMine(header?: string, query: MyRegistrationQuery = new MyRegistrationQuery()) {
     const member = (await this.identity.require(header))!
     const status = activityStatusSql(true)
-    const where = eq(registrations.memberId, member.id)
+    const where = and(visibleActivity(member.id), eq(registrations.memberId, member.id))
     const totals = await this.database.db.select({ status, value: count() }).from(registrations)
       .innerJoin(activities, eq(activities.id, registrations.activityId)).where(where).groupBy(status)
     const counts = activityCounts(totals)
-    const [active] = await this.database.db.select({ value: count() }).from(registrations)
+    const [active] = await this.database.db.select({ value: count() }).from(registrations).innerJoin(activities, eq(activities.id, registrations.activityId))
       .where(and(where, eq(registrations.status, 'active')))
     const rows = await this.database.db
       .select({
@@ -430,7 +435,7 @@ export class ActivityService {
     let approved: ReturnType<typeof participantTextAnswers> = []
     if (this.safety && action !== 'cancel') {
       const db = this.database.db
-      const [activity] = await db.select().from(activities).where(eq(activities.id, id))
+      const [activity] = await db.select().from(activities).where(and(eq(activities.id, id), visibleActivity(member.id)))
       if (!activity || activity.lifecycle === 'draft') fail('NOT_FOUND', '活动不存在', 404)
       const [existing] = await db.select({ status: registrations.status }).from(registrations)
         .where(and(eq(registrations.activityId, id), eq(registrations.memberId, member.id)))
@@ -451,7 +456,7 @@ export class ActivityService {
       const [activity] = await tx
         .select()
         .from(activities)
-        .where(eq(activities.id, id))
+        .where(and(eq(activities.id, id), visibleActivity(member.id)))
         .for('update')
       if (!activity || activity.lifecycle === 'draft') {
         fail('NOT_FOUND', '活动不存在', 404)

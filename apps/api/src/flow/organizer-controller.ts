@@ -24,10 +24,10 @@ export class OrganizerController {
     return new StreamableFile(bytes, { type: name.endsWith('.png') ? 'image/png' : 'image/jpeg', disposition: 'inline', length: bytes.length })
   }
 
-  @ApiOperation({ security: [] }) @Header('X-Content-Type-Options', 'nosniff')
-  @Get('media/covers/:name')
-  async coverImage(@Param('name') name: string) {
-    const bytes = await this.organizer.coverImage(name)
+  @ApiOperation({ security: [{}, { bearer: [] }] }) @Header('X-Content-Type-Options', 'nosniff')
+  @Get('media/covers/:name') @Header('Cache-Control', 'private, no-store')
+  async coverImage(@Param('name') name: string, @Headers('authorization') header?: string) {
+    const bytes = await this.organizer.coverImage(name, header)
     return new StreamableFile(bytes, { type: name.endsWith('.png') ? 'image/png' : 'image/jpeg', disposition: 'inline', length: bytes.length })
   }
 

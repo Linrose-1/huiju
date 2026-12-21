@@ -49,7 +49,7 @@ try {
     const number = group + seq, token = randomBytes(32).toString('base64url')
     await rows("INSERT INTO members(id,member_number,invite_code,inviter_member_id,display_name,avatar_url,avatar_set_by_user,name_set_by_user,bound_phone) VALUES (?,?,?,?,'合成会员','/demo.png',1,1,?)",
       [id, number, number, root.id, '1990000000' + seq])
-    await rows('INSERT INTO community_members(community_id,member_id,sequence_no,user_number,joined_at,is_admin) VALUES (?,?,?,?,UTC_TIMESTAMP(3),?)',
+    await rows('INSERT INTO community_members(community_id,member_id,sequence_no,user_number,joined_at,is_admin,join_confirmed_at) VALUES (?,?,?,?,UTC_TIMESTAMP(3),?,UTC_TIMESTAMP(3))',
       [group, id, seq, number, id === manager])
     await rows('INSERT INTO member_sessions(id,member_id,token_hash,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE))', [randomUUID(), id, tokenHash(token)])
     return 'Bearer ' + token

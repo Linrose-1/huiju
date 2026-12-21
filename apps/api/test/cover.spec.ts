@@ -23,7 +23,7 @@ describe('local cover storage', () => {
     const bytes = await sharp({ create: { width: 32, height: 18, channels: 3, background: '#167a54' } }).png().toBuffer()
     const result = await api.uploadCover({ base64: bytes.toString('base64'), mimeType: 'image/png' })
     const name = result.coverUrl.split('/').pop()!
-    expect(await api.coverImage(name)).toEqual(bytes)
+    expect(await api.ownCoverImage(name, 'owner')).toEqual(bytes)
     expect(activityValues({ ...body, coverUrl: result.coverUrl }).coverUrl).toBe(result.coverUrl)
     const other = service(vi.fn().mockResolvedValue({ ...member, id: '22222222-2222-4222-8222-222222222222' }))
     await expect(other.create({ ...body, coverUrl: result.coverUrl })).rejects.toThrow('本人上传')

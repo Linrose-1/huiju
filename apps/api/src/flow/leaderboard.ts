@@ -1,3 +1,4 @@
+import { visibleActivity } from './community-scope.js'
 import { and, asc, count, desc, eq, gte, lt, ne, sql } from 'drizzle-orm'
 import { activities } from '../database/schema/activities.js'
 import { members } from '../database/schema/members.js'
@@ -5,7 +6,7 @@ import { registrations } from '../database/schema/registrations.js'
 import { FlowDatabase } from './common.js'
 import type { LeaderboardDto, LeaderboardQuery } from './leaderboard-dto.js'
 
-export const publishedForCount = eq(activities.lifecycle, 'published')
+export const publishedForCount = and(visibleActivity(), eq(activities.lifecycle, 'published'))
 export const attendedForCount = and(publishedForCount, eq(registrations.attended, true), eq(registrations.status, 'active'))
 
 export function beijingMonth(now: Date) {
