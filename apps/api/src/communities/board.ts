@@ -60,7 +60,7 @@ export class BoardController {
       await live(tx,id,area,can,(area==='tasks'||area==='overview') && can('board.tasks'),view)
       if(area==='overview' && board==='chair') {
         const s=await periods(tx,id)
-        const notices=reminders(s,s.grace)
+        const notices=reminders(s,s.grace,grant.owner)
         for(const label of notices) view.current.push({label,value:'查看订阅',area:'service'})
       }
       if(mode==='pulse') return view

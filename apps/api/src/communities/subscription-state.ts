@@ -1,46 +1,66 @@
-import { and,count,desc,eq,lt,lte } from 'drizzle-orm'
+import { and,count,desc,eq,lt,lte,sql,type SQLWrapper } from 'drizzle-orm'
 import { offices } from '../database/schema/community-office.js'
 import { communityMembers as cm } from '../database/schema/communities.js'
-import { catalogs,terms } from '../database/schema/subscriptions.js'
+import { catalogs,reviews,terms } from '../database/schema/subscriptions.js'
 import { fail } from '../flow/common.js'
 import type { Tx } from './common.js'
 import { localDate } from './board-period.js'
 import { capacity,defaults,shift } from './subscription-pricing.js'
-import type { PlanTerm } from './subscription-dto.js'
+import type { BillingPolicy,PlanTerm } from './subscription-dto.js'
 
+export const initialPolicy=():BillingPolicy=>({bank:false,wechat:false,manual:true,review:'manual',account:'',retention:180})
+export const available=(group:SQLWrapper)=>sql`not exists(select 1 from plan_suspended ps where ps.community_id=${group})`
 export async function catalog(tx:Tx,before?:Date) {
   const [row]=await tx.select().from(catalogs).where(before?lt(catalogs.createdAt,before):undefined)
     .orderBy(desc(catalogs.version)).limit(1).for('share')
-  return row?.settings??defaults()
+  const settings=row?.settings??defaults()
+  return {...settings,billing:settings.billing??initialPolicy()}
 }
 export async function periods(tx:Tx,id:string,today=localDate(Date.now())) {
   const [summary]=await tx.select({used:count()}).from(cm).where(and(eq(cm.communityId,id),eq(cm.isRegistered,true))).for('share')
-  const list=await tx.select().from(terms).where(eq(terms.communityId,id)).orderBy(desc(terms.start),desc(terms.months)).limit(2).for('share')
+  const list=await tx.select().from(terms).where(and(eq(terms.communityId,id),eq(terms.phase,'live'))).orderBy(desc(terms.start),desc(terms.months),desc(terms.createdAt),desc(terms.id)).limit(2).for('share')
   function publicTerm(row?:typeof terms.$inferSelect):PlanTerm|undefined {
     if(!row) return
     const {id,tier,name,months,base,extra,start,paidEnd,end}=row
     return {id,tier,name,months,base,extra,start,paidEnd,end}
   }
-  const current=publicTerm(list.find(t=>t.start<=today)),next=publicTerm(list.find(t=>t.start>today))
+  const row=list.find(t=>t.start<=today),current=publicTerm(row),next=publicTerm(list.find(t=>t.start>today))
   const expired=current && current.end<today
   const grace=expired && current.months?(await catalog(tx,new Date(shift(current.end,1)+'T00:00:00+08:00'))).grace:0
-  const status=!current?'未订阅':expired?(shift(current.end,grace)>=today?'续费宽限':'保留期'):
+  const since=row?.stopped??(expired && shift(current.end,grace)<today?shift(current.end,grace+1):undefined)
+  const until=since?shift(since,(row?.keep??(await catalog(tx,new Date(since+'T00:00:00+08:00'))).billing.retention)-1):undefined
+  const [waiting]=await tx.select().from(reviews).where(and(eq(reviews.communityId,id),eq(reviews.state,'waiting'))).limit(1).for('share')
+  const paused=waiting?.kind==='whole' && waiting.requested<today
+  const status=until?(until<today?'已归档':'保留期'):!current?'未订阅':expired?(shift(current.end,grace)>=today?'续费宽限':'保留期'):
     !current.months?'试用中':current.paidEnd && current.paidEnd<today?'赠送期':'生效中'
-  return {today,current,next,grace,status,trialAvailable:!list.length,used:summary?.used??0}
+  const [restore]=status==='已归档'?await tx.select().from(reviews).where(and(eq(reviews.kind,'restore'),eq(reviews.termId,row!.id)))
+    .orderBy(desc(reviews.createdAt)).limit(1).for('share'):[]
+  const cause=row?.stopped?'整体退订':current?.months?'宽限结束':'试用结束'
+  return {today,current,next,grace,status,until,cause,paused,waiting,recovery:restore?.state,trialAvailable:!list.length,used:summary?.used??0}
+}
+
+export async function guardService(tx:Tx,id:string,mode:'read'|'write'|'publish') {
+  const [row]=await tx.select({id:terms.id}).from(terms).where(eq(terms.communityId,id)).limit(1).for('share')
+  if(!row) return
+  const s=await periods(tx,id)
+  if(s.status==='已归档' || (mode!=='read' && s.until)) fail('PLAN_EXPIRED','社群服务已暂停，请联系负责人',409)
+  if(mode==='publish' && s.paused) fail('PLAN_REVIEW','退订审核期间暂停新增业务',409)
 }
 
 // Use the same per-office mutex as the management API before taking application or member locks.
 // Legacy organizations without an office are not assigned a subscription by migration.
 export async function lockEnrollment(tx:Tx,communityId:string) {
-  await tx.select({id:offices.communityId}).from(offices).where(eq(offices.communityId,communityId)).for('update')
+  const [office]=await tx.select({id:offices.communityId}).from(offices).where(eq(offices.communityId,communityId)).for('update')
+  if(office) await guardService(tx,communityId,'write')
 }
 export async function checkEnrollment(tx:Tx,communityId:string) {
   const today=localDate(Date.now())
-  const [term]=await tx.select().from(terms).where(and(eq(terms.communityId,communityId),lte(terms.start,today)))
-    .orderBy(desc(terms.start),desc(terms.months)).limit(1).for('share')
+  const [term]=await tx.select().from(terms).where(and(eq(terms.communityId,communityId),eq(terms.phase,'live'),lte(terms.start,today)))
+    .orderBy(desc(terms.start),desc(terms.months),desc(terms.createdAt),desc(terms.id)).limit(1).for('share')
   if(!term) return
   const s=await periods(tx,communityId,today)
-  if(s.status==='保留期') fail('PLAN_EXPIRED','服务已结束，请联系会长管理员重新开通',409)
+  if(s.paused) fail('PLAN_REVIEW','退订审核期间暂停新增在册',409)
+  if(s.until) fail('PLAN_EXPIRED','服务已结束，请联系会长管理员重新开通',409)
   // Includes this transaction's uncommitted change. Failure rolls the recognition and proof review back.
   if(s.used>capacity(term)) fail('PLAN_FULL','正式会员名额已满，请联系会长管理员增购或释放名额',409)
 }

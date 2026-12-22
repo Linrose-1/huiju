@@ -1,4 +1,6 @@
 import { SubscriptionController, AdminSubscriptionController } from './subscription-controller.js'
+import { SettlementWorker } from './settlement-worker.js'
+import { WechatPay } from './wechat-pay.js'
 import { SubscriptionService } from './subscription.js'
 import { BoardController } from './board.js'
 import { BoardRollup } from './board-daily.js'
@@ -37,6 +39,6 @@ import { PersonalTitlesController } from './personal-titles.js'
 @Module({
   imports: [ActivitiesModule, CircleModule, FeedbackModule, DatabaseModule, IdentityModule, AdminModule],
   controllers: [SubscriptionController, AdminSubscriptionController, BoardController, PersonalTitlesController, TitlesController, WorkController, DelegationController, OpeningController, AdminOpeningController, OfficeController, BindingController, HandoverController, AssistanceController, PolicyController, AdmissionController],
-  providers: [SubscriptionService, BoardRollup, {provide:APP_INTERCEPTOR,useClass:TitlePresenter}, TitlesService, WorkService, DelegationService, OpeningService, OfficeAccount, HandoverService, AdmissionService],
+  providers: [WechatPay, SettlementWorker, SubscriptionService, BoardRollup, {provide:APP_INTERCEPTOR,useClass:TitlePresenter}, TitlesService, WorkService, DelegationService, OpeningService, OfficeAccount, HandoverService, AdmissionService],
 })
 export class CommunitiesModule {}

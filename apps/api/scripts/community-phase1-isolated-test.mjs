@@ -1,4 +1,6 @@
 import 'reflect-metadata'
+import { checkSettlement,channel } from './community-settlement-checks.mjs'
+import { WechatPay } from '../dist/communities/wechat-pay.js'
 import { checkSubscriptions } from './community-subscription-checks.mjs'
 import { checkBoards } from './community-board-checks.mjs'
 import { checkTitles } from './community-title-checks.mjs'
@@ -36,7 +38,7 @@ try {
   await rows('SELECT owner_id FROM community_offices LIMIT 0')
   const [root] = await rows("SELECT id FROM members WHERE kind='platform_root'")
   let scene
-  const module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(WechatAdapter)
+  const module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(WechatPay).useValue(channel).overrideProvider(WechatAdapter)
     .useValue({ communityCode: async value => { scene = value; return { base64: 'cXItZml4dHVyZQ==', mimeType: 'image/png' } } }).compile()
   app = module.createNestApplication({ logger: false })
   app.setGlobalPrefix('api/v1')
@@ -330,6 +332,7 @@ try {
   await checkTitles({a,b,call,rows,owner,current,applicant,guest,guestDesk,other,publishedActivity,publishedPost})
   await checkBoards({app,a,b,call,rows,owner,current,applicant,guest,guestDesk,publishedActivity})
   await checkSubscriptions({call,rows,platform,operator,owner,current,guest,member,a,b,pilot,second,pending})
+  await checkSettlement({call,rows,platform,owner,current,guest,pilot,second,module})
 } finally {
   await app?.close()
   await db.end()

@@ -1,12 +1,13 @@
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import { NestFactory } from '@nestjs/core'
 import { SwaggerModule } from '@nestjs/swagger'
+import { SettlementWorker } from './communities/settlement-worker.js'
 import { BoardRollup } from './communities/board-daily.js'
 import { AppModule } from './app.module.js'
 import { createOpenApiDocument } from './openapi.js'
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule)
+  const app = await NestFactory.create<NestExpressApplication>(AppModule,{rawBody:true})
   app.setGlobalPrefix('api/v1')
   app.useBodyParser('json', { limit: '8mb' })
 
@@ -18,6 +19,7 @@ async function bootstrap() {
   }
   await app.listen(port)
   app.get(BoardRollup).start()
+  app.get(SettlementWorker).start()
 }
 
 void bootstrap()

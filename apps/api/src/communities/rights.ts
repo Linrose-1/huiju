@@ -47,7 +47,9 @@ export const delegated = (id:string,actor:string) => and(eq(delegates.communityI
 export const denied = () => fail('OFFICE_FORBIDDEN','当前没有该社群的操作权限，请刷新后重试',403)
 
 // A locking read holds the grant until the business action commits.
+import { guardService } from './subscription-state.js'
 export async function authority(tx:Tx,id:string,actor:string,need?:string) {
+  if(need) await guardService(tx,id,'read')
   const [office] = await tx.select().from(offices).where(eq(offices.communityId,id)).for('share')
   if (!office || office.communityId !== id) return denied()
   const [chair] = await tx.select().from(chairs).where(and(eq(chairs.communityId,id),eq(chairs.memberId,actor))).for('share')

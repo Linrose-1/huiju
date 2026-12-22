@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue'
+import { choosePaymentProof,paySubscription } from '@/services/wechat/subscribe'
 import { api,errorMessage } from '@/services/api'
 import type { OfficeTypes } from '@/services/api/types'
 const props=defineProps<{group:string;bottom:number}>()
@@ -8,7 +9,15 @@ type Data=OfficeTypes['Subscription']
 type Action=NonNullable<Input['action']>
 const actions:Record<Action,string>={trial:'开通试用',extend:'试用延期',buy:'购买套餐',renew:'续费或升降级',add:'本期增购',next:'下期补购'}
 const payment={pending:'待平台核款',paid:'已收款',free:'免费',closed:'已关闭'}
+const labels:Record<string,string>={manual:'人工',bank:'对公',wechat:'微信',future:'取消下期',whole:'整体退订',restore:'归档恢复',unapplied:'异常收款退回',
+  waiting:'待审核',approved:'已通过',denied:'已拒绝',withdrawn:'已撤回',processing:'渠道处理中',failed:'退款失败',done:'已退',zero:'无需退款',due:'待退款',cancelled:'已取消'}
 const money=(v:number)=>'¥'+(v/100).toFixed(2)
+const impact='当日计为已使用。整体退订获批立即停服，次日起待审期间暂停新增业务。仅取消下期不影响本期。'
+const channel=ref<'wechat'|'bank'|'manual'>('manual')
+const payer=ref(''),reason=ref(''),disputed=ref(false),extraReview=ref<string>()
+const waiting=computed(()=>data.value?.reviews?.find(r=>r.state==='waiting'))
+const submitted=computed(()=>data.value?.orders.find(o=>o.quote.id===data.value?.pending?.id)?.proof)
+const channels=computed(()=> (['manual','bank','wechat'] as const).filter(k=>data.value?.catalog.billing?.[k]))
 const cycle=(m:number)=>m===12?'年付':m===3?'季付':m===1?'月付':'试用'
 const data=ref<Data>(),error=ref(''),notice=ref(''),busy=ref(false),expanded=ref('')
 const action=ref<Action>(),tier=ref(0),months=ref(1),extra=ref(0)
@@ -17,6 +26,8 @@ const choosePlan=computed(()=>action.value==='buy'||action.value==='renew')
 const available=computed(()=>{
   const s=data.value,items:Action[]=[]
   if(!s || s.pending) return items
+  if(s.status==='已开通') return items
+  if(s.status==='已归档') return s.recovery==='approved'?['buy' as const]:[]
   if(s.trialAvailable) items.push('trial')
   if(!s.current || s.status==='保留期' || s.status==='试用中') items.push('buy')
 
@@ -40,12 +51,14 @@ let alive=true
 onUnmounted(()=>{alive=false})
 function choose(a?:Action) {
   if(busy.value) return
+  channel.value=channels.value[0]??'manual'
   action.value=a;tier.value=data.value?.current?.tier??0;months.value=data.value?.current?.months||1
   extra.value=a==='add'||a==='next'?1:0
   error.value=notice.value=''
   if(data.value) data.value.preview=undefined
 }
 const tiers=computed(()=>data.value?.catalog.tiers.map(t=>t.name+' · 基础 '+t.base+' 人')??[])
+const prefix=ref('')
 const cycles=[1,3,12]
 const cycleOptions=computed(()=>data.value?.catalog.tiers[tier.value]?.prices.map((p,i)=>cycle(cycles[i])+' · '+(p.price?money(p.price-p.discount):'暂未定价'))??[])
 const appendFailed=ref(false)
@@ -54,15 +67,20 @@ watch(()=>props.bottom,()=>{if(!error.value && data.value?.hasMore && !action.va
 async function run(command:Input['command'],append=false) {
   if(busy.value || (append && !data.value?.hasMore)) return
   const q=quote.value
-  const body:Input={command,limit:8,offset:append?data.value?.orders.length??0:0}
+  const body:Input={command,limit:8,offset:append?Math.max(data.value?.orders.length??0,data.value?.reviews?.length??0):0}
   if(command==='submit'||command==='preview') Object.assign(body,{action:action.value,tier:tier.value,months:months.value,extra:Number(extra.value)})
+  if(data.value?.status==='待开通' && (command==='preview'||command==='submit')) {
+    body.prefix=prefix.value.trim().toUpperCase()
+    if(!/^[A-Z]{2}$/.test(body.prefix)){error.value='请填写两位社群编号前缀';return}
+  }
   const change=command==='submit'||command==='close'
   if(change && !q) return
   busy.value=true;error.value=notice.value=''
   try {
+    if(command==='submit' && q?.months) body.channel=channel.value
     if(change && q) {
       const content=command==='close'?'只关闭未收款申请，已付款请先联系平台核对。':
-        data.value?.name+' · '+actions[q.action]+'，合计 '+money(q.total)+(q.months?'，由平台人工办理。':'，确认立即生效？')
+        data.value?.name+' · '+actions[q.action]+'，合计 '+money(q.total)+(q.months?'，选择'+labels[channel.value]+'办理。':'，确认立即生效？')
       const ok=await new Promise<boolean>(resolve=>uni.showModal({title:'核对订阅',content,success:r=>resolve(r.confirm),fail:()=>resolve(false)}))
       if(!ok || !alive) return
       body.id=q.id;body.fingerprint=q.fingerprint
@@ -70,15 +88,55 @@ async function run(command:Input['command'],append=false) {
     const result=await api.subscription(props.group,body)
     if(!alive) return
     if(append && data.value) {
+      const existing=data.value.reviews??[]
+      result.reviews=[...existing,...(result.reviews??[]).filter(r=>!existing.some(x=>x.id===r.id))]
       const ids=new Set(data.value.orders.map(r=>r.quote.id))
       result.orders=[...data.value.orders,...result.orders.filter(r=>!ids.has(r.quote.id))]
     }
     data.value=result
     if(command!=='preview') action.value=undefined
-    if(change) notice.value=command==='close'?'订单已关闭':result.pending?'申请已提交，请联系平台办理。':'试用已开通'
+    if(change) notice.value=command==='close'?'订单已关闭':result.pending?'已提交，请按订单渠道办理。':'试用已开通'
   } catch(e) {
     if(alive) {appendFailed.value=append;error.value=errorMessage(e)+(change?'。请先刷新核对订单。':'')}
   } finally {busy.value=false}
+}
+async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
+  if(!data.value || busy.value) return
+  const body:Input={command,id,kind,offset:0,limit:8,reason:reason.value||undefined}
+  busy.value=true;error.value=notice.value='';appendFailed.value=false
+  try {
+    if(command==='refundPreview') extraReview.value=id
+    if(command==='proof') {
+      if(!payer.value.trim()){error.value='请填写原付款方';return}
+      body.payer=payer.value
+      body.proof=await choosePaymentProof()
+    }
+    if(command==='restore' && !body.reason){error.value='请填写归属和恢复申请说明';return}
+    const quote=data.value.refund
+    if(command==='request'||command==='supplement') {
+      body.disputed=disputed.value;body.fingerprint=quote?.fingerprint
+    }
+    if(!['refundPreview','query','pay'].includes(command)) {
+      const content=command==='restore'?'提交归档恢复审核，审核通过后仍需重新购买。':command==='withdraw'?'撤回申请，原期限不顺延。':
+        command==='proof'?'上传转账凭证，到账核实后生效。':labels[quote!.kind]+' · 可退 '+money(quote!.total)+'。'+impact
+      const ok=await new Promise<boolean>(resolve=>uni.showModal({title:data.value!.name,content,success:r=>resolve(r.confirm),fail:()=>resolve(false)}))
+      if(!ok || !alive) return
+    }
+    let result=await api.subscription(props.group,body)
+    if(!alive) return
+    if(result.payment) {
+      await paySubscription(result.payment)
+      if(!alive) return
+      result=await api.subscription(props.group,{command:'query',id,offset:0,limit:8})
+      if(!alive) return
+    }
+    if(command!=='refundPreview') {
+      payer.value=reason.value='';disputed.value=false
+      notice.value=result.pendingChannel==='wechat'?'尚未确认到账，请先查询原订单，勿重复支付':'请核对最新记录。'
+    }
+    action.value=undefined;data.value=result
+  } catch(e) {if(alive) error.value=errorMessage(e)+'。请刷新核对原单。'}
+  finally {busy.value=false}
 }
 </script>
 <template>
@@ -91,15 +149,16 @@ async function run(command:Input['command'],append=false) {
         <view>{{t.start}} 至 {{t.end}}</view>
         <view v-if="t.paidEnd && t.paidEnd!==t.end">付费至 {{t.paidEnd}}，其后为赠送期</view>
         <view>基础 {{t.base}} 人 ＋ 增购 {{t.extra}} 人</view>
-        <view v-if="data.status!=='保留期'">剩余 {{Math.max(0,t.base+t.extra-data.used)}} 人</view>
+        <view v-if="!data.until">剩余 {{Math.max(0,t.base+t.extra-data.used)}} 人</view>
       </view>
       <view v-for="msg in data.alerts" :key="msg" class="warn">{{msg}}</view>
-      <view class="note">付费申请由平台核对后办理，提交申请不会自动扣费。</view>
+      <view class="note">提交申请不会自动扣费。对公转账核款后生效。</view>
       <view v-if="!quote" class="row">
         <button v-for="a in available" :key="a" :class="{primary:a===action}" :disabled="busy" @click="choose(a)">{{actions[a]}}</button>
       </view>
       <view v-if="action && !quote" class="card">
         <view v-if="action==='trial'">{{data.catalog.tiers[data.catalog.trialTier].name}} · {{data.catalog.days}} 天 · {{data.catalog.seats}} 人，每个社群限一次</view>
+        <view v-if="data.status==='待开通'">编号前缀（社群名称前两个字的拼音首字母）<input v-model="prefix" :maxlength="2" placeholder="例如 SH"/></view>
         <template v-if="choosePlan">
           <picker :disabled="busy" :range="tiers" :value="tier" @change="tier=Number($event.detail.value)"><view>套餐 · {{tiers[tier]}} ﹀</view></picker>
           <picker :disabled="busy" :range="cycleOptions" :value="cycles.indexOf(months)" @change="months=cycles[Number($event.detail.value)]"><view>周期 · {{cycleOptions[cycles.indexOf(months)]}} ﹀</view></picker>
@@ -112,10 +171,63 @@ async function run(command:Input['command'],append=false) {
         <view class="detail">{{itemText(quote)}}</view>
         <view v-if="data.pending" class="note">订单号 {{quote.id}}</view>
         <view v-if="!data.pending" class="row">
-          <button class="primary" :disabled="busy" @click="run('submit')">{{quote.months?'提交办理申请':'确认试用'}}</button>
+          <view v-if="quote.months" class="row">
+            <button v-for="c in channels" :key="c" :class="{primary:channel===c}" @click="channel=c">{{labels[c]}}</button>
+            <text v-if="!channels.length">暂未开放支付</text>
+          </view>
+          <button class="primary" :disabled="busy || (!!quote.months && !channels.length)" @click="run('submit')">{{quote.months?'提交办理申请':'确认试用'}}</button>
           <button :disabled="busy" @click="data.preview=undefined">返回修改</button>
         </view>
-        <button v-else :disabled="busy" @click="run('close')">关闭未收款订单</button>
+        <view v-else>
+          <view v-if="data.pendingChannel==='bank'">
+            <view>对公转账 · {{data.bankAccount}}，请注明订单号。</view>
+            <view v-if="submitted">已上传凭证，等待平台核款。</view>
+            <view v-else>
+              <input v-model="payer" placeholder="原付款方" :maxlength="128"/>
+              <button :disabled="busy" @click="settle('proof',quote.id)">上传转账凭证</button>
+            </view>
+          </view>
+          <view v-else-if="data.pendingChannel==='wechat'" class="row">
+            <button v-if="data.catalog.billing?.wechat" class="primary" :disabled="busy" @click="settle('pay',quote.id)">微信支付</button>
+            <button :disabled="busy" @click="settle('query',quote.id)">查询到账</button>
+          </view>
+          <view v-else>请联系平台人工办理。</view>
+          <button v-if="!submitted" :disabled="busy" @click="run('close')">关闭未收款订单</button>
+        </view>
+      </view>
+    </template>
+    <template v-if="data">
+      <view v-if="data.owner && data.status==='已归档' && !waiting && data.recovery!=='approved'" class="card">
+        归档后须核实身份、归属和数据可恢复性。通过后方可重新购买。
+        <input v-model="reason" placeholder="归属与恢复说明" :maxlength="200"/>
+        <button :disabled="busy" @click="settle('restore')">申请恢复</button>
+      </view>
+      <view v-if="data.owner && !waiting && data.current?.months && !data.until" class="row">
+        <button :disabled="busy" @click="settle('refundPreview',undefined,'whole')">核算整体退订</button>
+        <button v-if="data.next" :disabled="busy" @click="settle('refundPreview',undefined,'future')">核算取消下期</button>
+      </view>
+      <view v-if="data.refund" class="card">
+        <view class="title">{{labels[data.refund.kind]}} · 可退 {{money(data.refund.total)}}</view>
+        <view v-for="p in data.refund.parts" :key="p.order" class="order">
+          {{p.order}} · 实付 {{money(p.paid)}} · 剩 {{p.remaining}}/{{p.duration}} 天 · {{p.explanation}} · 退 {{money(p.amount)}}
+        </view>
+        <view v-if="data.refund.parts.length">
+          <view class="warn">{{impact}}</view>
+          <input v-model="reason" placeholder="补充说明（选填）" :maxlength="200"/>
+          <view @click="disputed=!disputed">{{disputed?'☑':'□'}} 有争议，转人工</view>
+          <button :disabled="busy" @click="settle(extraReview?'supplement':'request',extraReview,data.refund.kind==='whole'?'whole':'future')">{{extraReview?'确认补充明细':'确认申请'}}</button>
+        </view>
+        <view v-else>无补充明细</view>
+      </view>
+      <view v-for="r in data.reviews" :key="r.id" class="card">
+        {{r.requested}} · {{labels[r.kind]}} · {{labels[r.state]}}
+        <view>{{r.reason}} {{r.decision}}</view>
+        <view v-if="r.lines.length">申请 {{money(r.total)}} · 已退 {{money(r.returned)}} <text v-if="r.state==='approved'">· 未退 {{money(r.total-r.returned)}}</text></view>
+        <view v-for="l in r.lines" :key="l.id" class="note">{{l.order}} · {{labels[l.channel]}} · {{money(l.amount)}} · {{labels[l.state]}} {{l.note}} {{l.paidAt}}</view>
+        <view v-if="data.owner && r.state==='waiting'" class="row">
+          <button v-if="r.kind==='whole'" :disabled="busy" @click="settle('refundPreview',r.id,'whole')">核对新增到账</button>
+          <button :disabled="busy" @click="settle('withdraw',r.id)">撤回申请</button>
+        </view>
       </view>
     </template>
     <view v-if="notice">{{notice}}</view>
@@ -123,7 +235,7 @@ async function run(command:Input['command'],append=false) {
     <view class="title">订单记录</view>
     <template v-if="data">
       <view v-for="o in data.orders" :key="o.quote.id" class="order" @click="expanded=expanded===o.quote.id?'':o.quote.id">
-        <view>{{actions[o.quote.action]}} · {{payment[o.state]}} · {{o.service}} ﹀</view>
+        <view>{{actions[o.quote.action]}} · {{payment[o.state]}} · {{o.service}} · {{o.issue}} {{o.channel==='bank'?'对公':o.channel==='wechat'?'微信':'人工'}} ﹀</view>
         <view class="note">{{o.created}} · {{money(o.quote.total)}}</view>
         <view v-if="expanded===o.quote.id" class="detail">{{itemText(o.quote)}}<view>订单号 {{o.quote.id}}</view><view v-if="o.received!==null">实收 {{money(o.received)}}</view></view>
       </view>

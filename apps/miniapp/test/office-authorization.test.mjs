@@ -44,6 +44,19 @@ test('identity changes keep the main title first, exclude disabled entries and r
   assert.equal(page.editing.value,false)
 })
 
+test('zero refund still needs explicit shutdown confirmation and keeps the server fingerprint',async()=>{
+  const calls=[]
+  const {page,messages}=panel('SubscriptionPanel','data,settle',{
+    subscription:async (group,input)=>{calls.push(input);return {orders:[]}},
+  },[],[false,true])
+  page.data.value={orders:[],name:'测试社群',refund:{kind:'whole',total:0,fingerprint:'frozen'}}
+  await page.settle('request',undefined,'whole')
+  assert.equal(calls.length,0)
+  assert.match(messages[0].content,/停服/)
+  await page.settle('request',undefined,'whole')
+  assert.equal(calls[0].fingerprint,'frozen')
+})
+
 test('subscription respects current and future terms and submits only after the chair accepts the quote',async()=>{
   const calls=[]
   const current={name:'基础档',tier:0,months:1,base:100,extra:3}
@@ -51,7 +64,7 @@ test('subscription respects current and future terms and submits only after the 
   const {page}=panel('SubscriptionPanel','data,available,choose,run,extra,quote,periods',{
     subscription:async (id,input)=>{
       calls.push({id,input})
-      return {name:'示例',current,next:{...current,extra:1},orders:[],status:'生效中',
+      return {name:'示例',catalog:{billing:{bank:true}},current,next:{...current,extra:1},orders:[],status:'生效中',
         preview:input.command==='preview'?q:undefined,pending:input.command==='submit'?q:undefined}
     },
   },[],[false,true])
@@ -65,6 +78,7 @@ test('subscription respects current and future terms and submits only after the 
   assert.equal(calls.length,2)
   await page.run('submit')
   assert.equal(calls[2].id,'group-a')
+  assert.equal(calls[2].input.channel,'bank')
   assert.deepEqual([calls[2].input.id,calls[2].input.fingerprint,calls[2].input.extra],['q','v',2])
   assert.equal(page.data.value.pending.total,800)
   assert.deepEqual(page.available.value,[])

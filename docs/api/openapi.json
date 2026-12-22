@@ -27515,6 +27515,33 @@
             "minimum": 1,
             "maximum": 100
           },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "bank",
+              "wechat"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "whole",
+              "future"
+            ]
+          },
+          "payer": {
+            "type": "string"
+          },
+          "proof": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string"
+          },
+          "disputed": {
+            "type": "boolean"
+          },
           "command": {
             "type": "string",
             "enum": [
@@ -27522,7 +27549,26 @@
               "preview",
               "submit",
               "confirm",
-              "close"
+              "close",
+              "reconcile",
+              "proof",
+              "pay",
+              "query",
+              "refundPreview",
+              "request",
+              "supplement",
+              "withdraw",
+              "approve",
+              "deny",
+              "restore",
+              "settle",
+              "failed",
+              "retry",
+              "alternative",
+              "verify",
+              "voucher",
+              "returnPayment",
+              "cover"
             ]
           },
           "action": {
@@ -27571,6 +27617,246 @@
           "command"
         ]
       },
+      "PaymentParams": {
+        "type": "object",
+        "properties": {
+          "timeStamp": {
+            "type": "string"
+          },
+          "nonceStr": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "paySign": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "timeStamp",
+          "nonceStr",
+          "package",
+          "paySign"
+        ]
+      },
+      "RefundPart": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "number"
+          },
+          "returned": {
+            "type": "number"
+          },
+          "remaining": {
+            "type": "number"
+          },
+          "duration": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "order",
+          "paid",
+          "returned",
+          "remaining",
+          "duration",
+          "amount",
+          "explanation",
+          "channel"
+        ]
+      },
+      "RefundPreview": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundPart"
+            }
+          }
+        },
+        "required": [
+          "fingerprint",
+          "kind",
+          "total",
+          "parts"
+        ]
+      },
+      "RefundLine": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "number"
+          },
+          "returned": {
+            "type": "number"
+          },
+          "remaining": {
+            "type": "number"
+          },
+          "duration": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "payer": {
+            "type": "string"
+          },
+          "original": {
+            "type": "string"
+          },
+          "receipt": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "alternative": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "order",
+          "paid",
+          "returned",
+          "remaining",
+          "duration",
+          "amount",
+          "explanation",
+          "channel",
+          "id",
+          "state"
+        ]
+      },
+      "ReviewView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "returned": {
+            "type": "number"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundLine"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "requested",
+          "state",
+          "reason",
+          "total",
+          "returned",
+          "lines"
+        ]
+      },
+      "BillingPolicy": {
+        "type": "object",
+        "properties": {
+          "manual": {
+            "type": "boolean"
+          },
+          "bank": {
+            "type": "boolean"
+          },
+          "wechat": {
+            "type": "boolean"
+          },
+          "account": {
+            "type": "string"
+          },
+          "retention": {
+            "type": "number"
+          },
+          "review": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "auto",
+              "conditional"
+            ]
+          },
+          "threshold": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "manual",
+          "bank",
+          "wechat",
+          "account",
+          "retention",
+          "review"
+        ]
+      },
       "PlanPrice": {
         "type": "object",
         "properties": {
@@ -27615,6 +27901,9 @@
       "PlanCatalog": {
         "type": "object",
         "properties": {
+          "billing": {
+            "$ref": "#/components/schemas/BillingPolicy"
+          },
           "version": {
             "type": "number"
           },
@@ -27801,6 +28090,21 @@
       "PlanOrder": {
         "type": "object",
         "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "issue": {
+            "type": "string"
+          },
+          "payer": {
+            "type": "string"
+          },
+          "receipt": {
+            "type": "string"
+          },
+          "proof": {
+            "type": "boolean"
+          },
           "quote": {
             "$ref": "#/components/schemas/PlanQuote"
           },
@@ -27825,6 +28129,7 @@
           }
         },
         "required": [
+          "channel",
           "quote",
           "state",
           "received",
@@ -27835,6 +28140,39 @@
       "Subscription": {
         "type": "object",
         "properties": {
+          "owner": {
+            "type": "boolean"
+          },
+          "until": {
+            "type": "string"
+          },
+          "recovery": {
+            "type": "string"
+          },
+          "pendingChannel": {
+            "type": "string"
+          },
+          "bankAccount": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "payment": {
+            "$ref": "#/components/schemas/PaymentParams"
+          },
+          "refund": {
+            "$ref": "#/components/schemas/RefundPreview"
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewView"
+            }
+          },
+          "moreReviews": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },

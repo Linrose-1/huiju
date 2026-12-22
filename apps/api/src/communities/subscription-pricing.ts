@@ -86,11 +86,16 @@ export function price(scope:string,s:Periods,c:PlanCatalog,input:PlanRequest,pla
   return {...data,fingerprint}
 }
 
-export function reminders(s:Periods,grace:number) {
+export function reminders(s:Periods & {until?:string;paused?:boolean},grace:number,owner=false) {
   const {today,current:t,next,used,status}=s
   const alerts:string[]=[]
   if(!t) return alerts
-  if(status==='保留期') return ['服务已结束，请重新开通。']
+  if(status==='保留期') {
+    const left=s.until?days(today,s.until)-1:Infinity
+    if(owner && left<=30) return [(left<=1?'即将归档':left<=7?'一周内归档':'一个月内归档')+'，请在 '+s.until+' 前重新开通或导出']
+    return ['服务已结束，请重新开通。']
+  }
+  if(s.paused) alerts.push('退订审核中，暂停新增业务')
   const left=capacity(t)-used
   if(left<0) alerts.push('已超额 '+(-left)+' 人，暂停新增在册，现有会员不受影响。'+
     (days(t.start,today)<=7?'超额处理期至 '+shift(t.start,6):'超额处理期已结束，请尽快补足名额。'))

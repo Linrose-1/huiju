@@ -1,3 +1,6 @@
+import { ApiExcludeEndpoint } from '@nestjs/swagger'
+import { WechatPay } from './wechat-pay.js'
+import { SettlementWorker } from './settlement-worker.js'
 import { Body,Controller,Get,Header,Headers,HttpCode,Param,ParseUUIDPipe,Post,Put,Req } from '@nestjs/common'
 import { ApiBearerAuth,ApiCookieAuth,ApiHeader,ApiOkResponse,ApiTags } from '@nestjs/swagger'
 import { AdminService } from '../admin/service.js'
@@ -19,7 +22,14 @@ export class SubscriptionController {
 @ApiTags('admin-community-openings') @ApiCookieAuth('admin_session')
 @Controller('admin/subscriptions')
 export class AdminSubscriptionController {
-  constructor(private readonly subscriptions:SubscriptionService,private readonly admin:AdminService) {}
+  constructor(private readonly subscriptions:SubscriptionService,private readonly admin:AdminService,
+    private readonly pay:WechatPay,private readonly worker:SettlementWorker) {}
+  @ApiExcludeEndpoint() @Post('wechat/notify') @HttpCode(204)
+  async notification(@Req() req:{rawBody?:Buffer;headers:Record<string,string>}) {
+    const signal=this.pay.notification(req.rawBody?.toString()??'',req.headers)
+    if(signal.refund) await this.worker.refundNotice(signal.id)
+    else await this.worker.query(signal.id)
+  }
   @Get() @Header('Cache-Control','private, no-store') @ApiOkResponse({type:PlanCatalog})
   get(@Req() req:AdminRequest) {
     return this.admin.withSession(context(req),tx=>catalog(tx),{superOnly:true})

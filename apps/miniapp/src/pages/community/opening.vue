@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SubscriptionPanel from './SubscriptionPanel.vue'
 import { ref, watch } from 'vue'
 import { onShow, onHide, onUnload, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import { api, errorMessage } from '@/services/api'
@@ -10,12 +11,13 @@ import { newRequestId } from '@/services/circle'
 
 type Row = OpeningList['items'][number]
 const labels = { pending: '待审核', rejected: '已驳回', awaiting_payment: '已通过 · 待付费', active: '已开通' }
+const checkout=ref(''),bottom=ref(0)
 const session = useSessionStore()
 const records = ref<Row[]>([]), enabled = ref(false), more = ref(false), loading = ref(false), saving = ref(false)
 const error = ref(''), warning = ref(''), form = ref<OpeningInput>(), ready = ref(false)
 let sequence = 0, draftKey = '', active = false
 function clear() {
-  sequence++; records.value = []; enabled.value = false; ready.value = false
+  checkout.value=''; sequence++; records.value = []; enabled.value = false; ready.value = false
   draftKey = ''; form.value = undefined; error.value = ''; warning.value = ''; more.value = false; loading.value = false
 }
 watch(() => session.epoch, clear)
@@ -84,7 +86,7 @@ onShow(() => { active = true; void load() })
 onHide(() => { active = false; sequence++; loading.value = false })
 onUnload(() => { active = false; clear() })
 onPullDownRefresh(() => { void load() })
-onReachBottom(() => { void load(true) })
+onReachBottom(() => { bottom.value++; void load(true) })
 </script>
 <template>
   <view class="opening">
@@ -108,7 +110,10 @@ onReachBottom(() => { void load(true) })
       <view class="badge">{{ labels[row.state] }}</view><view class="title">{{ row.name }}</view>
       <view class="desc">{{ row.channel === 'pilot' ? '平台代开试点' : '自主申请' }} · {{ row.updatedAt.slice(0,10) }}</view>
       <view v-if="row.reason" class="notice">{{ row.reason }}</view>
-      <view v-if="row.state==='awaiting_payment'" class="desc">付费功能开放后可办理，当前尚未启用。</view>
+      <template v-if="row.state==='awaiting_payment'">
+        <button class="link" @click="checkout=checkout===row.id?'':row.id">{{checkout===row.id?'收起办理':'选择套餐与付款'}}</button>
+        <SubscriptionPanel v-if="checkout===row.id" :group="'opening-'+row.id" :bottom="bottom"/>
+      </template>
       <button v-if="enabled && row.state==='rejected'" class="link" :disabled="saving" @click="edit(row)">修改原申请</button>
     </view>
     <view v-if="loading" class="desc">正在加载…</view>

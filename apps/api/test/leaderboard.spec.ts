@@ -8,6 +8,7 @@ it('ranks actual attendance and published activities, using separate Beijing-mon
   try {
     sqlite.exec(`
       create table members(id text, display_name text, avatar_url text, kind text, bound_phone text, name_set_by_user int, avatar_set_by_user int);
+      create table plan_suspended(community_id text);
       create table communities(id text, operating_mode text);
       insert into communities values ('legacy', 'open');
       create table activities(community_id text default 'legacy', visibility text default 'platform', id text, organizer_member_id text, starts_at text, published_at text, lifecycle text);

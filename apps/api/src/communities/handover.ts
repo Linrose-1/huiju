@@ -18,9 +18,11 @@ type Case = typeof h.$inferSelect
 const conflict = () => fail('HANDOVER_CHANGED', '交接已过期或状态已变化，请刷新', 409)
 const active = (id: string) => and(eq(h.communityId, id), inArray(h.state, ['invited','review']))
 const byChair = (id: string, person: string) => and(eq(chairs.communityId, id), eq(chairs.memberId, person))
-export async function lockOffice(tx: Tx, id: string) {
+import { guardService } from './subscription-state.js'
+export async function lockOffice(tx: Tx, id: string, billing=false) {
   const [row] = await tx.select().from(offices).where(eq(offices.communityId, id)).for('update')
   if (!row || row.communityId !== id) fail('OFFICE_FORBIDDEN','无法管理该社群',403)
+  if(!billing) await guardService(tx,id,'write')
   return row
 }
 async function existingChair(tx: Tx, id: string, person: string) {

@@ -17,6 +17,10 @@ function convert(c:Catalog,toCents:boolean) {
     if(p[key]==null) p[key]=0
     p[key]=toCents?Math.round(p[key]*100):p[key]/100
   }
+  if(result.billing) {
+    const n=result.billing.threshold
+    result.billing.threshold=typeof n==='number'?(toCents?Math.round(n*100):n/100):undefined
+  }
   return result
 }
 watch(config,v=>{if(open.value && v && !draft.save(v)) error.value='草稿暂时只能保存在本页'},{deep:true,flush:'sync'})
@@ -61,6 +65,21 @@ async function save() {
         <label>续费宽限天数 <input v-model.number="config.grace" type="number" min="0"></label>
       </div>
       <p>单位为元。减免按每期固定金额填写，单人增购价按完整周期填写。价格为 0 时不开放对应购买。</p>
+      <section v-if="config.billing">
+        <strong>订阅收款与退订</strong>
+        <div class="line">
+          <label><input type="checkbox" v-model="config.billing.manual">人工开通</label>
+          <label><input type="checkbox" v-model="config.billing.bank">对公转账</label>
+          <label><input type="checkbox" v-model="config.billing.wechat">微信支付（小程序）</label>
+          <label>保留天数<input type="number" min="1" max="3650" v-model.number="config.billing.retention"></label>
+        </div>
+        <label v-if="config.billing.bank">对公收款信息<input style="flex:1" v-model.trim="config.billing.account" maxlength="200" placeholder="户名、开户行及账号"></label>
+        <div class="line">
+          <label>退款审核<select v-model="config.billing.review"><option value="manual">全部人工</option><option value="auto">自动审核</option><option value="conditional">按条件</option></select></label>
+          <label v-if="config.billing.review==='conditional'">自动审核上限（元）<input v-model.number="config.billing.threshold" type="number" min="0" step=".01"></label>
+        </div>
+        <p>按条件时，仅无异常且未超过上限的下期取消可自动审核。未填上限转人工。对公和人工收款仍需财务实际退款。</p>
+      </section>
       <div class="plans">
         <section v-for="(tier,i) in config.tiers" :key="i">
           <label>第 {{i+1}} 档 <input v-model.trim="tier.name" maxlength="32"></label>

@@ -13,7 +13,7 @@ export async function personal(identity: IdentityService, header?: string) {
   if (!complete(member)) fail('PROFILE_INCOMPLETE', '请先完善手机号、头像和名称', 403)
   return member
 }
-export async function record(tx: Tx, actor: { adminId: string } | { memberId: string }, action: string,
+export async function record(tx: Tx, actor: { adminId: string | undefined } | { memberId: string }, action: string,
   details: Record<string, unknown>, communityId?: string) {
   await tx.insert(communityEvents).values({ id: randomUUID(), ...actor, action, details, communityId })
 }

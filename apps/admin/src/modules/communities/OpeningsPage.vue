@@ -113,7 +113,7 @@ function decide(approve: boolean) {
         <span>{{ data.enabled ? '小程序已开放入口' : '已关闭，不影响已提交的申请' }}</span></div>
     </el-card>
     <el-card shadow="never">
-      <div class="bar"><h3>开户记录</h3><div><el-checkbox v-if="isSuperAdmin" v-model="pendingBilling" :disabled="busy || loading" @change="state=undefined;filter()">只看待核款订阅</el-checkbox> <el-select v-model="state" clearable placeholder="全部状态" style="width:155px" :disabled="busy" @change="filter">
+      <div class="bar"><h3>开户记录</h3><div><el-checkbox v-if="isSuperAdmin" v-model="pendingBilling" :disabled="busy || loading" @change="state=undefined;filter()">只看待核款、退款与恢复</el-checkbox> <el-select v-model="state" clearable placeholder="全部状态" style="width:155px" :disabled="busy" @change="filter">
         <el-option v-for="(label, key) in labels" :key="key" :value="key" :label="label" /></el-select>
         <el-button :loading="loading" :disabled="busy" @click="load(offset)">刷新</el-button></div></div>
       <el-alert v-if="error" type="error" :title="error" :closable="false" />

@@ -1,7 +1,7 @@
 import { initTitles } from './title-state.js'
 import { Injectable } from '@nestjs/common'
-import { orders } from '../database/schema/subscriptions.js'
-import { and, desc, eq, exists, ne } from 'drizzle-orm'
+import { orders,refunds,reviews } from '../database/schema/subscriptions.js'
+import { and, desc, eq, exists, ne,or,inArray,isNotNull } from 'drizzle-orm'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { communities } from '../database/schema/communities.js'
 import { chairs, offices, openingSettings, openings } from '../database/schema/community-office.js'
@@ -37,13 +37,15 @@ export class OpeningService {
     const rows = await tx.select({ row: openings, applicant: members.displayName, memberNumber: members.memberNumber })
       .from(openings).innerJoin(members, eq(members.id, openings.applicantId))
       .where(and(applicantId ? eq(openings.applicantId, applicantId) : undefined, page.state ? eq(openings.state, page.state) : undefined,
-        pendingBilling?exists(tx.select({id:orders.id}).from(orders)
-          .where(and(eq(orders.communityId,openings.communityId),eq(orders.state,'pending')))):undefined))
+        pendingBilling?or(exists(tx.select({id:orders.id}).from(orders)
+          .where(and(eq(orders.communityId,openings.communityId),or(eq(orders.state,'pending'),and(isNotNull(orders.issue),ne(orders.issue,'已转退款')))))),
+          exists(tx.select({id:reviews.id}).from(reviews).leftJoin(refunds,eq(refunds.reviewId,reviews.id))
+            .where(and(eq(reviews.communityId,openings.communityId),or(eq(reviews.state,'waiting'),inArray(refunds.state,['due','processing','failed'])))))):undefined))
       .orderBy(desc(openings.updatedAt), desc(openings.id)).limit(page.limit + 1).offset(page.offset)
     return { ...await gate(tx), hasMore: rows.length > page.limit, items: rows.slice(0, page.limit)
       .map(({ row, applicant, memberNumber }) => ({ id: row.id, version: row.version, name: row.name,
         applicant: applicant ?? '会员', memberNumber, contact: row.contact, state: row.state, channel: row.channel,
-        reason: row.reason, communityId: row.communityId, updatedAt: row.updatedAt.toISOString() })) }
+        reason: row.reason, communityId: row.state==='active'?row.communityId:null, updatedAt: row.updatedAt.toISOString() })) }
   }
   async mine(page: OpeningQuery, header?: string) {
     const member = await personal(this.identity, header)
@@ -90,7 +92,7 @@ export class OpeningService {
     return { ok: true }
   }
 
-  async activate(tx:Tx, row:typeof openings.$inferSelect, prefix:string, adminId:string) {
+  async activate(tx:Tx, row:typeof openings.$inferSelect, prefix:string, adminId?:string) {
     if (row.state!=='awaiting_payment' || row.communityId || row.channel!=='self') return conflict()
     const [owner]=await tx.select().from(members).where(eq(members.id,row.applicantId)).for('share')
     if(!owner || !complete(owner)) return fail('OPENING_OWNER_INVALID','负责人需先完善个人资料',409)
@@ -98,6 +100,12 @@ export class OpeningService {
     await tx.insert(communities).values({id:communityId,name:row.name,numberPrefix:prefix})
     await tx.insert(offices).values({communityId,ownerId:row.applicantId,accountId:randomUUID()})
     await initTitles(tx,communityId)
+    if(!adminId) {
+      // Reserve the billing scope without granting access until the payment is verified.
+      await tx.update(openings).set({communityId,updatedAt:new Date()}).where(eq(openings.id,row.id))
+      await record(tx,{memberId:row.applicantId},'opening.reserve',{opening:row.id,prefix},communityId)
+      return communityId
+    }
     await tx.insert(chairs).values({communityId,memberId:row.applicantId})
     await tx.update(openings).set({communityId,state:'active',version:row.version+1,updatedAt:new Date()}).where(eq(openings.id,row.id))
     await record(tx,{adminId},'opening.activate',{opening:row.id,prefix},communityId)

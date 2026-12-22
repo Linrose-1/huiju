@@ -5425,7 +5425,15 @@ export interface components {
             /** @default 20 */
             limit: number;
             /** @enum {string} */
-            command: "view" | "preview" | "submit" | "confirm" | "close";
+            channel?: "manual" | "bank" | "wechat";
+            /** @enum {string} */
+            kind?: "whole" | "future";
+            payer?: string;
+            proof?: string;
+            paidAt?: string;
+            disputed?: boolean;
+            /** @enum {string} */
+            command: "view" | "preview" | "submit" | "confirm" | "close" | "reconcile" | "proof" | "pay" | "query" | "refundPreview" | "request" | "supplement" | "withdraw" | "approve" | "deny" | "restore" | "settle" | "failed" | "retry" | "alternative" | "verify" | "voucher" | "returnPayment" | "cover";
             /** @enum {string} */
             action?: "trial" | "extend" | "buy" | "renew" | "add" | "next";
             tier?: number;
@@ -5439,6 +5447,68 @@ export interface components {
             receipt?: string;
             prefix?: string;
         };
+        PaymentParams: {
+            timeStamp: string;
+            nonceStr: string;
+            package: string;
+            paySign: string;
+        };
+        RefundPart: {
+            order: string;
+            paid: number;
+            returned: number;
+            remaining: number;
+            duration: number;
+            amount: number;
+            explanation: string;
+            channel: string;
+        };
+        RefundPreview: {
+            fingerprint: string;
+            kind: string;
+            total: number;
+            parts: components["schemas"]["RefundPart"][];
+        };
+        RefundLine: {
+            order: string;
+            paid: number;
+            returned: number;
+            remaining: number;
+            duration: number;
+            amount: number;
+            explanation: string;
+            channel: string;
+            id: string;
+            state: string;
+            payer?: string;
+            original?: string;
+            receipt?: string;
+            paidAt?: string;
+            note?: string;
+            alternative?: string;
+            verified?: boolean;
+        };
+        ReviewView: {
+            id: string;
+            kind: string;
+            requested: string;
+            state: string;
+            reason: string;
+            decision?: string;
+            total: number;
+            returned: number;
+            lines: components["schemas"]["RefundLine"][];
+        };
+        BillingPolicy: {
+            manual: boolean;
+            bank: boolean;
+            wechat: boolean;
+            account: string;
+            retention: number;
+            /** @enum {string} */
+            review: "manual" | "auto" | "conditional";
+            threshold?: number;
+        };
         PlanPrice: {
             price: number;
             discount: number;
@@ -5450,6 +5520,7 @@ export interface components {
             prices: components["schemas"]["PlanPrice"][];
         };
         PlanCatalog: {
+            billing?: components["schemas"]["BillingPolicy"];
             version: number;
             trial: boolean;
             self: boolean;
@@ -5495,6 +5566,11 @@ export interface components {
             billed: number;
         };
         PlanOrder: {
+            channel: string;
+            issue?: string;
+            payer?: string;
+            receipt?: string;
+            proof?: boolean;
             quote: components["schemas"]["PlanQuote"];
             /** @enum {string} */
             state: "pending" | "closed" | "paid" | "free";
@@ -5503,6 +5579,16 @@ export interface components {
             service: string;
         };
         Subscription: {
+            owner?: boolean;
+            until?: string;
+            recovery?: string;
+            pendingChannel?: string;
+            bankAccount?: string;
+            image?: string;
+            payment?: components["schemas"]["PaymentParams"];
+            refund?: components["schemas"]["RefundPreview"];
+            reviews?: components["schemas"]["ReviewView"][];
+            moreReviews?: boolean;
             name: string;
             today: string;
             used: number;

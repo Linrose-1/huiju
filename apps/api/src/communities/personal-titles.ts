@@ -10,6 +10,7 @@ import { PageQuery } from '../flow/pagination.js'
 import { OkDto } from '../flow/dto.js'
 import { FlowDatabase,fail } from '../flow/common.js'
 import { personal } from './common.js'
+import { available } from './subscription-state.js'
 import { identityLines } from './title-display.js'
 
 class FavoriteInput {
@@ -56,7 +57,7 @@ export class PersonalTitlesController {
       if (!communityId) await tx.delete(favorites).where(eq(favorites.memberId,memberId))
       else {
         const [row]=await tx.select({id:cm.memberId}).from(cm).innerJoin(titleRules,eq(titleRules.communityId,cm.communityId))
-          .where(and(eq(cm.communityId,communityId),eq(cm.memberId,memberId),eq(cm.isRegistered,true))).for('share')
+          .where(and(available(cm.communityId),eq(cm.communityId,communityId),eq(cm.memberId,memberId),eq(cm.isRegistered,true))).for('share')
         if (!row) fail('FAVORITE_NOT_REGISTERED','请选择本人当前在册的社群',403)
         await tx.insert(favorites).values({memberId,communityId}).onDuplicateKeyUpdate({set:{communityId}})
       }

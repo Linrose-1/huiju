@@ -11,6 +11,8 @@ import { FlowDatabase } from '../src/flow/common.js'
 import { IdentityService } from '../src/flow/identity.js'
 import { activities, registrationQuestions } from '../src/database/schema/activities.js'
 import { communityMembers } from '../src/database/schema/communities.js'
+import { offices } from '../src/database/schema/community-office.js'
+import { terms } from '../src/database/schema/subscriptions.js'
 import { members } from '../src/database/schema/members.js'
 
 type Activity = typeof activities.$inferSelect
@@ -59,6 +61,8 @@ describe('organizer write boundaries', () => {
     const store = {
       select: () => ({ from: (table: unknown) => ({ where: (filter: SQL) => {
         if (table === members) return [member]
+        if (table === offices) return { for: () => [] }
+        if (table === terms) return { limit: () => ({ for: () => [] }) }
         if (table === communityMembers) return { for: () => [{ isRegistered: true }] }
         const [id] = dialect.sqlToQuery(filter).params
         if (table === registrationQuestions) return { orderBy: () => savedQuestions.filter(q => q.activityId === id) }
@@ -114,6 +118,8 @@ describe('organizer write boundaries', () => {
     const tx = {
       select: () => ({ from: (table: unknown) => ({ where: () => {
         if (table === members) return [member]
+        if (table === offices) return { for: () => [] }
+        if (table === terms) return { limit: () => ({ for: () => [] }) }
         if (table === activities) return { for: () => [{ ...base, lifecycle: 'draft' }] }
         if (table === communityMembers) return { for: () => relation ? [relation] : [] }
         throw new Error('Unexpected query')

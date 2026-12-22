@@ -16,12 +16,14 @@ import { effective } from './policy.js'
 import { lockOffice } from './handover.js'
 import type { AdmissionDto, ConfirmAdmission, DiscoveryQuery, DiscoveryDto, InvitationDto, JoinDecision, JoinQueueDto, MyRequestsDto } from './admission-dto.js'
 
+import { available,guardService } from './subscription-state.js'
 const invalid = () => fail('GROUP_INVITATION_INVALID','社群入口或邀请已失效，请重新获取',404)
 const changed = () => fail('ADMISSION_CHANGED','社群设置或申请状态已变化，请刷新后重新确认',409)
 const membership = (id:string, actor:string) => and(eq(cm.communityId,id),eq(cm.memberId,actor))
 async function loadGroup(tx: Tx,id: string, write = false) {
   if (!/^c[a-f0-9]{24}$/.test(id)) return invalid()
   if (write) await lockOffice(tx,id)
+  else await guardService(tx,id,'write')
   const [row] = await tx.select({ group:communities,office:offices }).from(offices)
     .innerJoin(communities,eq(communities.id,offices.communityId)).where(eq(offices.communityId,id)).for('share')
   if (!row) return invalid()
@@ -70,7 +72,7 @@ export class AdmissionService {
     const term = page.q?.trim()
     const rows = await this.database.db.select({id:communities.id,name:communities.name,joinChoice:offices.joinChoice,inviteChoice:offices.inviteChoice})
       .from(communities).innerJoin(offices,eq(offices.communityId,communities.id))
-      .where(and(eq(communities.operatingMode,'open'),term ? sql`locate(${term}, ${communities.name}) > 0`:undefined))
+      .where(and(available(communities.id),eq(communities.operatingMode,'open'),term ? sql`locate(${term}, ${communities.name}) > 0`:undefined))
       .orderBy(communities.name,communities.id).limit(page.limit+1).offset(page.offset)
     return {hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(row=>({id:row.id,name:row.name,join:effective('open',row).join}))}
   }
@@ -129,7 +131,7 @@ export class AdmissionService {
     const memberId = await this.account.actor(header)
     const rows = await this.database.db.select({id:requests.id,communityId:requests.communityId,name:communities.name,
       state:requests.state,createdAt:requests.createdAt}).from(requests).innerJoin(communities,eq(communities.id,requests.communityId))
-      .where(eq(requests.memberId,memberId)).orderBy(desc(requests.createdAt),desc(requests.id)).limit(page.limit+1).offset(page.offset)
+      .where(and(available(requests.communityId),eq(requests.memberId,memberId))).orderBy(desc(requests.createdAt),desc(requests.id)).limit(page.limit+1).offset(page.offset)
     return {hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(row=>({...row,createdAt:row.createdAt.toISOString()}))}
   }
   async queue(id:string,page:PageQuery,header?:string):Promise<JoinQueueDto> {

@@ -1,5 +1,6 @@
 import { archiveAttendance,effectiveAttendance,hasAttendance } from './attendance.js'
 import { DEFAULT_COMMUNITY_ID } from '../database/schema/communities.js'
+import { guardService } from '../communities/subscription-state.js'
 import { publicationScope, visibleActivity } from './community-scope.js'
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
@@ -562,6 +563,7 @@ export class OrganizerService implements OnModuleInit {
       if (activity.moderation === 'removed' || activity.lifecycle === 'cancelled') fail('ACTIVITY_UNAVAILABLE', '活动已取消或下架，不能发布', 409)
       if (activity.lifecycle === 'published') return
       await this.profile(tx, memberId)
+      if(activity.communityId && activity.communityId!==DEFAULT_COMMUNITY_ID) await guardService(tx,activity.communityId,'publish')
       await requireGatheringMembership(tx, memberId, activity.communityId)
       const questions = await tx.select().from(registrationQuestions).where(eq(registrationQuestions.activityId, id)).orderBy(asc(registrationQuestions.sortOrder))
       this.validatePublication(activity, questions)

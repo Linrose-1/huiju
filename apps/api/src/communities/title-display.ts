@@ -1,3 +1,4 @@
+import { available } from './subscription-state.js'
 import { and,eq,inArray,isNotNull,or,sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { communities,communityMembers as cm } from '../database/schema/communities.js'
@@ -33,7 +34,7 @@ export async function identityLines(tx:Tx,viewer:string|undefined,subjects:strin
     .leftJoin(vc,and(eq(vc.communityId,cm.communityId),eq(vc.memberId,viewer??'')))
     .leftJoin(chairs,and(eq(chairs.communityId,cm.communityId),eq(chairs.memberId,viewer??'')))
     .leftJoin(delegates,and(eq(delegates.communityId,cm.communityId),eq(delegates.memberId,viewer??'')))
-    .where(and(inArray(cm.memberId,ids),eq(cm.isRegistered,true),groups?inArray(cm.communityId,groups):undefined,
+    .where(and(available(cm.communityId),inArray(cm.memberId,ids),eq(cm.isRegistered,true),groups?inArray(cm.communityId,groups):undefined,
       page && self ? undefined : sql`JSON_LENGTH(${a.ids})>0`,allowed))
     .orderBy(cm.memberId,sql`COALESCE(${joinSources.firstJoinedAt},${cm.joinConfirmedAt},${cm.joinedAt})`,cm.communityId)
   const result=page?await query.limit(page.limit+1).offset(page.offset):await query
@@ -63,7 +64,7 @@ export async function socialTitles(tx:Tx,viewer:string|undefined,subjects:string
   const common=viewer?await tx.selectDistinct({id:cm.memberId}).from(cm)
     .innerJoin(vc,and(eq(vc.communityId,cm.communityId),eq(vc.memberId,viewer)))
     .innerJoin(rules,eq(rules.communityId,cm.communityId))
-    .where(and(inArray(cm.memberId,subjects),or(eq(cm.isRegistered,true),isNotNull(cm.joinConfirmedAt)),shared)):[]
+    .where(and(available(cm.communityId),inArray(cm.memberId,subjects),or(eq(cm.isRegistered,true),isNotNull(cm.joinConfirmedAt)),shared)):[]
   const sharedIds=new Set(common.map(r=>r.id))
   for (const subject of new Set(subjects)) {
     const value=chooseIdentity(items.filter(r=>r.memberId===subject),sharedIds.has(subject),circle)

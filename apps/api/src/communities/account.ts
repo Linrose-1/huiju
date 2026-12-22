@@ -27,7 +27,9 @@ async function issue(tx: Tx, memberId: string, adminId?: string) {
   await tx.insert(officeSessions).values({ hash: digest(token), memberId, adminId, expiresAt: new Date(Date.now() + 8 * 3600000) })
   return { token: 'desk.' + token, displayName: person.displayName! }
 }
-export async function requireChair(tx: Tx, communityId: string, memberId: string, ownerOnly = false) {
+import { guardService } from './subscription-state.js'
+export async function requireChair(tx: Tx, communityId: string, memberId: string, ownerOnly = false,billing=false) {
+  if(!billing) await guardService(tx,communityId,'read')
   const [office] = await tx.select({ ownerId: offices.ownerId, communityId: offices.communityId })
     .from(offices).innerJoin(chairs, eq(chairs.communityId, offices.communityId))
     .where(and(eq(offices.communityId, communityId), eq(chairs.memberId, memberId))).for('share')

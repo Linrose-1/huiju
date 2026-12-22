@@ -7,12 +7,17 @@ import { activities } from '../database/schema/activities.js'
 import { circlePosts } from '../database/schema/circle.js'
 import { communityMembers, DEFAULT_COMMUNITY_ID } from '../database/schema/communities.js'
 
+import { available,guardService } from '../communities/subscription-state.js'
 type Tx = Parameters<Parameters<FlowDatabase['db']['transaction']>[0]>[0]
 export type Audience = typeof contentVisibility[number]
 export async function publicationScope(tx: Tx, id: string | undefined, memberId: string, scope?: Audience, version?: number): Promise<Audience> {
   if (!id) {
     if (scope && scope !== 'platform') fail('COMMUNITY_REQUIRED','请选择发布社群',400)
     return 'platform'
+  }
+  if(id!==DEFAULT_COMMUNITY_ID) {
+    await tx.select({id:offices.communityId}).from(offices).where(eq(offices.communityId,id)).for('share')
+    await guardService(tx,id,'publish')
   }
   if (scope === 'platform') {
     const [office] = await tx.select().from(offices).where(eq(offices.communityId,id)).for('share')
@@ -29,9 +34,9 @@ export async function publicationScope(tx: Tx, id: string | undefined, memberId:
 }
 
 // Number allocation alone is neither a confirmed join nor a paid seat.
-export const currentCommunityMember = or(
+export const currentCommunityMember = and(available(sql`${communityMembers}.${sql.identifier("community_id")}`),or(
   eq(communityMembers.isRegistered, true), isNotNull(communityMembers.joinConfirmedAt),
-)
+))
 // Preserve the existing default organization's application and roster workflows only.
 export const rosterRelation = or(eq(communityMembers.communityId, DEFAULT_COMMUNITY_ID), currentCommunityMember)
 
@@ -43,7 +48,7 @@ function visibleContent(table: typeof activities | typeof circlePosts, memberId?
     select 1 from community_members cm where cm.community_id = ${community}
     and cm.member_id = ${memberId} and (cm.is_registered = true or
       (cm.join_confirmed_at is not null and ${table}.${sql.identifier('visibility')} in ('members','platform'))))` : undefined
-  return or(published, internal)
+  return and(available(community),or(published, internal))
 }
 
 export function visibleActivity(memberId?: string) {
