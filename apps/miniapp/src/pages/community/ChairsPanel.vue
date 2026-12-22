@@ -70,26 +70,26 @@ function reply(item: Handover, action: HandoverReply['action']) {
 }
 </script>
 <template>
-  <view class="sheet">
+  <view class="office-card">
     <view class="title">{{ group ? '会长管理员' : '我的交接通知 · 全部社群' }}</view>
     <template v-if="group">
       <view class="desc">社群编号 {{ group }}</view>
       <view v-for="chair in chairs" :key="chair.number" class="line">
         <view>{{ chair.name }} · {{ chair.number }} {{ chair.owner ? '（负责人）' : '' }} {{ chair.self ? '本人' : '' }}</view>
         <template v-if="owner && !chair.owner">
-          <button class="link" :disabled="busy" @click="chosen = chair; password = ''">交接给此人</button>
-          <button class="link" :disabled="busy" @click="change('remove',chair)">撤销权限</button>
+          <button class="office-btn link" :disabled="busy" @click="chosen = chair; password = ''">交接给此人</button>
+          <button class="office-btn link" :disabled="busy" @click="change('remove',chair)">撤销权限</button>
           <template v-if="chosen?.number === chair.number">
             <view class="desc">请输入个人电脑密码核验身份，未设置请先在小程序「管理我的社群」设置。</view>
-            <input v-model="password" password :maxlength="128" placeholder="个人电脑密码" />
-            <button class="primary" :disabled="busy || !password" @click="change('transfer',chair)">发起交接</button>
-            <button class="link" @click="chosen = undefined; password = ''">取消</button>
+            <input class="office-input" v-model="password" password :maxlength="128" placeholder="个人电脑密码" />
+            <button class="office-btn primary" :disabled="busy || !password" @click="change('transfer',chair)">发起交接</button>
+            <button class="office-btn link" @click="chosen = undefined; password = ''">取消</button>
           </template>
         </template>
       </view>
       <template v-if="owner">
-        <input v-model="number" :maxlength="32" placeholder="已入群成员的个人用户编号" />
-        <button class="link" :disabled="busy || !number.trim()" @click="change('appoint')">添加会长管理员</button>
+        <input class="office-input" v-model="number" :maxlength="32" placeholder="已入群成员的个人用户编号" />
+        <button class="office-btn link" :disabled="busy || !number.trim()" @click="change('appoint')">添加会长管理员</button>
       </template>
       <view class="desc">原负责人无法操作时，请由其他会长管理员或组织授权代表向平台提供社群编号、原因、组织归属和授权证明、接收人编号。</view>
     </template>
@@ -100,16 +100,16 @@ function reply(item: Handover, action: HandoverReply['action']) {
         <view class="desc">{{ item.state === 'invited' ? '有效期至 ' + date(item.expiresAt) : '发起于 ' + date(item.createdAt) }} {{ item.decision }}</view>
         <template v-if="item.state === 'invited'">
           <template v-if="item.recipient">
-            <button class="primary" :disabled="busy" @click="reply(item,'accept')">确认接收</button>
-            <button class="link" :disabled="busy" @click="reply(item,'decline')">拒绝</button>
+            <button class="office-btn primary" :disabled="busy" @click="reply(item,'accept')">确认接收</button>
+            <button class="office-btn link" :disabled="busy" @click="reply(item,'decline')">拒绝</button>
           </template>
-          <button v-else-if="!item.manual" class="link" :disabled="busy" @click="reply(item,'withdraw')">撤回交接</button>
+          <button v-else-if="!item.manual" class="office-btn link" :disabled="busy" @click="reply(item,'withdraw')">撤回交接</button>
         </template>
       </view>
     </template>
     <view v-if="busy" class="desc">正在处理…</view>
-    <template v-else-if="error"><view class="note">{{ error }}</view><button class="link" @click="emit('changed')">刷新重试</button></template>
-    <button v-else-if="more" class="link" @click="load">加载更多</button>
+    <template v-else-if="error"><view class="note">{{ error }}</view><button class="office-btn link" @click="emit('changed')">刷新重试</button></template>
+    <button v-else-if="more" class="office-btn link" @click="load">加载更多</button>
     <view v-else class="desc">{{ group || cases.length ? '已显示全部' : '暂无交接通知' }}</view>
   </view>
 </template>

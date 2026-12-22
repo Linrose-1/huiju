@@ -4,7 +4,7 @@ import console from 'node:console'
 import { shift } from '../dist/communities/subscription-pricing.js'
 
 // Called only by the guarded self-use fixture on a disposable server.
-export async function checkSubscriptions({call,rows,platform,operator,owner,current,guest,member,a,b,pilot,second,pending}) {
+export async function checkSubscriptions({insertMember,call,rows,platform,operator,owner,current,guest,member,a,b,pilot,second,pending}) {
   const root='/admin/subscriptions',view={command:'view'}
   const admin=(body,code=200,key=pilot.id)=>call(root+'/'+key,platform,body,code)
   const base=id=>'/office/communities/'+id
@@ -66,7 +66,7 @@ export async function checkSubscriptions({call,rows,platform,operator,owner,curr
   const initial=(await office(view)).used
   for(let i=initial;i<99;i++) {
     const id=randomUUID(),n=id.replaceAll('-','').slice(0,20)
-    await rows('INSERT INTO members(id,member_number,invite_code,inviter_member_id) VALUES (?,?,?,?)',[id,n,n,owner.id])
+    await insertMember('INSERT INTO members(id,member_number,invite_code,inviter_member_id) VALUES (?,?,?,?)',id,n,owner.id)
     await rows('INSERT INTO community_members(community_id,member_id,sequence_no,user_number,joined_at,join_confirmed_at,is_registered) VALUES (?,?,?,?,utc_timestamp(3),utc_timestamp(3),1)',[a,id,9000+i,'R'+i])
   }
   const applicants=[]
@@ -123,8 +123,11 @@ export async function checkSubscriptions({call,rows,platform,operator,owner,curr
   assert.equal((await right(view)).status,'续费宽限')
   await right({command:'preview',action:'add',extra:1},409)
   assert.equal((await quote(right,{action:'renew'})).start,t.today)
-  await rows('UPDATE plan_terms SET ends=? WHERE community_id=?',[shift(t.today,-8),b])
-  assert.equal((await right(view)).status,'保留期')
+  await rows('UPDATE plan_terms SET starts=?,ends=?,paid_end=? WHERE community_id=?',[shift(t.today,-38),shift(t.today,-8),shift(t.today,-8),b])
+  const expired=await right(view)
+  assert.equal(expired.status,'保留期')
+  assert.equal(expired.current.paidEnd,shift(t.today,-8))
+  assert.equal(expired.current.end,expired.current.paidEnd)
   assert.equal((await quote(right,purchase)).start,t.today)
   // Simulate a lower-capacity renewal crossing midnight. Only the new term is in force.
   await rows('UPDATE plan_terms SET starts=?,ends=? WHERE community_id=? AND months=0',[shift(t.today,-100),shift(t.today,-74),a])

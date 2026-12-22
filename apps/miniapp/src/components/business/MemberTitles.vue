@@ -45,10 +45,10 @@ onUnmounted(()=>{generation++})
           <view v-for="name in row.names.slice(1)" :key="name" class="secondary">兼任 {{ row.label }}·{{ name }}</view>
           <view v-if="!row.names.length" class="secondary">尚未分配职务</view>
         </view>
-        <button v-if="!memberId && row.communityId" :class="{preferred:row.preferred}" :disabled="saving || busy" @click="choose(row.preferred?'':row.communityId)">{{ row.preferred?'取消常用':'设为常用' }}</button>
+        <button class="title-btn" v-if="!memberId && row.communityId" :class="{preferred:row.preferred}" :disabled="saving || busy" @click="choose(row.preferred?'':row.communityId)">{{ row.preferred?'取消常用':'设为常用' }}</button>
       </view>
       <view v-if="busy" class="secondary">正在加载身份…</view>
-      <button v-else-if="error || more" @click="load(!!rows.length)">{{error?'加载失败，点此重试':'查看更多身份'}}</button>
+      <button class="title-btn" v-else-if="error || more" @click="load(!!rows.length)">{{error?'加载失败，点此重试':'查看更多身份'}}</button>
       <view v-else-if="rows.length>3" class="secondary">已显示全部身份</view>
     </scroll-view>
     <view v-if="!memberId && rows.length" class="secondary">常用社群影响商友圈和人脉链路的身份展示，不改变可见范围。</view>
@@ -59,5 +59,5 @@ onUnmounted(()=>{generation++})
 .standalone{margin:20rpx 26rpx;background:#fff}.heading{font-size:30rpx;font-weight:600;margin-bottom:8rpx}
 .line{display:flex;align-items:center;gap:12rpx;padding:14rpx 0;font-size:28rpx;line-height:1.6}
 .names{flex:1;min-width:0;overflow-wrap:anywhere}.secondary{font-size:24rpx;color:#547368;line-height:1.6}
-button{margin:0;background:white;color:#16674b;font-size:25rpx;padding:0 18rpx;line-height:80rpx;border-radius:16rpx}button.preferred{background:#16674b;color:white}button::after{border:none}
+.title-btn{margin:0;background:white;color:#16674b;font-size:25rpx;padding:0 18rpx;line-height:80rpx;border-radius:16rpx}.title-btn.preferred{background:#16674b;color:white}.title-btn::after{border:none}
 </style>

@@ -11,6 +11,7 @@ import sharp from 'sharp'
 import { ValidationPipe } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { createConnection } from 'mysql2/promise'
+import { allocateInviteCode } from '../dist/flow/invite-code.js'
 import { drizzle } from 'drizzle-orm/mysql2'
 import { IdentityService, tokenHash } from '../dist/flow/identity.js'
 import { CommunityRosterService } from '../dist/flow/community-roster.js'
@@ -49,9 +50,9 @@ try {
   assert.match(info.version, /^8\.4\./)
   await rows("SET time_zone='+00:00'")
   await rows('SELECT community_id, visibility FROM circle_posts LIMIT 0')
-  const [root] = await rows("SELECT id FROM members WHERE kind='platform_root'")
   // All service transactions use savepoints on one isolated connection, including real HTTP requests.
   await drizzle(db).transaction(async tx => {
+    const [root] = await rows("SELECT id FROM members WHERE kind='platform_root' FOR UPDATE")
     const database = { db: tx }
     const identity = new IdentityService(database, {})
     const module = await Test.createTestingModule({
@@ -77,7 +78,7 @@ try {
     async function actor(seq) {
       const id = randomUUID(), token = randomBytes(32).toString('base64url'), number = marker + seq
       await rows("INSERT INTO members(id,member_number,invite_code,inviter_member_id,display_name,avatar_url,avatar_set_by_user,name_set_by_user,bound_phone) VALUES (?,?,?,?,'合成会员','/demo.png',1,1,?)",
-        [id, number, number, root.id, '1990000000' + seq])
+        [id, number, await allocateInviteCode(tx), root.id, '1990000000' + seq])
       await rows('INSERT INTO member_sessions(id,member_id,token_hash,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE))', [randomUUID(), id, tokenHash(token)])
       return { id, seq, header: 'Bearer ' + token }
     }

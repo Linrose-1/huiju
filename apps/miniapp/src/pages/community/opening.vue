@@ -90,7 +90,7 @@ onReachBottom(() => { bottom.value++; void load(true) })
 </script>
 <template>
   <view class="opening">
-    <view v-if="ready && enabled" class="sheet">
+    <view v-if="ready && enabled" class="office-card">
       <view class="title">独立社群</view>
       <view class="desc">默认仅限邀请加入，会员和费用独立管理。申请通过并完成付费后启用。</view>
       <template v-if="form">
@@ -102,11 +102,11 @@ onReachBottom(() => { bottom.value++; void load(true) })
       </template>
       <button v-else class="primary" :disabled="loading" @click="edit()">填写开户申请</button>
     </view>
-    <view v-if="ready && !enabled" class="sheet">自主开户暂未开放，已提交的申请继续处理。</view>
+    <view v-if="ready && !enabled" class="office-card">自主开户暂未开放，已提交的申请继续处理。</view>
     <view v-if="warning" class="notice">{{ warning }}</view>
     <view v-if="error" class="notice">{{ error }}<button class="link" @click="load(!!records.length && more)">重新加载</button></view>
     <view class="title section">开户记录</view>
-    <view v-for="row in records" :key="row.id" class="sheet">
+    <view v-for="row in records" :key="row.id" class="office-card">
       <view class="badge">{{ labels[row.state] }}</view><view class="title">{{ row.name }}</view>
       <view class="desc">{{ row.channel === 'pilot' ? '平台代开试点' : '自主申请' }} · {{ row.updatedAt.slice(0,10) }}</view>
       <view v-if="row.reason" class="notice">{{ row.reason }}</view>
@@ -123,7 +123,7 @@ onReachBottom(() => { bottom.value++; void load(true) })
 </template>
 <style scoped>
 .opening{padding:30rpx 28rpx calc(60rpx + env(safe-area-inset-bottom));color:#16392e;font-size:30rpx;background:#f4f7f5;min-height:100vh;box-sizing:border-box}
-.sheet{padding:32rpx;background:#fff;border-radius:24rpx;margin-bottom:24rpx;overflow-wrap:anywhere}.title{font-weight:650;font-size:34rpx}.section{margin:44rpx 0 20rpx}.desc,.notice{font-size:26rpx;color:#687a71;line-height:1.6;margin-top:16rpx}.notice{color:#a55022}.label{font-size:27rpx;margin:30rpx 0 14rpx}
+.office-card{padding:32rpx;background:#fff;border-radius:24rpx;margin-bottom:24rpx;overflow-wrap:anywhere}.title{font-weight:650;font-size:34rpx}.section{margin:44rpx 0 20rpx}.desc,.notice{font-size:26rpx;color:#687a71;line-height:1.6;margin-top:16rpx}.notice{color:#a55022}.label{font-size:27rpx;margin:30rpx 0 14rpx}
 input{height:88rpx;background:#f4f7f5;border-radius:16rpx;padding:0 24rpx}.badge{float:right;color:#126447;background:#edf8f1;font-size:25rpx;padding:8rpx 16rpx;border-radius:12rpx}
 button{font-size:29rpx;line-height:88rpx}.primary{margin-top:30rpx;background:#0b6847;color:white;border-radius:44rpx}.link{color:#0b6847;background:transparent}.link::after{border:0}
 </style>

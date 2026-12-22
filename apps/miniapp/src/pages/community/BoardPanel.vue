@@ -136,18 +136,18 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
 <template>
   <view class="board">
     <view class="switches">
-      <button v-if="chair" :class="{on:board==='chair'}" @click="switchBoard('chair')">会长看板</button>
-      <button :class="{on:board==='ops'}" @click="switchBoard('ops')">运营看板</button>
+      <button class="board-btn" v-if="chair" :class="{on:board==='chair'}" @click="switchBoard('chair')">会长看板</button>
+      <button class="board-btn" :class="{on:board==='ops'}" @click="switchBoard('ops')">运营看板</button>
     </view>
     <view v-if="!tabs.length" class="hint">暂未分配可查看的看板模块。</view>
     <template v-else-if="task">
-      <button class="back" @click="load()">‹ 返回看板并刷新</button>
+      <button class="board-btn back" @click="load()">‹ 返回看板并刷新</button>
       <AdmissionPanel v-if="task==='members.join'" :group="group" :bottom="bottom" />
       <WorkPanel v-else :group="group" :permissions="permissions" @picking="emit('picking',$event)" :initial="task" :upcoming="task==='activity.list'" :bottom="bottom" />
     </template>
     <template v-else>
       <view class="topics">
-        <button v-for="t in tabs" :key="t.key" :class="{chosen:t.key===area}" @click="move(t.key)">{{t.label}}</button>
+        <button class="board-btn" v-for="t in tabs" :key="t.key" :class="{chosen:t.key===area}" @click="move(t.key)">{{t.label}}</button>
       </view>
       <SubscriptionPanel v-if="area==='service' && chair" :group="group" :bottom="bottom" />
       <view v-else-if="!detail" class="filters">
@@ -156,44 +156,44 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
         </picker>
         <template v-if="period==='custom'">
           <picker mode="date" :value="from" :end="today()" @change="from=$event.detail.value;view=undefined"><view class="picker">{{from}}</view></picker>
-          <text>至</text>
+          <text class="board-value">至</text>
           <picker mode="date" :value="to" :end="today()" @change="to=$event.detail.value;view=undefined"><view class="picker">{{to}}</view></picker>
         </template>
-        <button class="primary" :disabled="busy" @click="load()">{{ period==='custom'?'查询并刷新':'刷新数据' }}</button>
+        <button class="board-btn primary" :disabled="busy" @click="load()">{{ period==='custom'?'查询并刷新':'刷新数据' }}</button>
       </view>
       <view v-if="view" class="hint">{{view.range}} · 北京时间 {{view.updated}} {{view.range.endsWith(view.updated.slice(0,10))?' · 实时更新中':''}}</view>
       <view v-if="detail" class="detail">
         <view class="filters">
-          <button class="back" @click="leaveRows">‹ 返回专题</button>
-          <text>{{detail.label}}</text>
-          <input v-model="search" placeholder="搜索前两列" :maxlength="60" @confirm="details()"/>
-          <button :disabled="busy" @click="details()">查询</button>
+          <button class="board-btn back" @click="leaveRows">‹ 返回专题</button>
+          <text class="board-value">{{detail.label}}</text>
+          <input class="board-input" v-model="search" placeholder="搜索前两列" :maxlength="60" @confirm="details()"/>
+          <button class="board-btn" :disabled="busy" @click="details()">查询</button>
         </view>
         <view v-if="page">
           <view v-for="(r,i) in page.rows" :key="i" class="record">
             <view v-for="(cell,j) in r.cells" :key="j">{{page.columns[j]}} · {{cell}}</view>
           </view>
         </view>
-        <button v-if="page?.hasMore && !busy && !error" @click="details(true)">加载更多明细</button>
+        <button class="board-btn" v-if="page?.hasMore && !busy && !error" @click="details(true)">加载更多明细</button>
         <view v-if="page && !page.hasMore" class="hint">{{page.rows.length?'已显示全部 '+page.rows.length+' 条':'暂无匹配记录'}}</view>
       </view>
       <template v-else-if="view">
         <view v-if="view.tasks.length || area==='tasks' || (area==='overview' && can('board.tasks') && can('circle.review'))" class="queue">
           <view class="caption">{{board==='chair'?'经营提醒':'工作待办'}} · 当前</view>
           <view class="items">
-            <button v-for="t in view.tasks" :key="t.key" @click="handleTask(t.key)">{{t.label}} <text>{{t.count}}</text> ›</button>
-            <button v-if="can('circle.review') && can('board.tasks')" @click="handleTask('circle.review')">内容审核 ›</button>
+            <button class="board-btn" v-for="t in view.tasks" :key="t.key" @click="handleTask(t.key)">{{t.label}} <text class="board-value">{{t.count}}</text> ›</button>
+            <button class="board-btn" v-if="can('circle.review') && can('board.tasks')" @click="handleTask('circle.review')">内容审核 ›</button>
           </view>
           <view v-if="!view.tasks.length && !can('circle.review')" class="hint">暂无可处理的待办</view>
         </view>
         <view v-if="view.current.length || view.tasks.length" class="live">
           <view class="hint">当前 · {{liveTime}} 更新，不随周期变化</view>
           <view class="items">
-            <button v-for="c in view.current" :key="c.label" :disabled="!c.detail && !c.area" @click="inspect(c)">{{c.label}} <text>{{c.value}}</text>{{c.detail||c.area?' ›':''}}</button>
+            <button class="board-btn" v-for="c in view.current" :key="c.label" :disabled="!c.detail && !c.area" @click="inspect(c)">{{c.label}} <text class="board-value">{{c.value}}</text>{{c.detail||c.area?' ›':''}}</button>
           </view>
         </view>
         <view v-if="view.metrics.length" class="cards">
-          <button v-for="m in view.metrics" :key="m.label" class="metric" :disabled="!m.area && !m.detail" @click="inspect(m)">
+          <button v-for="m in view.metrics" :key="m.label" class="board-btn metric" :disabled="!m.area && !m.detail" @click="inspect(m)">
             <view class="label">{{m.label}}{{m.area||m.detail?' ›':''}}</view>
             <view class="number">{{m.value}}</view>
             <view class="diff">环比 {{m.previous}} · 同比 {{m.annual}}</view>
@@ -202,15 +202,15 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
         <view v-if="view.details.length || (area==='fees' && can('fees.follow')) || (area==='activity' && can('activity.roster'))" class="links">
           <view class="caption">数据明细</view>
           <view class="items">
-            <button v-for="d in view.details" :key="d.key" @click="openDetail(d)">{{d.label}} ›</button>
-            <button v-if="area==='fees' && can('fees.follow')" @click="handleTask('fees.follow')">会费跟进名单 ›</button>
-            <button v-if="area==='activity' && can('activity.roster')" @click="handleTask('activity.roster')">按场次查看报名与到场 ›</button>
+            <button class="board-btn" v-for="d in view.details" :key="d.key" @click="openDetail(d)">{{d.label}} ›</button>
+            <button class="board-btn" v-if="area==='fees' && can('fees.follow')" @click="handleTask('fees.follow')">会费跟进名单 ›</button>
+            <button class="board-btn" v-if="area==='activity' && can('activity.roster')" @click="handleTask('activity.roster')">按场次查看报名与到场 ›</button>
           </view>
         </view>
         <view v-if="view.charts.length" class="plot">
           <view class="caption">趋势与分布</view>
           <view class="items">
-            <button v-for="(s,i) in view.charts" :key="s.label" :class="{chosen:chart===i}" @click="chart=i">{{s.label}}</button>
+            <button class="board-btn" v-for="(s,i) in view.charts" :key="s.label" :class="{chosen:chart===i}" @click="chart=i">{{s.label}}</button>
           </view>
           <scroll-view class="plotbox" scroll-y>
             <view v-for="(p,i) in chartData" :key="i" class="barrow">
@@ -222,28 +222,26 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
         <view v-for="note in view.notes" :key="note" class="hint">{{note}}</view>
       </template>
       <view v-if="busy" class="hint">{{page?'正在追加明细…':'正在加载…'}}</view>
-      <view v-if="error" class="error">{{error}} <button @click="detail?details(!!page):load()">重试</button></view>
+      <view v-if="error" class="error">{{error}} <button class="board-btn" @click="detail?details(!!page):load()">重试</button></view>
     </template>
   </view>
 </template>
 <style scoped>
 .board{margin:40rpx 0;border-top:2rpx solid #dde9e3;color:#163e34;line-height:1.5;font-size:28rpx}
 .switches,.topics,.filters,.items{display:flex;gap:16rpx;align-items:center;flex-wrap:wrap}
-.board button{border:2rpx solid transparent;line-height:1.55;min-height:80rpx;padding:12rpx 24rpx;margin:0;font-size:28rpx;background:#f0f6f3;color:#19674e;border-radius:16rpx;white-space:normal}
-.board button:not(:disabled){cursor:pointer}.board button:not(:disabled):hover{border-color:#459475}
-.board button:disabled{cursor:default;opacity:1}
-.board button::after{border:0}
-.switches{margin:40rpx 0 24rpx}.switches button{font-size:36rpx;font-weight:600;padding:16rpx 36rpx;background:none}
+.board .board-btn{border:2rpx solid transparent;line-height:1.55;min-height:80rpx;padding:12rpx 24rpx;margin:0;font-size:28rpx;background:#f0f6f3;color:#19674e;border-radius:16rpx;white-space:normal}
+.board .board-btn::after{border:0}
+.switches{margin:40rpx 0 24rpx}.switches .board-btn{font-size:36rpx;font-weight:600;padding:16rpx 36rpx;background:none}
 .board .on,.board .primary{background:#126b50;color:white}
 .board .chosen{background:#e2f2ea;color:#105a42;font-weight:600;box-shadow:inset 0 -4rpx #146c50}
 .board .back{color:#14674e;background:#eef6f2}
 .topics{padding-bottom:20rpx;border-bottom:2rpx solid #dfebe6}
-.topics button{padding:12rpx 18rpx;background:transparent;color:#4a625c}
-.filters{margin:28rpx 0 16rpx}.filters select,.filters input{border:2rpx solid #cdded6;border-radius:16rpx;background:white;color:#25493e;padding:16rpx;font:inherit}
+.topics .board-btn{padding:12rpx 18rpx;background:transparent;color:#4a625c}
+.filters{margin:28rpx 0 16rpx}.filters .board-input{border:2rpx solid #cdded6;border-radius:16rpx;background:white;color:#25493e;padding:16rpx;font:inherit}
 .caption{font-size:32rpx;font-weight:600;margin-bottom:20rpx}
-.live,.links,.plot,.queue{margin:32rpx 0}.live button{background:none;padding:8rpx 12rpx;color:#39594e}
-.live text,.queue text{font-size:36rpx;color:#103f30;margin-left:8rpx}
-.queue{padding:28rpx;border-radius:24rpx;background:#f8f5ec}.queue button{background:#fff;color:#78531f}
+.live,.links,.plot,.queue{margin:32rpx 0}.live .board-btn{background:none;padding:8rpx 12rpx;color:#39594e}
+.live .board-value,.queue .board-value{font-size:36rpx;color:#103f30;margin-left:8rpx}
+.queue{padding:28rpx;border-radius:24rpx;background:#f8f5ec}.queue .board-btn{background:#fff;color:#78531f}
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24rpx;margin:28rpx 0}
 .board .metric{padding:28rpx;text-align:left;background:#f4f8f6;color:#315349;border-radius:24rpx;min-width:0}
 .number{font-size:56rpx;font-weight:650;font-variant-numeric:tabular-nums;margin:8rpx 0;color:#103f32;overflow-wrap:anywhere}
@@ -253,5 +251,5 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
 .barrow{display:flex;align-items:center;gap:24rpx;min-height:60rpx;font-size:26rpx}
 .day{width:188rpx;overflow-wrap:anywhere}.track{height:20rpx;background:#f0f4f2;flex:1;border-radius:12rpx}.bar{background:#248362;border-radius:12rpx;height:100%}
 .amount{min-width:96rpx;text-align:right;padding-right:16rpx}
-.error{color:#a23223;margin-top:24rpx}.picker,.record{padding:18rpx 22rpx;border-radius:12rpx;background:#f3f8f6;line-height:1.65}.record{margin-bottom:16rpx;overflow-wrap:anywhere}.board .metric{padding:20rpx}.number{font-size:46rpx}.filters input{flex:1;min-width:260rpx;height:56rpx}.board{padding:0 12rpx}
+.error{color:#a23223;margin-top:24rpx}.picker,.record{padding:18rpx 22rpx;border-radius:12rpx;background:#f3f8f6;line-height:1.65}.record{margin-bottom:16rpx;overflow-wrap:anywhere}.board .metric{padding:20rpx}.number{font-size:46rpx}.filters .board-input{flex:1;min-width:260rpx;height:56rpx}.board{padding:0 12rpx}
 </style>

@@ -86,10 +86,10 @@ async function save() {
 watch(()=>props.bottom,()=>{if(open.value && !error.value) void load(true)})
 </script>
 <template>
-  <view class="sheet">
+  <view class="office-card">
     <view class="bar">
       <view class="title">会员身份</view>
-      <button v-if="!editing" :disabled="busy" @click="show">{{ open?'收起':'设置会员身份' }}</button>
+      <button class="office-btn" v-if="!editing" :disabled="busy" @click="show">{{ open?'收起':'设置会员身份' }}</button>
     </view>
     <template v-if="open">
       <view v-if="notice" class="desc">{{ notice }}</view>
@@ -99,31 +99,31 @@ watch(()=>props.bottom,()=>{if(open.value && !error.value) void load(true)})
         <view class="chosen">
           <view v-for="(title,index) in selected" :key="title.id" class="bar">
             <text>{{ index?'兼任':'主要' }} · {{ title.name }}</text>
-            <button v-if="index" :disabled="saving" @click="select(title,true)">设为主要</button>
-            <button class="danger" :disabled="saving" @click="select(title)">移除</button>
+            <button class="office-btn" v-if="index" :disabled="saving" @click="select(title,true)">设为主要</button>
+            <button class="office-btn danger" :disabled="saving" @click="select(title)">移除</button>
           </view>
           <view v-if="!selected.length">未选职务。保存将清空当前身份。</view>
         </view>
         <view class="bar">
-          <button class="primary" :disabled="busy || saving || !loaded" @click="save">保存身份</button>
-          <button :disabled="busy || saving" @click="back">返回名单</button>
+          <button class="office-btn primary" :disabled="busy || saving || !loaded" @click="save">保存身份</button>
+          <button class="office-btn" :disabled="busy || saving" @click="back">返回名单</button>
         </view>
         <view class="desc">本社群职务</view>
         <view class="bar">
-          <button v-for="option in options" :key="option.id" :disabled="busy || saving"
+          <button class="office-btn" v-for="option in options" :key="option.id" :disabled="busy || saving"
             :class="{primary:selectedIds.includes(option.id)}" @click="select(option)">{{ selectedIds.includes(option.id)?'✓ ':'' }}{{ option.name }}</button>
         </view>
       </template>
       <template v-else>
         <view class="bar">
-          <button :disabled="busy" @click="load()">刷新名单</button>
+          <button class="office-btn" :disabled="busy" @click="load()">刷新名单</button>
 
         </view>
         <view v-for="person in rows" :key="person.memberId" class="entry">
           <view class="bar">
 
             <text>{{ person.name }} · {{ person.number }}</text>
-            <button :disabled="busy" @click="start(person)">调整身份</button>
+            <button class="office-btn" :disabled="busy" @click="start(person)">调整身份</button>
           </view>
           <text v-if="!person.titles.length" class="desc">未设置身份</text>
           <text v-for="(title,index) in person.titles" :key="title.id" class="tag">{{ index?'兼任':'主要' }} · {{ title.name }}</text>
@@ -131,16 +131,15 @@ watch(()=>props.bottom,()=>{if(open.value && !error.value) void load(true)})
       </template>
       <view v-if="error" class="note">{{ error }}</view>
       <view v-if="busy || saving" class="desc">{{ busy?'正在加载…':'正在保存…' }}</view>
-      <button v-else-if="more || !loaded" @click="load(more)">{{error?'重试':'加载更多'}}</button>
+      <button class="office-btn" v-else-if="more || !loaded" @click="load(more)">{{error?'重试':'加载更多'}}</button>
       <view v-else class="desc">{{ (editing?options.length:rows.length)?'已显示全部':editing?'没有可用的职务':'暂无在册会员' }}</view>
     </template>
   </view>
 </template>
 <style scoped>
 @import "./office.css";
-.sheet{overflow-wrap:anywhere;line-height:1.6}.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
-.entry{border-top:1px solid #e4ede7;padding:12px 0}.sheet button{min-height:80rpx;margin:0;padding:6px 12px;font-size:14px;line-height:1.65;background:#f0f6f3;border:0;border-radius:8px;color:#186849}
-.sheet button::after{border:0}.sheet button.primary{background:#14684a;color:white}.sheet button.danger{background:#fff2ef;color:#9f3424}
-.sheet button[disabled]{opacity:.5}.sheet button:hover{filter:brightness(.96)}
-.chosen{background:#f4f8f5;border-radius:10px;padding:12px}.tag{display:inline-block;background:#eef6f1;color:#245c45;padding:4px 10px;margin:4px;border-radius:6px;font-size:14px}.bar input{width:auto}.bar button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.office-card{overflow-wrap:anywhere;line-height:1.6}.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+.entry{border-top:1px solid #e4ede7;padding:12px 0}.office-card .office-btn{min-height:80rpx;margin:0;padding:6px 12px;font-size:14px;line-height:1.65;background:#f0f6f3;border:0;border-radius:8px;color:#186849}
+.office-card .office-btn::after{border:0}.office-card .office-btn.primary{background:#14684a;color:white}.office-card .office-btn.danger{background:#fff2ef;color:#9f3424}
+.chosen{background:#f4f8f5;border-radius:10px;padding:12px}.tag{display:inline-block;background:#eef6f1;color:#245c45;padding:4px 10px;margin:4px;border-radius:6px;font-size:14px}.bar .office-input{width:auto}.bar .office-btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 </style>

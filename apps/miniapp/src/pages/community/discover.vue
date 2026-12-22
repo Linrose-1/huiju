@@ -47,25 +47,25 @@ onReachBottom(()=>{ if (!error.value) void load(true) })
 </script>
 <template>
   <view class="office">
-    <view class="sheet">
+    <view class="office-card">
       <view class="title">{{ mine ? '我的入群申请' : '发现社群' }}</view>
-      <button class="link" @click="change">{{ mine ? '返回发现社群' : '我的入群申请 ›' }}</button>
+      <button class="office-btn link" @click="change">{{ mine ? '返回发现社群' : '我的入群申请 ›' }}</button>
       <template v-if="!mine">
-        <input v-model="code" :maxlength="32" placeholder="粘贴社群邀请码" @confirm="open" />
-        <button v-if="code" class="primary" @click="open">查看邀请</button>
-        <input v-model="search" :maxlength="64" placeholder="输入社群名称" confirm-type="search" @confirm="load()" />
-        <button class="primary" @click="load()">搜索开放社群</button>
+        <input class="office-input" v-model="code" :maxlength="32" placeholder="粘贴社群邀请码" @confirm="open" />
+        <button v-if="code" class="office-btn primary" @click="open">查看邀请</button>
+        <input class="office-input" v-model="search" :maxlength="64" placeholder="输入社群名称" confirm-type="search" @confirm="load()" />
+        <button class="office-btn primary" @click="load()">搜索开放社群</button>
       </template>
     </view>
-    <view v-for="item in groups" :key="item.id" class="sheet" @click="navigate(routes.joinGroup+'?id='+item.id)">
+    <view v-for="item in groups" :key="item.id" class="office-card" @click="navigate(routes.joinGroup+'?id='+item.id)">
       <view class="title">{{ item.name }}</view><view class="desc">{{ names[item.join] }} · 查看详情 ›</view>
     </view>
-    <view v-for="item in applications" :key="item.id" class="sheet">
+    <view v-for="item in applications" :key="item.id" class="office-card">
       <view class="title">{{ item.name }}</view><view class="desc">{{ states[item.state] }} · {{ item.createdAt.slice(0,10) }}</view>
     </view>
     <view v-if="busy" class="desc">正在加载…</view>
     <view v-else-if="error" class="note" @click="load(!!(applications.length || groups.length))">{{ error }} · 重试</view>
-    <button v-else-if="more" class="link" @click="load(true)">加载更多</button>
+    <button v-else-if="more" class="office-btn link" @click="load(true)">加载更多</button>
     <view v-else class="desc">{{ groups.length || applications.length ? '已显示全部' : mine ? '暂无入群申请' : '没有找到开放社群' }}</view>
   </view>
 </template>

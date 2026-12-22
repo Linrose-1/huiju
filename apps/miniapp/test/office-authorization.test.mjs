@@ -5,6 +5,25 @@ import { URL } from 'node:url'
 import * as vue from 'vue'
 import ts from 'typescript'
 
+test('社群管理卡片不继承全局大面板高度，组件样式使用微信支持的选择器', () => {
+  const source = path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
+  const office = name => source('pages/community/' + name)
+  const components = ['AdmissionPanel', 'BoardPanel', 'ChairsPanel', 'DelegatePanel', 'PolicyPanel',
+    'SubscriptionPanel', 'TitleAssignment', 'WorkPanel'].map(name => office(name + '.vue'))
+  components.push(source('components/business/MemberTitles.vue'))
+  const styles = [office('office.css'), ...components.map(file => file.split('<style scoped>')[1])]
+  for (const style of styles) {
+    for (const [, selectors] of style.matchAll(/(?:^|[;}])\s*([^{};]+)\{/g)) {
+      assert.doesNotMatch(selectors, /(?:^|[\s,>])(?:button|input|textarea|picker|text|label|select)\b|\[|#/)
+    }
+  }
+  for (const file of [...components, ...['manage', 'join', 'spaces', 'discover', 'confirm', 'opening'].map(name => office(name + '.vue'))]) {
+    assert.doesNotMatch(file, /class="[^"]*\bsheet\b/)
+  }
+  assert.match(office('manage.vue'), /class="office-card"/)
+  assert.match(office('DelegatePanel.vue'), /进入运营看板/)
+})
+
 function panel(name,variables,api,permissions=[],answers=[]) {
   const file=readFileSync(new URL('../src/pages/community/'+name+'.vue',import.meta.url),'utf8')
   const script=file.match(/<script setup lang="ts">([\s\S]+?)<\/script>/)[1]

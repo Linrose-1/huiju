@@ -74,7 +74,7 @@ watch(()=>props.group,()=>load(),{flush:'sync'})
 onMounted(load)
 </script>
 <template>
-  <view class="sheet">
+  <view class="office-card">
     <view class="title">运营设置</view>
     <template v-if="form">
       <view class="label">运营模式</view>
@@ -90,9 +90,9 @@ onMounted(load)
         <view class="field">{{ options.invite[index.invite].label }} ﹀</view>
       </picker>
       <view class="label">首页名称 · 留空跟随平台</view>
-      <input v-model="form.circleName" :disabled="busy" :maxlength="6" placeholder="三个汉字或最多六个英文字母" />
+      <input class="office-input" v-model="form.circleName" :disabled="busy" :maxlength="6" placeholder="三个汉字或最多六个英文字母" />
       <view class="desc">{{ preview }}</view>
-      <button class="primary" :disabled="busy" @click="save">确认设置</button>
+      <button class="office-btn primary" :disabled="busy" @click="save">确认设置</button>
     </template>
     <view v-if="error" class="note" @click="load">{{ error }} · 重新加载</view>
   </view>

@@ -76,29 +76,29 @@ onShareAppMessage(()=>{
 </script>
 <template>
   <view class="office">
-    <view v-if="exited" class="sheet">已退出社群</view>
-    <view v-if="error" class="sheet"><view class="note">{{ error }}</view><button class="link" @click="load">重新核对</button></view>
-    <view v-if="info" class="sheet">
+    <view v-if="exited" class="office-card">已退出社群</view>
+    <view v-if="error" class="office-card"><view class="note">{{ error }}</view><button class="office-btn link" @click="load">重新核对</button></view>
+    <view v-if="info" class="office-card">
       <view class="title">{{ info.name }}</view>
       <view class="desc">{{ names[info.join] }} · {{ info.joined ? info.registered ? '正式在册会员' : '普通成员' : '未加入' }}</view>
-      <button v-if="info.joined" class="primary" :disabled="busy" @click="action('enter')">进入社群首页</button>
+      <button v-if="info.joined" class="office-btn primary" :disabled="busy" @click="action('enter')">进入社群首页</button>
       <view v-else-if="info.state==='pending'" class="desc">申请审核中。通过后可查看社群内部内容。</view>
       <template v-else-if="info.join !== 'invitation' || info.invitation">
         <view v-if="info.state==='rejected'" class="note">上次申请未通过，可以重新申请。</view>
         <view class="desc">加入后成为普通成员。在册资格需另行申请。</view>
-        <button class="primary" :disabled="busy" @click="action('join')">{{ info.join==='review' ? '确认提交入群申请' : '确认加入社群' }}</button>
+        <button class="office-btn primary" :disabled="busy" @click="action('join')">{{ info.join==='review' ? '确认提交入群申请' : '确认加入社群' }}</button>
       </template>
       <view v-else class="desc">需通过有效邀请加入。</view>
-      <button v-if="info.canLeave" class="link" :disabled="busy" @click="action('leave')">退出社群</button>
+      <button v-if="info.canLeave" class="office-btn link" :disabled="busy" @click="action('leave')">退出社群</button>
     </view>
-    <view v-if="info?.canInvite" class="sheet">
+    <view v-if="info?.canInvite" class="office-card">
       <view class="title">邀请加入社群</view>
-      <button v-if="!invite" class="primary" :disabled="busy" @click="action('invite')">获取邀请码</button>
+      <button v-if="!invite" class="office-btn primary" :disabled="busy" @click="action('invite')">获取邀请码</button>
       <template v-else>
         <view class="desc">{{ invite.scene }}</view>
-        <button class="link" @click="copyCode">复制邀请码</button>
-        <button open-type="share" class="primary">发给微信好友</button>
-        <button v-if="!invite.image" class="link" :disabled="busy" @click="action('qr')">生成邀请小程序码</button>
+        <button class="office-btn link" @click="copyCode">复制邀请码</button>
+        <button open-type="share" class="office-btn primary">发给微信好友</button>
+        <button v-if="!invite.image" class="office-btn link" :disabled="busy" @click="action('qr')">生成邀请小程序码</button>
         <image v-else :src="invite.image" mode="widthFix" style="width:100%" />
       </template>
     </view>

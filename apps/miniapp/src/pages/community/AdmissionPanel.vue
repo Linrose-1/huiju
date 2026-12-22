@@ -41,21 +41,21 @@ onMounted(()=>load())
 onUnmounted(()=>{ generation++ })
 </script>
 <template>
-  <view class="sheet">
+  <view class="office-card">
     <view class="title">入群审核</view>
     <view class="desc">通过后成为普通成员，不授予在册资格。</view>
     <view v-for="item in rows" :key="item.id" class="entry">
       <view>{{ item.name }} · {{ item.number }}</view>
       <view class="desc">{{ beijingTime(item.createdAt) }} · {{ item.invited ? '受邀申请' : '自主申请' }}</view>
-      <button class="link" :disabled="busy" @click="decide(item,true)">通过</button>
-      <button class="link" :disabled="busy" @click="decide(item,false)">拒绝</button>
+      <button class="office-btn link" :disabled="busy" @click="decide(item,true)">通过</button>
+      <button class="office-btn link" :disabled="busy" @click="decide(item,false)">拒绝</button>
     </view>
     <view v-if="busy" class="desc">正在处理…</view>
     <view v-else-if="error" class="note">{{ error }}</view>
     <view v-else-if="!rows.length" class="desc">暂无待审申请</view>
     <view v-else-if="!more" class="desc">已显示全部待审申请</view>
-    <button v-if="more" class="link" :disabled="busy" @click="load(true)">{{ error ? '重试加载' : '加载更多' }}</button>
-    <button class="link" :disabled="busy" @click="load()">刷新申请</button>
+    <button v-if="more" class="office-btn link" :disabled="busy" @click="load(true)">{{ error ? '重试加载' : '加载更多' }}</button>
+    <button class="office-btn link" :disabled="busy" @click="load()">刷新申请</button>
   </view>
 </template>
 <style scoped>

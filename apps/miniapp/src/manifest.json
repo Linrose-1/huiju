@@ -51,6 +51,7 @@
 	},
 	"mp-weixin": { /* 小程序特有相关 */
 		"appid": "wx0797ad5030ad418e",
+		"libVersion": "3.17.6",
 		"uniStatistics": { "enable": false },
 		"setting": {
 			"urlCheck": false

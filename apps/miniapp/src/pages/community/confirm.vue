@@ -38,16 +38,16 @@ onUnload(clear)
 </script>
 <template>
   <view class="office">
-    <view class="sheet">
+    <view class="office-card">
       <view v-if="result" class="title">{{ result }}</view>
-      <template v-else-if="error"><view class="note">{{ error }}</view><button class="link" @click="preview">重试</button></template>
+      <template v-else-if="error"><view class="note">{{ error }}</view><button class="office-btn link" @click="preview">重试</button></template>
       <template v-else-if="info">
         <view class="title">{{ info.binding ? '绑定平台后台账号' : '登录电脑端社群管理' }}</view>
         <view class="desc">当前微信会员 {{ info.member }}</view>
         <view v-if="info.binding">后台账号 {{ info.account }}</view>
         <view class="note">请确认是本人正在电脑上操作。请勿确认他人发来的二维码。</view>
-        <button class="primary" :disabled="busy" @click="confirm(true)">{{ info.binding ? '确认本人绑定' : '确认本人登录' }}</button>
-        <button class="link" :disabled="busy" @click="confirm(false)">取消</button>
+        <button class="office-btn primary" :disabled="busy" @click="confirm(true)">{{ info.binding ? '确认本人绑定' : '确认本人登录' }}</button>
+        <button class="office-btn link" :disabled="busy" @click="confirm(false)">取消</button>
       </template>
       <view v-else class="desc">正在核对登录信息…</view>
     </view>

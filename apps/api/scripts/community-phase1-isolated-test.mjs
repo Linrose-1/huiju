@@ -2,6 +2,8 @@ import 'reflect-metadata'
 import { checkSettlement,channel } from './community-settlement-checks.mjs'
 import { WechatPay } from '../dist/communities/wechat-pay.js'
 import { checkSubscriptions } from './community-subscription-checks.mjs'
+import { drizzle } from 'drizzle-orm/mysql2'
+import { allocateInviteCode } from '../dist/flow/invite-code.js'
 import { checkBoards } from './community-board-checks.mjs'
 import { checkTitles } from './community-title-checks.mjs'
 import { checkDelegation } from './community-delegation-checks.mjs'
@@ -58,10 +60,17 @@ try {
     if (path === '/admin/auth/login') result.cookie = res.headers.get('set-cookie').split(';')[0]
     return result
   }
+  const fixtures = drizzle(db)
+  async function insertMember(query, id, number, ...fields) {
+    await fixtures.transaction(async tx => {
+      await rows('SELECT id FROM members WHERE id=? FOR UPDATE', [root.id])
+      await rows(query, [id, number, await allocateInviteCode(tx), ...fields])
+    })
+  }
   async function member(seq) {
     const id = randomUUID(), number = 'U' + suffix + seq, token = randomBytes(32).toString('base64url')
-    await rows("INSERT INTO members(id,member_number,invite_code,inviter_member_id,display_name,avatar_url,avatar_set_by_user,name_set_by_user,bound_phone) VALUES (?,?,?,?,?,'/demo.png',1,1,?)",
-      [id, number, number, root.id, '试点会员' + seq, '1990000000' + seq])
+    await insertMember("INSERT INTO members(id,member_number,invite_code,inviter_member_id,display_name,avatar_url,avatar_set_by_user,name_set_by_user,bound_phone) VALUES (?,?,?,?,?,'/demo.png',1,1,?)",
+      id, number, root.id, '试点会员' + seq, '1990000000' + seq)
     await rows('INSERT INTO member_sessions(id,member_id,token_hash,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 15 MINUTE))', [randomUUID(), id, tokenHash(token)])
     return { id, number, headers: { authorization: 'Bearer ' + token } }
   }
@@ -339,9 +348,10 @@ try {
   console.log('1.6 passed: discovery, personal consent, invitations, admission race, rejection, cross-community denial, exit, immutable attribution and membership number')
   await checkDelegation({call,rows,admin,platform,operator,desk,review,pilot,a,b,owner,guest,current,guestDesk,applicant,other,member,publishedActivity,publishedPost})
   await checkTitles({a,b,call,rows,owner,current,applicant,guest,guestDesk,other,publishedActivity,publishedPost})
-  await checkBoards({app,a,b,call,rows,owner,current,applicant,guest,guestDesk,publishedActivity})
-  await checkSubscriptions({call,rows,platform,operator,owner,current,guest,member,a,b,pilot,second,pending})
+  await checkBoards({insertMember,app,a,b,call,rows,owner,current,applicant,guest,guestDesk,publishedActivity})
+  await checkSubscriptions({insertMember,call,rows,platform,operator,owner,current,guest,member,a,b,pilot,second,pending})
   await checkSettlement({call,rows,platform,owner,current,guest,pilot,second,module})
+  assert.equal((await rows("SELECT COUNT(*) n FROM members WHERE kind='member' AND (invite_code IS NULL OR invite_code NOT REGEXP '^[0-9]{6}$')"))[0].n, 0)
 } finally {
   await app?.close()
   await db.end()

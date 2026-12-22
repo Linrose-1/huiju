@@ -7,7 +7,7 @@ import { BoardRollup } from '../dist/communities/board-daily.js'
 import { dbTime,day,midnight,ranges } from '../dist/communities/board-period.js'
 
 // Disposable self-use fixtures only. Called after the host, database, user and server checks in the parent.
-export async function checkBoards({a,b,call,rows,owner,current,applicant,guest,guestDesk,publishedActivity:activity,app}) {
+export async function checkBoards({insertMember,a,b,call,rows,owner,current,applicant,guest,guestDesk,publishedActivity:activity,app}) {
   const base='/office/communities/'+a
   const query=(area,change={},actor=current,code=200,group=a)=>call('/office/communities/'+group+'/board',actor,
     {board:'chair',area,period:'week',...change},code)
@@ -53,7 +53,7 @@ export async function checkBoards({a,b,call,rows,owner,current,applicant,guest,g
   await rows("UPDATE activities SET lifecycle='published',cancelled_at=NULL,cancellation_reason=NULL,cancellation_registration_count=NULL WHERE id=?",[activity])
   const newMember=async seq=>{
     const person=randomUUID(),num=person.replaceAll('-','').slice(0,18)
-    await rows("INSERT INTO members(id,member_number,invite_code,display_name,inviter_member_id) VALUES (?,?,?,?,?)",[person,num,num,'演示'+seq,owner.id])
+    await insertMember("INSERT INTO members(id,member_number,invite_code,display_name,inviter_member_id) VALUES (?,?,?,?,?)",person,num,'演示'+seq,owner.id)
     return person
   }
   const people=[]

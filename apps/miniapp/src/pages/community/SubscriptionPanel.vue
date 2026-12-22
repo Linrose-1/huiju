@@ -149,7 +149,7 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
 </script>
 <template>
   <view class="sub">
-    <view class="row"><text class="title">订阅中心</text><button :disabled="busy" @click="run('view')">刷新订阅</button></view>
+    <view class="row"><text class="title">订阅中心</text><button class="plan-btn" :disabled="busy" @click="run('view')">刷新订阅</button></view>
     <template v-if="data">
       <view>{{data.name}} · {{data.status}} · 正式在册 {{data.used}} 人</view>
       <view v-for="(t,i) in periods" :key="t.id" class="card">
@@ -162,17 +162,17 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
       <view v-for="msg in data.alerts" :key="msg" class="warn">{{msg}}</view>
       <view class="note">提交申请不会自动扣费。对公转账核款后生效。</view>
       <view v-if="!quote" class="row">
-        <button v-for="a in available" :key="a" :class="{primary:a===action}" :disabled="busy" @click="choose(a)">{{actions[a]}}</button>
+        <button class="plan-btn" v-for="a in available" :key="a" :class="{primary:a===action}" :disabled="busy" @click="choose(a)">{{actions[a]}}</button>
       </view>
       <view v-if="action && !quote" class="card">
         <view v-if="action==='trial'">{{data.catalog.tiers[data.catalog.trialTier].name}} · {{data.catalog.days}} 天 · {{data.catalog.seats}} 人，每个社群限一次</view>
-        <view v-if="data.status==='待开通'">编号前缀（社群名称前两个字的拼音首字母）<input v-model="prefix" :maxlength="2" placeholder="例如 SH"/></view>
+        <view v-if="data.status==='待开通'">编号前缀（社群名称前两个字的拼音首字母）<input class="plan-input" v-model="prefix" :maxlength="2" placeholder="例如 SH"/></view>
         <template v-if="choosePlan">
-          <picker :disabled="busy" :range="tiers" :value="tier" @change="tier=Number($event.detail.value)"><view>套餐 · {{tiers[tier]}} ﹀</view></picker>
-          <picker :disabled="busy" :range="cycleOptions" :value="cycles.indexOf(months)" @change="months=cycles[Number($event.detail.value)]"><view>周期 · {{cycleOptions[cycles.indexOf(months)]}} ﹀</view></picker>
+          <picker class="plan-picker" :disabled="busy" :range="tiers" :value="tier" @change="tier=Number($event.detail.value)"><view>套餐 · {{tiers[tier]}} ﹀</view></picker>
+          <picker class="plan-picker" :disabled="busy" :range="cycleOptions" :value="cycles.indexOf(months)" @change="months=cycles[Number($event.detail.value)]"><view>周期 · {{cycleOptions[cycles.indexOf(months)]}} ﹀</view></picker>
         </template>
-        <label v-if="action!=='trial'" class="row">增购人数<input v-model="extra" :disabled="busy" type="number" :maxlength="8"/></label>
-        <button class="primary" :disabled="busy" @click="run('preview')">核算报价</button>
+        <label v-if="action!=='trial'" class="row">增购人数<input class="plan-input" v-model="extra" :disabled="busy" type="number" :maxlength="8"/></label>
+        <button class="plan-btn primary" :disabled="busy" @click="run('preview')">核算报价</button>
       </view>
       <view v-if="quote" class="card">
         <view class="title">{{data.pending?'待平台核款':'请核对办理条件'}}</view>
@@ -180,11 +180,11 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
         <view v-if="data.pending" class="note">订单号 {{quote.id}}</view>
         <view v-if="!data.pending" class="row">
           <view v-if="quote.months" class="row">
-            <button v-for="c in channels" :key="c" :class="{primary:channel===c}" @click="channel=c">{{labels[c]}}</button>
+            <button class="plan-btn" v-for="c in channels" :key="c" :class="{primary:channel===c}" @click="channel=c">{{labels[c]}}</button>
             <text v-if="!channels.length">暂未开放支付</text>
           </view>
-          <button class="primary" :disabled="busy || (!!quote.months && !channels.length)" @click="run('submit')">{{quote.months?'提交办理申请':'确认试用'}}</button>
-          <button :disabled="busy" @click="data.preview=undefined">返回修改</button>
+          <button class="plan-btn primary" :disabled="busy || (!!quote.months && !channels.length)" @click="run('submit')">{{quote.months?'提交办理申请':'确认试用'}}</button>
+          <button class="plan-btn" :disabled="busy" @click="data.preview=undefined">返回修改</button>
         </view>
         <view v-else>
           <view v-if="data.pendingChannel==='bank'">
@@ -192,28 +192,28 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
             <view v-if="pendingBank?.correction" class="warn">请补正后重新上传 · {{pendingBank.correction}}</view>
             <view v-if="submitted">已上传凭证，等待平台核款。</view>
             <view v-else>
-              <input v-model="payer" placeholder="原付款方" :maxlength="128"/>
-              <button :disabled="busy" @click="settle('proof',quote.id)">{{pendingBank?.correction?'重新提交凭证':'上传转账凭证'}}</button>
+              <input class="plan-input" v-model="payer" placeholder="原付款方" :maxlength="128"/>
+              <button class="plan-btn" :disabled="busy" @click="settle('proof',quote.id)">{{pendingBank?.correction?'重新提交凭证':'上传转账凭证'}}</button>
             </view>
           </view>
           <view v-else-if="data.pendingChannel==='wechat'" class="row">
-            <button v-if="data.catalog.billing?.wechat" class="primary" :disabled="busy" @click="settle('pay',quote.id)">微信支付</button>
-            <button :disabled="busy" @click="settle('query',quote.id)">查询到账</button>
+            <button v-if="data.catalog.billing?.wechat" class="plan-btn primary" :disabled="busy" @click="settle('pay',quote.id)">微信支付</button>
+            <button class="plan-btn" :disabled="busy" @click="settle('query',quote.id)">查询到账</button>
           </view>
           <view v-else>请联系平台人工办理。</view>
-          <button v-if="!submitted" :disabled="busy" @click="run('close')">关闭未收款订单</button>
+          <button class="plan-btn" v-if="!submitted" :disabled="busy" @click="run('close')">关闭未收款订单</button>
         </view>
       </view>
     </template>
     <template v-if="data">
       <view v-if="data.owner && data.status==='已归档' && !waiting && data.recovery!=='approved'" class="card">
         归档后须核实身份、归属和数据可恢复性。通过后方可重新购买。
-        <input v-model="reason" placeholder="归属与恢复说明" :maxlength="200"/>
-        <button :disabled="busy" @click="settle('restore')">申请恢复</button>
+        <input class="plan-input" v-model="reason" placeholder="归属与恢复说明" :maxlength="200"/>
+        <button class="plan-btn" :disabled="busy" @click="settle('restore')">申请恢复</button>
       </view>
       <view v-if="data.owner && !waiting && data.current?.months && !data.until" class="row">
-        <button :disabled="busy" @click="settle('refundPreview',undefined,'whole')">核算整体退订</button>
-        <button v-if="data.next" :disabled="busy" @click="settle('refundPreview',undefined,'future')">核算取消下期</button>
+        <button class="plan-btn" :disabled="busy" @click="settle('refundPreview',undefined,'whole')">核算整体退订</button>
+        <button class="plan-btn" v-if="data.next" :disabled="busy" @click="settle('refundPreview',undefined,'future')">核算取消下期</button>
       </view>
       <view v-if="data.refund" class="card">
         <view class="title">{{labels[data.refund.kind]}} · 可退 {{money(data.refund.total)}}</view>
@@ -222,9 +222,9 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
         </view>
         <view v-if="data.refund.parts.length">
           <view class="warn">{{impact}}</view>
-          <input v-model="reason" placeholder="补充说明（选填）" :maxlength="200"/>
+          <input class="plan-input" v-model="reason" placeholder="补充说明（选填）" :maxlength="200"/>
           <view @click="disputed=!disputed">{{disputed?'☑':'□'}} 有争议，转人工</view>
-          <button :disabled="busy" @click="settle(extraReview?'supplement':'request',extraReview,data.refund.kind==='whole'?'whole':'future')">{{extraReview?'确认补充明细':'确认申请'}}</button>
+          <button class="plan-btn" :disabled="busy" @click="settle(extraReview?'supplement':'request',extraReview,data.refund.kind==='whole'?'whole':'future')">{{extraReview?'确认补充明细':'确认申请'}}</button>
         </view>
         <view v-else>无补充明细</view>
       </view>
@@ -234,13 +234,13 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
         <view v-if="r.lines.length">申请 {{money(r.total)}} · 已退 {{money(r.returned)}} <text v-if="r.state==='approved'">· 未退 {{money(r.total-r.returned)}}</text></view>
         <view v-for="l in r.lines" :key="l.id" class="note">{{l.order}} · {{labels[l.channel]}} · {{money(l.amount)}} · {{labels[l.state]}} {{l.note}} {{l.paidAt}}</view>
         <view v-if="data.owner && r.state==='waiting'" class="row">
-          <button v-if="r.kind==='whole'" :disabled="busy" @click="settle('refundPreview',r.id,'whole')">核对新增到账</button>
-          <button :disabled="busy" @click="settle('withdraw',r.id)">撤回申请</button>
+          <button class="plan-btn" v-if="r.kind==='whole'" :disabled="busy" @click="settle('refundPreview',r.id,'whole')">核对新增到账</button>
+          <button class="plan-btn" :disabled="busy" @click="settle('withdraw',r.id)">撤回申请</button>
         </view>
       </view>
     </template>
     <view v-if="notice">{{notice}}</view>
-    <view v-if="error" class="warn">{{error}}<button :disabled="busy" @click="run('view',appendFailed)">重新加载</button></view>
+    <view v-if="error" class="warn">{{error}}<button class="plan-btn" :disabled="busy" @click="run('view',appendFailed)">重新加载</button></view>
     <view class="title">订单记录</view>
     <template v-if="data">
       <view v-for="o in data.orders" :key="o.quote.id" class="order" @click="expanded=expanded===o.quote.id?'':o.quote.id">
@@ -251,8 +251,8 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
           <view v-else>
             <view class="warn">订单已关闭，仅已转账时补交凭证，请勿再次转账。</view>
             <view v-if="o.correction">补正原因 · {{o.correction}}</view>
-            <input v-model="latePayers[o.quote.id]" placeholder="原付款方" :maxlength="128"/>
-            <button :disabled="busy" @click="settle('proof',o.quote.id)">{{o.correction?'重新提交凭证':'补交转账凭证'}}</button>
+            <input class="plan-input" v-model="latePayers[o.quote.id]" placeholder="原付款方" :maxlength="128"/>
+            <button class="plan-btn" :disabled="busy" @click="settle('proof',o.quote.id)">{{o.correction?'重新提交凭证':'补交转账凭证'}}</button>
           </view>
         </view>
         <view v-if="expanded===o.quote.id" class="detail">{{itemText(o.quote)}}<view>订单号 {{o.quote.id}}</view><view v-if="o.received!==null">实收 {{money(o.received)}}</view></view>
@@ -264,5 +264,5 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
 </template>
 <style scoped>
 .sub{font-size:28rpx;color:#173f36;line-height:1.75;overflow-wrap:anywhere}.title{font-size:31rpx;font-weight:650;margin:18rpx 0}.row{display:flex;flex-wrap:wrap;gap:16rpx;align-items:center;margin:18rpx 0}.card{padding:22rpx;background:#f1f7f4;border-radius:20rpx;margin:16rpx 0}.note{font-size:25rpx;color:#59736a;margin:12rpx 0}.warn{color:#97530c}.detail{white-space:pre-line;padding:12rpx 0}.order{border-top:1rpx solid #d8e2df;padding:18rpx 0}
-button{min-height:84rpx;font-size:28rpx;line-height:84rpx;background:#e5f3ed;color:#17634f;margin:0;padding:0 22rpx}button.primary{background:#18654f;color:white}input,picker{background:white;border-radius:12rpx;line-height:82rpx;padding:0 16rpx;margin:10rpx 0}input{width:210rpx;height:82rpx}
+.plan-btn{min-height:84rpx;font-size:28rpx;line-height:84rpx;background:#e5f3ed;color:#17634f;margin:0;padding:0 22rpx}.plan-btn.primary{background:#18654f;color:white}.plan-input,.plan-picker{background:white;border-radius:12rpx;line-height:82rpx;padding:0 16rpx;margin:10rpx 0}.plan-input{width:210rpx;height:82rpx}
 </style>

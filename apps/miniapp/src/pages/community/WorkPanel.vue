@@ -145,19 +145,19 @@ if (props.initial) {
 }
 </script>
 <template>
-  <view v-if="menu.length" class="sheet">
+  <view v-if="menu.length" class="office-card">
     <view class="title">日常管理</view>
     <view v-for="group in menu" :key="group.area" class="bar">
       <text class="area">{{ group.area }}</text>
-      <button v-for="link in group.links" :key="link.section" :disabled="busy" :class="{primary:section===link.section || (link.section==='activity.roster' && section==='registrations')}" @click="choose(link.section)">{{ link.label }}</button>
+      <button class="office-btn" v-for="link in group.links" :key="link.section" :disabled="busy" :class="{primary:section===link.section || (link.section==='activity.roster' && section==='registrations')}" @click="choose(link.section)">{{ link.label }}</button>
     </view>
     <view v-if="section" class="entry">
       <view v-if="!target" class="bar">
-        <button v-if="upcoming" :disabled="busy" @click="choose('activity.list')">24 小时内开始 · 查看全部</button>
-        <button v-if="section==='registrations'" :disabled="busy" @click="choose('activity.roster')">返回场次</button>
-        <button :disabled="busy" @click="load()">刷新</button>
+        <button class="office-btn" v-if="upcoming" :disabled="busy" @click="choose('activity.list')">24 小时内开始 · 查看全部</button>
+        <button class="office-btn" v-if="section==='registrations'" :disabled="busy" @click="choose('activity.roster')">返回场次</button>
+        <button class="office-btn" :disabled="busy" @click="load()">刷新</button>
         <view v-if="section==='registrations'" class="bar">
-          <button v-for="s in rosterFilters" :key="s.key" :disabled="busy" :class="{primary:rosterStatus===s.key}" @click="rosterStatus=s.key;load()">{{s.label}}</button>
+          <button class="office-btn" v-for="s in rosterFilters" :key="s.key" :disabled="busy" :class="{primary:rosterStatus===s.key}" @click="rosterStatus=s.key;load()">{{s.label}}</button>
         </view>
       </view>
       <view v-if="note" class="desc">{{ note }}</view>
@@ -166,37 +166,37 @@ if (props.initial) {
         <view class="title">{{ verbs[target.action] }}</view>
         <view v-for="(value,index) in target.cells" :key="index">{{ columns[index] }} · {{ value }}</view>
         <image mode="widthFix" v-if="proof" class="picture" :src="proof" />
-        <textarea v-if="needReason" v-model="reason" placeholder="填写处理原因" :maxlength="500" />
+        <textarea class="office-textarea" v-if="needReason" v-model="reason" placeholder="填写处理原因" :maxlength="500" />
         <view class="bar">
-          <button v-if="target.action!=='paid'||proof" class="primary" :disabled="busy" @click="submit">{{ verbs[target.action] }}</button>
-          <button v-else :disabled="busy" @click="start(target)">重新加载凭证</button>
-          <button :disabled="busy" @click="close">返回列表</button>
+          <button v-if="target.action!=='paid'||proof" class="office-btn primary" :disabled="busy" @click="submit">{{ verbs[target.action] }}</button>
+          <button class="office-btn" v-else :disabled="busy" @click="start(target)">重新加载凭证</button>
+          <button class="office-btn" :disabled="busy" @click="close">返回列表</button>
         </view>
       </view>
       <view v-else-if="section==='fees.settings' && ready">
         <view class="bar">
-          <button :disabled="busy" :class="{primary:!paid}" @click="paid=false">免费入会</button>
-          <button :disabled="busy" :class="{primary:paid}" @click="paid=true">收费入会</button>
+          <button class="office-btn" :disabled="busy" :class="{primary:!paid}" @click="paid=false">免费入会</button>
+          <button class="office-btn" :disabled="busy" :class="{primary:paid}" @click="paid=true">收费入会</button>
         </view>
         <template v-if="paid">
           <view>每人会费（元）</view>
-          <input v-model="amount" placeholder="请输入金额" :maxlength="11" />
+          <input class="office-input" v-model="amount" placeholder="请输入金额" :maxlength="11" />
           <view>线下收款说明</view>
-          <textarea v-model="instructions" placeholder="请填写缴费方式及核对说明" :maxlength="1000" />
+          <textarea class="office-textarea" v-model="instructions" placeholder="请填写缴费方式及核对说明" :maxlength="1000" />
           <view>收款码</view>
           <image mode="widthFix" v-if="qr" :src="qr" class="picture" />
-          <button :disabled="busy" @click="pickImage">选择收款码</button>
+          <button class="office-btn" :disabled="busy" @click="pickImage">选择收款码</button>
         </template>
-        <view class="bar"><button :disabled="busy" class="primary" @click="saveFee">保存会费设置</button></view>
+        <view class="bar"><button :disabled="busy" class="office-btn primary" @click="saveFee">保存会费设置</button></view>
       </view>
       <template v-else-if="ready">
         <view v-for="row in rows" :key="row.id" class="entry">
           <view class="grid">
             <view v-for="(value,index) in row.cells" :key="index"><text class="desc">{{ columns[index] }} · </text>{{ value }}</view>
           </view>
-          <view v-if="row.action" class="bar"><button :disabled="busy" @click="start(row)">{{ row.action==='paid'?'核对凭证':verbs[row.action] }}</button></view>
+          <view v-if="row.action" class="bar"><button class="office-btn" :disabled="busy" @click="start(row)">{{ row.action==='paid'?'核对凭证':verbs[row.action] }}</button></view>
         </view>
-        <button v-if="more" :disabled="busy" @click="load(true)">{{error?'重试加载':'加载更多'}}</button>
+        <button class="office-btn" v-if="more" :disabled="busy" @click="load(true)">{{error?'重试加载':'加载更多'}}</button>
         <view v-else-if="!busy" class="desc">{{ rows.length?'已显示全部':'暂无记录' }}</view>
       </template>
       <view v-if="busy" class="desc">正在处理…</view>
@@ -206,9 +206,8 @@ if (props.initial) {
 </template>
 <style scoped>
 @import "./office.css";
-.sheet{overflow-wrap:anywhere;line-height:1.6}.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
-.entry{border-top:1px solid #e4ede7;padding:12px 0}.sheet button{cursor:pointer;margin:0;padding:6px 12px;font-size:14px;line-height:1.65;background:#f0f6f3;border:0;border-radius:8px;color:#186849}
-.sheet button::after{border:0}.sheet button.primary{background:#14684a;color:white}.sheet button.danger{background:#fff2ef;color:#9f3424}
-.sheet button[disabled]{opacity:.5}.sheet button:hover{filter:brightness(.96)}
-.area{font-weight:600;min-width:52px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:6px}.picture{display:block;width:100%;max-width:420px;margin:12px 0}.sheet textarea{display:block;width:100%;box-sizing:border-box;min-height:92px;margin:10px 0}
+.office-card{overflow-wrap:anywhere;line-height:1.6}.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+.entry{border-top:1px solid #e4ede7;padding:12px 0}.office-card .office-btn{margin:0;padding:6px 12px;font-size:14px;line-height:1.65;background:#f0f6f3;border:0;border-radius:8px;color:#186849}
+.office-card .office-btn::after{border:0}.office-card .office-btn.primary{background:#14684a;color:white}.office-card .office-btn.danger{background:#fff2ef;color:#9f3424}
+.area{font-weight:600;min-width:52px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:6px}.picture{display:block;width:100%;max-width:420px;margin:12px 0}.office-card .office-textarea{display:block;width:100%;box-sizing:border-box;min-height:92px;margin:10px 0}
 </style>
