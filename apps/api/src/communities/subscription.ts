@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
-import { and,desc,eq,isNotNull,ne } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
+import { and,desc,eq,isNotNull,ne,sql } from 'drizzle-orm'
 import { FlowDatabase,fail } from '../flow/common.js'
 import { catalogs,orders,terms,vouchers } from '../database/schema/subscriptions.js'
 import { openings,openingSettings } from '../database/schema/community-office.js'
@@ -28,6 +29,7 @@ function orderView(row:Order,termEnd:string|null,today:string,admin:boolean,proo
   const service=row.issue?'未生效':phase==='void'||stopped?'已终止':phase==='held'?'取消审核中':state==='pending'?'未办理':state==='closed'?'已关闭':(termEnd??quote.end)<today?'已结束':
     quote.start>today?'待生效':'生效中'
   return {quote,state,received,service,channel:row.channel,proof,issue:row.issue??undefined,
+    proofRevision:row.proofRevision??undefined,correction:row.correction??undefined,
     ...admin?{payer:row.payer??undefined,receipt:row.receipt??undefined}:{},created:displayTime(row.createdAt.getTime())}
 }
 
@@ -135,7 +137,8 @@ export class SubscriptionService {
     const response=async (preview?:PlanQuote)=>{
       const fresh=await periods(tx,id)
       const [waiting]=await tx.select().from(orders).where(pendingFor(id)).limit(1).for('share')
-      const list=await tx.select({order:orders,termEnd:terms.end,phase:terms.phase,stopped:terms.stopped,voucher:vouchers.id}).from(orders).leftJoin(terms,eq(terms.id,orders.termId)).leftJoin(vouchers,eq(vouchers.id,orders.id))
+      const list=await tx.select({order:orders,termEnd:terms.end,phase:terms.phase,stopped:terms.stopped,voucher:vouchers.id}).from(orders).leftJoin(terms,eq(terms.id,orders.termId)).leftJoin(vouchers,
+        and(eq(vouchers.communityId,orders.communityId),eq(vouchers.id,sql`coalesce(${orders.proofRevision},${orders.id})`)))
         .where(eq(orders.communityId,id)).orderBy(desc(orders.createdAt),desc(orders.id)).offset(input.offset).limit(input.limit+1).for('share')
       const alerts=fresh.until?[fresh.cause+' · '+(fresh.status==='已归档'?'已归档，须通过人工恢复审核后才可重新购买':'可自助恢复至 '+fresh.until)]:reminders(fresh,fresh.grace)
       if(fresh.until && owner && fresh.status==='保留期' && days(fresh.today,fresh.until)<=31)
@@ -155,9 +158,11 @@ export class SubscriptionService {
     const command=input.command
     if(command==='view'||command==='query') return response()
     const [old]=input.id?await tx.select().from(orders).where(and(eq(orders.id,input.id),eq(orders.communityId,id))).for('update'):[]
+    if(old?.channel==='bank' && ['proof','returnProof','reconcile','confirm','voucher'].includes(command)
+      && (input.proofRevision??null)!==old.proofRevision) return stale()
     if(command==='voucher') {
       if(!admin || !input.id) return fail('PROOF_DENIED','无权查阅凭证',403)
-      const [v]=await tx.select().from(vouchers).where(and(eq(vouchers.communityId,id),eq(vouchers.id,input.id)))
+      const [v]=await tx.select().from(vouchers).where(and(eq(vouchers.communityId,id),eq(vouchers.id,old?.proofRevision??input.id)))
       if(!v) return stale()
       extras.image=v.image
       return response()
@@ -171,11 +176,22 @@ export class SubscriptionService {
       extras.refund=await reviewAction(tx,id,actor,owner,input,s,policy,old)
       return response()
     }
+    if(command==='returnProof') {
+      if(!admin) return fail('PROOF_DENIED','仅平台可退回转账凭证',403)
+      const reason=input.reason?.trim()
+      if(old?.channel!=='bank'||!old.payer||old.receipt||!reason||!['pending','closed'].includes(old.state)) return stale()
+      // Retain the immutable previous image. The next submission must use this new revision.
+      const proofRevision=randomUUID()
+      await tx.update(orders).set({payer:null,correction:reason,proofRevision,updatedAt:new Date()}).where(eq(orders.id,old.id))
+      await record(tx,actor,'plan.proof.return',{order:old.id,previous:old.proofRevision??old.id,payer:old.payer,proofRevision,reason},id)
+      return response()
+    }
     if(command==='proof') {
-      if(admin || old?.channel!=='bank'||!input.payer?.trim()||old.receipt||old.payer) return stale()
-      await saveVoucher(tx,id,old.id,input.proof)
-      await tx.update(orders).set({payer:input.payer.trim()}).where(eq(orders.id,old.id))
-      await record(tx,actor,'plan.proof',{order:old.id},id)
+      if(admin || old?.channel!=='bank'||!input.payer?.trim()||old.receipt||old.payer||!['pending','closed'].includes(old.state)) return stale()
+      const voucher=old.proofRevision??old.id
+      await saveVoucher(tx,id,voucher,input.proof)
+      await tx.update(orders).set({payer:input.payer.trim(),correction:null,updatedAt:new Date()}).where(eq(orders.id,old.id))
+      await record(tx,actor,'plan.proof',{order:old.id,voucher},id)
       return response()
     }
     if(command==='cover') {
@@ -188,8 +204,15 @@ export class SubscriptionService {
       return response()
     }
     if(command==='reconcile'||command==='confirm' && old?.channel==='bank') {
-      if(!admin || !old || old.channel==='wechat' || old.state==='free' || (old.channel==='bank' && !old.payer) ||
+      if(!admin || !old || old.channel==='wechat' || old.state==='free' ||
         !input.reason?.trim() || !input.receipt || !input.received || !input.payer?.trim() || (old.payer && old.payer!==input.payer.trim())) return stale()
+      if(old.channel==='bank' && !old.payer) {
+        if(old.state!=='closed' || !input.proof) return stale()
+        const voucher=old.proofRevision??old.id
+        await saveVoucher(tx,id,voucher,input.proof)
+        await tx.update(orders).set({correction:null}).where(eq(orders.id,old.id))
+        await record(tx,actor,'plan.proof.late',{order:old.id,voucher,reason:input.reason},id)
+      }
       await collect(tx,old,input.receipt,input.received,input.payer.trim(),actor.adminId,input.reason)
       return response()
     }
@@ -214,7 +237,7 @@ export class SubscriptionService {
         eq(wechatIdentities.appId,this.pay.appId??''))).for('share')
       if(!identity || old.payer && old.payer!==identity.openId) return fail('PAYMENT_PAYER','请使用下单微信账号支付',403)
       extras.payment=await this.pay.prepay(old.id,old.quote.total,identity.openId)
-      await tx.update(orders).set({payer:identity.openId,poll:new Date()}).where(eq(orders.id,old.id))
+      await tx.update(orders).set({payer:identity.openId,poll:sql`UTC_TIMESTAMP(3)`}).where(eq(orders.id,old.id))
       return response()
     }
     if(input.command==='preview') {

@@ -16,7 +16,9 @@ const impact='当日计为已使用。整体退订获批立即停服，次日起
 const channel=ref<'wechat'|'bank'|'manual'>('manual')
 const payer=ref(''),reason=ref(''),disputed=ref(false),extraReview=ref<string>()
 const waiting=computed(()=>data.value?.reviews?.find(r=>r.state==='waiting'))
-const submitted=computed(()=>data.value?.orders.find(o=>o.quote.id===data.value?.pending?.id)?.proof)
+const pendingBank=computed(()=>data.value?.orders.find(o=>o.quote.id===data.value?.pending?.id))
+const submitted=computed(()=>pendingBank.value?.proof)
+const latePayers=ref<Record<string,string>>({})
 const channels=computed(()=> (['manual','bank','wechat'] as const).filter(k=>data.value?.catalog.billing?.[k]))
 const cycle=(m:number)=>m===12?'年付':m===3?'季付':m===1?'月付':'试用'
 const data=ref<Data>(),error=ref(''),notice=ref(''),busy=ref(false),expanded=ref('')
@@ -106,9 +108,13 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
   busy.value=true;error.value=notice.value='';appendFailed.value=false
   try {
     if(command==='refundPreview') extraReview.value=id
+    const order=data.value.orders.find(o=>o.quote.id===id)
+    const late=order?.state==='closed'
     if(command==='proof') {
-      if(!payer.value.trim()){error.value='请填写原付款方';return}
-      body.payer=payer.value
+      if(!order || order.channel!=='bank' || order.proof){error.value='请刷新并核对原订单';return}
+      body.payer=(late?latePayers.value[order.quote.id]:payer.value)?.trim()
+      if(!body.payer){error.value='请填写原付款方';return}
+      body.proofRevision=order.proofRevision
       body.proof=await choosePaymentProof()
     }
     if(command==='restore' && !body.reason){error.value='请填写归属和恢复申请说明';return}
@@ -118,7 +124,7 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
     }
     if(!['refundPreview','query','pay'].includes(command)) {
       const content=command==='restore'?'提交归档恢复审核，审核通过后仍需重新购买。':command==='withdraw'?'撤回申请，原期限不顺延。':
-        command==='proof'?'上传转账凭证，到账核实后生效。':labels[quote!.kind]+' · 可退 '+money(quote!.total)+'。'+impact
+        command==='proof'?[(late?'补交凭证，订单保持关闭，请勿重复付款。':'提交凭证，等待平台核款。'),id,body.payer].join(' · '):labels[quote!.kind]+' · 可退 '+money(quote!.total)+'。'+impact
       const ok=await new Promise<boolean>(resolve=>uni.showModal({title:data.value!.name,content,success:r=>resolve(r.confirm),fail:()=>resolve(false)}))
       if(!ok || !alive) return
     }
@@ -131,8 +137,10 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
       if(!alive) return
     }
     if(command!=='refundPreview') {
-      payer.value=reason.value='';disputed.value=false
-      notice.value=result.pendingChannel==='wechat'?'尚未确认到账，请先查询原订单，勿重复支付':'请核对最新记录。'
+      if(command==='proof' && id && late) delete latePayers.value[id]
+      else payer.value=''
+      reason.value='';disputed.value=false
+      notice.value=command==='proof'?'已提交凭证，等待平台核款，请勿重复转账。':result.pendingChannel==='wechat'?'尚未确认到账，请先查询原订单，勿重复支付':'请核对最新记录。'
     }
     action.value=undefined;data.value=result
   } catch(e) {if(alive) error.value=errorMessage(e)+'。请刷新核对原单。'}
@@ -181,10 +189,11 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
         <view v-else>
           <view v-if="data.pendingChannel==='bank'">
             <view>对公转账 · {{data.bankAccount}}，请注明订单号。</view>
+            <view v-if="pendingBank?.correction" class="warn">请补正后重新上传 · {{pendingBank.correction}}</view>
             <view v-if="submitted">已上传凭证，等待平台核款。</view>
             <view v-else>
               <input v-model="payer" placeholder="原付款方" :maxlength="128"/>
-              <button :disabled="busy" @click="settle('proof',quote.id)">上传转账凭证</button>
+              <button :disabled="busy" @click="settle('proof',quote.id)">{{pendingBank?.correction?'重新提交凭证':'上传转账凭证'}}</button>
             </view>
           </view>
           <view v-else-if="data.pendingChannel==='wechat'" class="row">
@@ -237,6 +246,15 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
       <view v-for="o in data.orders" :key="o.quote.id" class="order" @click="expanded=expanded===o.quote.id?'':o.quote.id">
         <view>{{actions[o.quote.action]}} · {{payment[o.state]}} · {{o.service}} · {{o.issue}} {{o.channel==='bank'?'对公':o.channel==='wechat'?'微信':'人工'}} ﹀</view>
         <view class="note">{{o.created}} · {{money(o.quote.total)}}</view>
+        <view v-if="o.channel==='bank' && o.state==='closed'" class="card" @click.stop>
+          <view v-if="o.proof">已补交凭证，等待平台核款。</view>
+          <view v-else>
+            <view class="warn">订单已关闭，仅已转账时补交凭证，请勿再次转账。</view>
+            <view v-if="o.correction">补正原因 · {{o.correction}}</view>
+            <input v-model="latePayers[o.quote.id]" placeholder="原付款方" :maxlength="128"/>
+            <button :disabled="busy" @click="settle('proof',o.quote.id)">{{o.correction?'重新提交凭证':'补交转账凭证'}}</button>
+          </view>
+        </view>
         <view v-if="expanded===o.quote.id" class="detail">{{itemText(o.quote)}}<view>订单号 {{o.quote.id}}</view><view v-if="o.received!==null">实收 {{money(o.received)}}</view></view>
       </view>
       <view v-if="!busy && !error" class="note">{{!data.orders.length?'暂无订单':data.hasMore?'上拉加载更多':'已显示全部订单'}}</view>

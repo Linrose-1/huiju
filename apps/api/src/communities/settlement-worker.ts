@@ -1,5 +1,5 @@
 import { Injectable,Logger,type OnModuleDestroy } from '@nestjs/common'
-import { and,eq,lte } from 'drizzle-orm'
+import { and,eq,lte,sql } from 'drizzle-orm'
 import { FlowDatabase } from '../flow/common.js'
 import { orders,refunds } from '../database/schema/subscriptions.js'
 import { displayTime } from './board-period.js'
@@ -8,7 +8,7 @@ import { lockOffice } from './handover.js'
 import { collect } from './collection.js'
 import { WechatPay } from './wechat-pay.js'
 
-const later=()=>new Date(Date.now()+120000)
+const later=()=>sql`DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 120 SECOND)`
 @Injectable()
 export class SettlementWorker implements OnModuleDestroy {
   private timer?:ReturnType<typeof setTimeout>
@@ -28,8 +28,8 @@ export class SettlementWorker implements OnModuleDestroy {
   onModuleDestroy(){this.stopped=true;clearTimeout(this.timer)}
   async poll() {
     const db=this.database.db
-    const payments=await db.select({id:orders.id}).from(orders).where(lte(orders.poll,new Date())).orderBy(orders.poll).limit(12)
-    const lines=await db.select({id:refunds.id}).from(refunds).where(lte(refunds.poll,new Date())).orderBy(refunds.poll).limit(12)
+    const payments=await db.select({id:orders.id}).from(orders).where(lte(orders.poll,sql`UTC_TIMESTAMP(3)`)).orderBy(orders.poll).limit(12)
+    const lines=await db.select({id:refunds.id}).from(refunds).where(lte(refunds.poll,sql`UTC_TIMESTAMP(3)`)).orderBy(refunds.poll).limit(12)
     const tasks=[...payments.map(o=>()=>this.query(o.id)),...lines.map(l=>()=>this.process(l.id))]
     for(let i=0;i<tasks.length;i+=4) {
       await Promise.all(tasks.slice(i,i+4).map(fn=>fn().catch(()=>Logger.warn('等待微信交易核对，未确认成功'))))
@@ -37,7 +37,7 @@ export class SettlementWorker implements OnModuleDestroy {
   }
   async refundNotice(request:string) {
     // Signatures authenticate the signal. Only a matching merchant lookup can change the ledger.
-    await this.database.db.update(refunds).set({poll:new Date()})
+    await this.database.db.update(refunds).set({poll:sql`UTC_TIMESTAMP(3)`})
       .where(and(eq(refunds.request,request),eq(refunds.state,'processing')))
   }
   async query(id:string) {
@@ -59,7 +59,7 @@ export class SettlementWorker implements OnModuleDestroy {
     // Claim before sending. A crash, timeout or lost reply always resumes by querying the same refund number.
     const task=await db.transaction(async tx=>{
       const [row]=await tx.select({l:refunds,o:orders}).from(refunds).innerJoin(orders,eq(orders.id,refunds.orderId))
-        .where(and(eq(refunds.id,id),lte(refunds.poll,new Date()))).for('update')
+        .where(and(eq(refunds.id,id),lte(refunds.poll,sql`UTC_TIMESTAMP(3)`))).for('update')
       if(!row || row.o.channel!=='wechat' || !['due','processing'].includes(row.l.state)) return
       await tx.update(refunds).set({state:'processing',poll:later()}).where(eq(refunds.id,id))
       await record(tx,{adminId:undefined},'refund.'+(row.l.state==='due'?'send':'query'),{id,request:row.l.request},row.o.communityId)

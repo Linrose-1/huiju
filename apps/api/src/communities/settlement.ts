@@ -1,5 +1,5 @@
 import { createHash,randomUUID } from 'node:crypto'
-import { and,desc,eq,inArray,isNotNull,ne,or } from 'drizzle-orm'
+import { and,desc,eq,inArray,isNotNull,ne,or,sql } from 'drizzle-orm'
 import sharp from 'sharp'
 import { orders,refunds,reviews,terms,vouchers } from '../database/schema/subscriptions.js'
 import { fail } from '../flow/common.js'
@@ -91,7 +91,7 @@ async function decide(tx:Tx,r:Review,state:'approved'|'denied'|'withdrawn',reaso
   for(const line of lines) {
     const due=approved && line.part.amount>0
     await tx.update(refunds).set({state:!approved?'cancelled':due?'due':'zero',
-      poll:due && line.part.channel==='wechat'?new Date():null}).where(eq(refunds.id,line.id))
+      poll:due && line.part.channel==='wechat'?sql`UTC_TIMESTAMP(3)`:null}).where(eq(refunds.id,line.id))
   }
 }
 
@@ -114,7 +114,7 @@ export async function reviewAction(tx:Tx,id:string,actor:Actor,owner:boolean,inp
     const key=randomUUID()
     await tx.insert(reviews).values({id:key,communityId:id,state:'approved',requested:s.today,kind:'unapplied',reason,decision:reason})
     await addParts(tx,key,[{order:old.id,channel:old.channel,amount:old.received,paid:old.received,returned:0,duration:0,remaining:0,explanation:'到账未生效，全额退回'}])
-    await tx.update(refunds).set({state:'due',poll:old.channel==='wechat'?new Date():null}).where(eq(refunds.reviewId,key))
+    await tx.update(refunds).set({state:'due',poll:old.channel==='wechat'?sql`UTC_TIMESTAMP(3)`:null}).where(eq(refunds.reviewId,key))
     await tx.update(orders).set({issue:'已转退款'}).where(eq(orders.id,old.id))
     await log(key,{order:old.id})
     return
@@ -190,7 +190,7 @@ export async function executeLine(tx:Tx,id:string,adminId:string,input:PlanReque
     await update({reviewer:adminId})
   } else if(command==='retry') {
     if(l.state!=='failed'||l.alternative) return changed()
-    await update({state:'due',request:randomUUID(),poll:wx?new Date():null,note:null})
+    await tx.update(refunds).set({state:'due',request:randomUUID(),poll:wx?sql`UTC_TIMESTAMP(3)`:null,note:null}).where(eq(refunds.id,l.id))
   } else {
     if((wx||l.alternative) && !l.reviewer) return changed()
     if(command==='failed') await update({state:'failed',note:reason})

@@ -54,6 +54,8 @@ export async function checkSettlement({call,rows,platform,owner,current,guest,pi
     const q=(await admin({command:'preview',...spec})).preview
     return admin({...spec,command:'submit',id:q.id,fingerprint:q.fingerprint,reason,payer,receipt:randomUUID(),received:q.total})
   }
+  // Failed previous runs can leave a non-default policy in the disposable database.
+  await change({review:'manual',bank:false,manual:true,wechat:false})
   await create('buy','bank',409)
   await change({bank:true,manual:false,account:'虚构单位 试验银行 000',wechat:true})
   await create('buy','manual',409)
@@ -65,8 +67,35 @@ export async function checkSettlement({call,rows,platform,owner,current,guest,pi
   await office({command:'voucher',id:q.id},403)
   assert.match((await admin({command:'voucher',id:q.id})).image,/^data:image\/jpeg/)
   await admin(paid,409,second.id)
+  await admin({command:'returnProof',id:q.id,reason})
+  const firstVersion=(await office(view)).orders[0].proofRevision
+  // Correction is finance-only. A stale submission or confirmation must not use the replacement evidence.
+  const wrong={...transfer,payer:'误填单位'}
+  await office({...wrong,proofRevision:firstVersion})
+  const back={proofRevision:firstVersion,command:'returnProof',id:q.id,reason:'请核对付款单位'}
+  await office(back,403)
+  await admin(back,409,second.id)
+  await admin({...back,reason:''},409)
+  const returned=(await admin(back)).orders[0]
+  const proofRevision=returned.proofRevision
+  assert.ok(proofRevision)
+  assert.equal(returned.proof,false)
+  assert.equal((await office(view)).orders[0].correction,back.reason)
+  await office(transfer,409)
+  transfer.proofRevision=proofRevision
+  await office(transfer)
+  await admin(back,409)
+  await admin(paid,409)
+  paid.proofRevision=proofRevision
+  assert.equal((await rows('SELECT id FROM plan_vouchers WHERE community_id=? AND id IN (?,?)',[id,q.id,proofRevision])).length,2)
+  assert.equal((await rows("SELECT id FROM community_events WHERE community_id=? AND action='plan.proof.return'",[id])).length,2)
+  await office({command:'voucher',id:q.id,proofRevision},403)
+  assert.match((await admin({command:'voucher',id:q.id,proofRevision})).image,/^data:image\/jpeg/)
+  await admin(paid,409,second.id)
   await change({manual:true,bank:false})
   await Promise.all([admin(paid),admin(paid)])
+  await admin({...back,proofRevision},409)
+  delete paid.proofRevision
   assert.equal((await office(view)).orders.length,1)
   const base='/office/communities/'+id
   const policy=await call(base+'/policy',owner)
@@ -217,5 +246,89 @@ export async function checkSettlement({call,rows,platform,owner,current,guest,pi
   assert.equal((await rows('SELECT COUNT(*) n FROM community_chairs WHERE community_id=?',[reserved.community_id]))[0].n,1)
   assert.equal((await call(home,guest,view)).owner,true)
   assert.equal((await call(route,guest,view)).status,'已开通')
+  // Recreate the same-day cancellation race on each collection path, independently of the renewal cases.
+  await change({manual:true,bank:true,account:'虚构单位 测试账户',wechat:true,review:'manual'})
+  for(const way of ['manual','bank','wechat']) {
+    const entry={...pilot,id:randomUUID(),name:'资金复验'+randomUUID().slice(0,8)}
+    await call(desk+'/pilot',platform,entry)
+    const [{community_id:group}]=await rows('SELECT community_id FROM community_openings WHERE id=?',[entry.id])
+    const finance=(body,status)=>admin(body,status,entry.id)
+    const member=(body,status=200)=>call('/office/communities/'+group+'/subscription',owner,body,status)
+    const spec={tier:0,months:1,action:'buy'}
+    const baseQuote=(await finance({...spec,command:'preview'})).preview
+    await finance({...spec,command:'submit',channel:'manual',payer,reason,receipt:randomUUID(),received:baseQuote.total,
+      id:baseQuote.id,fingerprint:baseQuote.fingerprint})
+    const add=async(channel)=>{
+      const params={...spec,action:'add',extra:3}
+      const order=(await member({...params,command:'preview'})).preview
+      await member({...params,command:'submit',id:order.id,fingerprint:order.fingerprint,channel})
+      return order
+    }
+    const queue=async()=>(await call(desk+'?billing=pending&limit=100',platform)).items.some(o=>o.id===entry.id)
+    if(way==='bank') {
+      for(const viaOffice of [true,false]) {
+        const c=await add('bank')
+        await finance({command:'close',id:c.id})
+        const register={command:'reconcile',payer,reason,id:c.id,receipt:randomUUID(),received:c.total}
+        await finance(register,409)
+        if(viaOffice) {
+          const ticket={command:'proof',id:c.id,payer,proof}
+          await member({...ticket,payer:'误填'})
+          assert.ok(await queue())
+          const returned=(await finance({command:'returnProof',reason,id:c.id})).orders.find(o=>o.quote.id===c.id)
+          register.proofRevision=returned.proofRevision
+          await member({...ticket,proofRevision:returned.proofRevision})
+          assert.ok(await queue())
+        } else register.proof=proof
+        const closed=await finance(register)
+        assert.equal(closed.orders.find(o=>o.quote.id===c.id).issue,'订单关闭后到账')
+        assert.equal(closed.current.extra,0)
+        const result=await finance({command:'returnPayment',id:c.id,reason})
+        const line=result.reviews.flatMap(r=>r.lines).find(l=>l.order===c.id)
+        assert.equal(line.amount,c.total)
+        await finance({...refund,id:line.id,received:c.total,receipt:randomUUID()})
+        assert.equal(await queue(),false)
+      }
+    }
+    const order=await add(way)
+    if(way==='bank') await member({command:'proof',id:order.id,payer,proof})
+    if(way==='wechat') await member({command:'pay',id:order.id})
+    const req={kind:'whole'},estimate=(await member({...req,command:'refundPreview'})).refund
+    const review=(await member({...req,command:'request',fingerprint:estimate.fingerprint})).reviews.find(r=>r.state==='waiting')
+    assert.equal((await finance({command:'approve',id:review.id,reason})).status,'保留期')
+    const collect={command:'reconcile',id:order.id,receipt:randomUUID(),payer,reason,received:order.total}
+    const arrive=()=>way==='wechat'?worker.query(order.id):finance(collect)
+    await Promise.all([arrive(),arrive()])
+    const held=await member(view)
+    assert.equal(held.current.extra,0)
+    assert.equal(held.status,'保留期')
+    const item=held.orders.find(o=>o.quote.id===order.id)
+    assert.equal(item.received,order.total)
+    assert.equal(item.issue,'服务状态变化')
+    assert.equal(item.service,'未生效')
+    const reverse={command:'returnPayment',id:order.id,reason}
+    await member(reverse,403)
+    await finance(reverse)
+    await finance(reverse,409)
+    const lines=(await member(view)).reviews.flatMap(r=>r.lines).filter(l=>l.order===order.id)
+    assert.equal(lines.length,1)
+    assert.equal(lines[0].amount,order.total)
+    assert.equal(lines[0].state,'due')
+    if(way==='wechat') {
+      const before=sent.length
+      await assert.rejects(worker.process(lines[0].id),/simulated/)
+      await rows('UPDATE plan_refunds SET poll=UTC_TIMESTAMP(3) WHERE id=?',[lines[0].id])
+      await worker.process(lines[0].id)
+      await worker.process(lines[0].id)
+      assert.equal(sent.length,before+1)
+    } else await finance({...refund,id:lines[0].id,received:order.total,receipt:randomUUID()})
+    const final=await member(view)
+    const reversal=final.reviews.find(r=>r.lines.some(l=>l.order===order.id))
+    assert.equal(reversal.kind,'unapplied')
+    assert.equal(reversal.returned,order.total)
+    assert.equal(final.current.extra,0)
+  }
+  await change(initial.billing)
+  console.log('6.4 regression passed: proof correction, closed bank receipts, stale requests, delayed payments after termination × 3')
   console.log('6.1–6.4 passed: bank, WeChat stub, concurrent replay, threshold, supplement, refusal, partial failure, timeout query, retention and archive restoration')
 }

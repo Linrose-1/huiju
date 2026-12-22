@@ -38,7 +38,9 @@ export class OpeningService {
       .from(openings).innerJoin(members, eq(members.id, openings.applicantId))
       .where(and(applicantId ? eq(openings.applicantId, applicantId) : undefined, page.state ? eq(openings.state, page.state) : undefined,
         pendingBilling?or(exists(tx.select({id:orders.id}).from(orders)
-          .where(and(eq(orders.communityId,openings.communityId),or(eq(orders.state,'pending'),and(isNotNull(orders.issue),ne(orders.issue,'已转退款')))))),
+          .where(and(eq(orders.communityId,openings.communityId),or(eq(orders.state,'pending'),
+            and(eq(orders.state,'closed'),eq(orders.channel,'bank'),isNotNull(orders.payer)),
+            and(isNotNull(orders.issue),ne(orders.issue,'已转退款')))))),
           exists(tx.select({id:reviews.id}).from(reviews).leftJoin(refunds,eq(refunds.reviewId,reviews.id))
             .where(and(eq(reviews.communityId,openings.communityId),or(eq(reviews.state,'waiting'),inArray(refunds.state,['due','processing','failed'])))))):undefined))
       .orderBy(desc(openings.updatedAt), desc(openings.id)).limit(page.limit + 1).offset(page.offset)

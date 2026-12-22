@@ -71,7 +71,7 @@ export async function collect(tx:Tx,o:typeof orders.$inferSelect,receipt:string,
   if(o.state==='closed'||o.issue==='订单关闭后到账') issue='订单关闭后到账'
   else if(q.total!==received) issue='实收与应付不符'
   else if(o.channel==='wechat' && (o.payer!==payer || o.issue==='微信付款方不符')) issue='微信付款方不符'
-  else if(s.paused || (s.waiting?.kind==='future' && q.action!=='add') || (s.status==='已归档' && s.recovery!=='approved')) issue='服务状态变化'
+  else if(s.paused || (s.until && q.action!=='buy') || (s.waiting?.kind==='future' && q.action!=='add') || (s.status==='已归档' && s.recovery!=='approved')) issue='服务状态变化'
   else {
     const [c]=await tx.select().from(catalogs).where(eq(catalogs.version,q.version))
     try {

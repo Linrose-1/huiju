@@ -393,6 +393,13 @@
       "when": 1797917466021,
       "tag": "0055_settlement",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "5",
+      "when": 1797922501677,
+      "tag": "0056_bank_proof_revision",
+      "breakpoints": true
     }
   ]
 }

@@ -39,7 +39,7 @@ export function price(scope:string,s:Periods,c:PlanCatalog,input:PlanRequest,pla
   let tier=input.tier??0,months=input.months??1,quantity=input.extra??0
   let start=today,end:string,paidEnd:string|null=null,base:number,extra=quantity,gift=0,unit=0,amount=0,discount=0
   let name:string,duration=0,billed=0
-  const active=current && current.end>=today
+  const active=current && current.end>=today && s.status!=='保留期' && s.status!=='已归档'
   if(action==='trial' || action==='extend') {
     months=quantity=extra=0
     if(action==='trial') {

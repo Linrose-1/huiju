@@ -37,8 +37,9 @@ export class PlanCatalog {
   tiers!:PlanTier[]
 }
 const actions=['trial','extend','buy','renew','add','next'] as const
-const commands=['view','preview','submit','confirm','close','reconcile','proof','pay','query','refundPreview','request','supplement','withdraw','approve','deny','restore','settle','failed','retry','alternative','verify','voucher','returnPayment','cover'] as const
+const commands=['view','preview','submit','confirm','close','reconcile','proof','returnProof','pay','query','refundPreview','request','supplement','withdraw','approve','deny','restore','settle','failed','retry','alternative','verify','voucher','returnPayment','cover'] as const
 export class PlanRequest extends PageQuery {
+  @Opt() @IsOptional() @IsUUID('4') proofRevision?:string
   @Opt({enum:channels}) @IsOptional() @IsIn(channels) channel?:typeof channels[number]
   @Opt({enum:['whole','future']}) @IsOptional() @IsIn(['whole','future']) kind?:'whole'|'future'
   @Opt() @IsOptional() @IsString() @MaxLength(128) payer?:string
@@ -128,6 +129,8 @@ export class PaymentParams {
   @P() paySign!:string
 }
 export class PlanOrder {
+  @Opt() proofRevision?:string
+  @Opt() correction?:string
   @P() channel!:string
   @Opt() issue?:string
   @Opt() payer?:string

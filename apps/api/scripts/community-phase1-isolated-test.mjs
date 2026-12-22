@@ -141,6 +141,15 @@ try {
   const expired = await call('/office/code', null, {})
   await rows('UPDATE office_login_tickets SET expires_at=UTC_TIMESTAMP() WHERE polling_hash=SHA2(?,256)', [expired.secret])
   await call('/office/confirm', owner, { scene, accept: true }, 409)
+  await call('/office/preview', owner, { scene }, 409)
+  await call('/office/poll', null, { secret: expired.secret }, 409)
+  for (const confirmed of [false, true]) {
+    const edge = await call('/office/code', null, {})
+    if (confirmed) await call('/office/confirm', owner, { scene, accept: true })
+    await rows('UPDATE office_login_tickets SET expires_at=UTC_TIMESTAMP(3) WHERE polling_hash=SHA2(?,256)', [edge.secret])
+    if (!confirmed) await Promise.all(Array.from({length: 4}, () => call('/office/confirm', owner, { scene, accept: true }, 409)))
+    await call('/office/poll', null, { secret: edge.secret }, 409)
+  }
   const link = await call(binding + '/code', platform, {})
   const poll = { secret: link.secret }
   const bindingPreview = await call('/office/preview', owner, { scene })

@@ -14,7 +14,7 @@ const blank=()=>({reason:'',payer:'',receipt:'',paidAt:'',amount:'',disputed:fal
 const form=ref(blank()),image=ref(''),view=ref(''),extra=ref<string>(),saving=ref(false)
 const draft=billingDraft('settlement:'+props.scope)
 const pending=computed(()=>props.data.reviews?.find(r=>r.state==='waiting'))
-const cash=computed(()=>props.data.orders.filter(o=>o.channel!=='wechat' && o.state==='pending'||o.issue && o.issue!=='已转退款'||o.state==='closed' && o.channel!=='wechat' && props.platform))
+const cash=computed(()=>props.data.orders.filter(o=>o.channel!=='wechat' && o.state==='pending'||o.issue && o.issue!=='已转退款'||o.state==='closed' && (o.channel==='bank' || o.channel==='manual' && props.platform)))
 const draftValue=()=>({...form.value})
 watch(draftValue,v=>{if(props.platform && !saving.value) draft.save(v)},{flush:'sync'})
 onMounted(async()=>{
@@ -37,7 +37,11 @@ async function act(command:Input['command'],id?:string,kind?:Input['kind'],line?
   const body:Input={offset:0,limit:10,command,id,kind,reason:f.reason||undefined}
   if(command==='refundPreview') extra.value=id
   if(command==='request'||command==='supplement') Object.assign(body,{fingerprint:r?.fingerprint,disputed:f.disputed})
-  if(command==='proof'||command==='settle') body.proof=image.value
+  const late=line?.channel==='bank' && line.state==='closed'
+  const bankSlip=command==='reconcile' && late && !line.proof
+  if(line?.proofRevision) body.proofRevision=line.proofRevision
+  if(command==='proof' || command==='settle' || bankSlip) body.proof=image.value
+  if(command==='proof' && !f.payer) return ElMessage.error('请填写原付款方')
   if(command==='proof'||command==='reconcile'||command==='settle') body.payer=line?.payer||f.payer
   if(command==='settle') body.paidAt=f.paidAt
   if(command==='cover') {
@@ -49,15 +53,17 @@ async function act(command:Input['command'],id?:string,kind?:Input['kind'],line?
     body.received=line?.received??Math.round(Number(f.amount)*100)
     if(!body.receipt||!body.received||!body.payer) return ElMessage.error('请填写付款方、实际金额和流水')
   }
-  if(['cover','approve','deny','restore','reconcile','settle','failed','alternative','verify','returnPayment','retry'].includes(command) && !f.reason)
+  if(['returnProof','cover','approve','deny','restore','reconcile','settle','failed','alternative','verify','returnPayment','retry'].includes(command) && !f.reason)
     return ElMessage.error('请先在办理信息中填写原因或核查依据')
-  if(['settle','proof'].includes(command) && !body.proof) return ElMessage.error('请先选择凭证')
+  if((bankSlip || ['settle','proof'].includes(command)) && !body.proof) return ElMessage.error('请先选择凭证')
   if(command==='settle' && !body.paidAt) return ElMessage.error('请填写实际退款时间')
   saving.value=true
   try {
     if(!['refundPreview','voucher'].includes(command)) {
       const action:Record<string,string>={cover:'确认仅收名额差价，补足额度并生效',withdraw:'撤回申请',request:impact,supplement:'确认补充退费',approve:'审核通过，退订将停服，微信退款将提交渠道',deny:'拒绝申请',
-        restore:'已核实申请人身份，提交恢复申请',proof:'上传转账凭证，等待平台核实到账',settle:'确认已线下退款并登记凭证',reconcile:'确认实际到账，按原订单办理',
+        restore:'已核实申请人身份，提交恢复申请',returnProof:'退回凭证，请付款方按原因补正。原凭证保留，暂不核款',
+        proof:late?'补交已转账凭证，原订单保持关闭，请勿重复付款':'上传转账凭证，等待平台核实到账',
+        settle:'确认已线下退款并登记凭证',reconcile:late?'登记关单后到账，转异常核对，不开通服务':'确认实际到账，按原订单办理',
         failed:'记录明确退款失败',retry:'确认原退款失败，重试未退部分',alternative:'提交替代收款信息',verify:'已复核原付款方、原路不可用原因和替代收款信息',returnPayment:'退回未生效实收款'}
       const amount=body.received??(command==='request'||command==='supplement'?r?.total:undefined)
       const msg=[props.data.name,action[command],amount!=null?money(amount):'',id,body.payer,body.receipt,body.reason].filter(Boolean).join(' · ')
@@ -69,6 +75,8 @@ async function act(command:Input['command'],id?:string,kind?:Input['kind'],line?
     else if(command!=='refundPreview') {
       form.value=blank();image.value='';view.value=''
       if(props.platform) draft.save(undefined)
+      if(command==='returnProof') ElMessage.success('已退回，等待付款方补正')
+      if(command==='proof') ElMessage.success('凭证已提交，请等待财务核款')
     }
   } finally {saving.value=false}
 }
@@ -92,10 +100,13 @@ async function act(command:Input['command'],id?:string,kind?:Input['kind'],line?
         {{labels[o.channel]}} · {{o.quote.id}} · 应收 {{money(o.quote.total)}} {{o.state==='closed'?'已关闭，限晚到账登记':''}}
         <p v-if="o.issue">{{o.issue}} · 实收 {{money(o.received || 0)}}，请勿重复支付</p>
         <p v-if="o.payer">{{o.payer}} {{o.receipt}}</p>
-        <el-button v-if="platform && o.proof" @click="act('voucher',o.quote.id)">查看转账凭证</el-button>
-        <el-button v-if="!platform && !o.proof && o.channel==='bank'" @click="act('proof',o.quote.id)">上传转账凭证</el-button>
-        <span v-if="!platform && o.proof">凭证已交，等待核款</span>
-        <el-button v-if="platform && (o.proof || o.channel==='manual') && o.channel!=='wechat'" @click="act('reconcile',o.quote.id,undefined,o)">{{o.issue?'按原实收重核':'确认到账'}}</el-button>
+        <p v-if="o.correction">请补正后重新上传 · {{o.correction}}</p>
+        <p v-if="o.state==='closed' && o.channel==='bank' && !o.proof">{{platform?'核实晚到账后，填写实收信息并上传银行回单。':'仅已转账时补交凭证，请勿再次转账。'}}</p>
+        <el-button v-if="platform && o.proof" @click="act('voucher',o.quote.id,undefined,o)">查看转账凭证</el-button>
+        <el-button v-if="platform && o.channel==='bank' && o.proof && !o.receipt" @click="act('returnProof',o.quote.id,undefined,o)">退回补正</el-button>
+        <el-button v-if="!platform && !o.proof && o.channel==='bank'" @click="act('proof',o.quote.id,undefined,o)">{{o.correction?'重新提交凭证':o.state==='closed'?'补交转账凭证':'上传转账凭证'}}</el-button>
+        <span v-if="!platform && o.proof && !o.issue">凭证已交，等待核款</span>
+        <el-button v-if="platform && (o.proof || o.channel==='manual' || o.state==='closed') && o.channel!=='wechat'" @click="act('reconcile',o.quote.id,undefined,o)">{{o.state==='closed'?'登记晚到账':o.issue?'按原实收重核':'确认到账'}}</el-button>
         <el-button v-if="platform && o.channel==='wechat' && o.issue" @click="act('reconcile',o.quote.id,undefined,o)">按原实收重核</el-button>
         <p v-if="platform && o.issue?.includes('额度不足') && data.used>o.quote.base+o.quote.extra && o.quote.unit && data.catalog.billing?.manual">
           仅补 {{data.used-o.quote.base-o.quote.extra}} 人，共 {{money((data.used-o.quote.base-o.quote.extra)*o.quote.unit)}}。

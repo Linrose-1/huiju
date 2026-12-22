@@ -27,6 +27,7 @@ export const orders=mysqlTable('plan_orders',{
   quote:json('quote').$type<PlanQuote>().notNull(),
   state:mysqlEnum('state',['pending','closed','paid','free']).notNull(),
   channel:mysqlEnum('channel',['manual','bank','wechat']).notNull().default('manual'),
+  proofRevision:uuid('proof_revision'),correction:varchar('proof_correction',{length:200}),
   payer:varchar('payer',{length:128}),issue:varchar('issue',{length:255}),
   poll:datetime('poll',{mode:'date',fsp:3}),
   received:int('received'),receipt:varchar('receipt',{length:80}),

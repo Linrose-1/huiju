@@ -5424,6 +5424,7 @@ export interface components {
             offset: number;
             /** @default 20 */
             limit: number;
+            proofRevision?: string;
             /** @enum {string} */
             channel?: "manual" | "bank" | "wechat";
             /** @enum {string} */
@@ -5433,7 +5434,7 @@ export interface components {
             paidAt?: string;
             disputed?: boolean;
             /** @enum {string} */
-            command: "view" | "preview" | "submit" | "confirm" | "close" | "reconcile" | "proof" | "pay" | "query" | "refundPreview" | "request" | "supplement" | "withdraw" | "approve" | "deny" | "restore" | "settle" | "failed" | "retry" | "alternative" | "verify" | "voucher" | "returnPayment" | "cover";
+            command: "view" | "preview" | "submit" | "confirm" | "close" | "reconcile" | "proof" | "returnProof" | "pay" | "query" | "refundPreview" | "request" | "supplement" | "withdraw" | "approve" | "deny" | "restore" | "settle" | "failed" | "retry" | "alternative" | "verify" | "voucher" | "returnPayment" | "cover";
             /** @enum {string} */
             action?: "trial" | "extend" | "buy" | "renew" | "add" | "next";
             tier?: number;
@@ -5566,6 +5567,8 @@ export interface components {
             billed: number;
         };
         PlanOrder: {
+            proofRevision?: string;
+            correction?: string;
             channel: string;
             issue?: string;
             payer?: string;

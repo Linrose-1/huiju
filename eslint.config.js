@@ -8,6 +8,15 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/recommended'],
   {
+    files: ['apps/miniapp/test/**/*.mjs', 'infra/deploy/community-showcase/*.mjs'],
+    languageOptions: { globals: { URL: 'readonly', structuredClone: 'readonly', console: 'readonly', process: 'readonly', Buffer: 'readonly' } },
+  },
+  {
+    files: ['docs/资源/youjudian-logo-v2/**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs', globals: { require: 'readonly', __dirname: 'readonly', console: 'readonly' } },
+    rules: { '@typescript-eslint/no-require-imports': ['error', { allow: ['^node:', '(^|/)sharp$'] }] },
+  },
+  {
     files: ['**/*.vue'],
     languageOptions: { parserOptions: { parser: tseslint.parser } },
   },

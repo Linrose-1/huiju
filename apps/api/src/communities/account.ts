@@ -148,9 +148,13 @@ export class OfficeAccount {
     }, { allowBasic: true, write: true }) : null
     const scene = 's' + randomBytes(12).toString('hex'), secret = randomBytes(32).toString('hex')
     const code = await this.wechat.communityCode(scene)
-    const expiresAt = new Date(Date.now() + 120000)
-    await this.database.db.delete(loginTickets).where(lt(loginTickets.expiresAt, new Date())).limit(100)
-    await this.database.db.insert(loginTickets).values({ sceneHash: digest(scene), pollingHash: digest(secret), sessionId, expiresAt })
+    // Issue, preview, confirm and consume against the same UTC clock, including the exact expiry millisecond.
+    await this.database.db.delete(loginTickets).where(lt(loginTickets.expiresAt, sql`UTC_TIMESTAMP(3)`)).limit(100)
+    const sceneHash = digest(scene)
+    await this.database.db.insert(loginTickets).values({ sceneHash, pollingHash: digest(secret), sessionId,
+      expiresAt: sql`DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 120 SECOND)` })
+    const [{ expiresAt }] = await this.database.db.select({ expiresAt: loginTickets.expiresAt }).from(loginTickets)
+      .where(eq(loginTickets.sceneHash, sceneHash))
     return { image: 'data:' + code.mimeType + ';base64,' + code.base64, secret, expiresAt: expiresAt.toISOString() }
   }
 
@@ -160,8 +164,8 @@ export class OfficeAccount {
       revoked: adminSessions.revokedAt, deadline: adminSessions.expiresAt }).from(loginTickets)
       .leftJoin(adminSessions, eq(adminSessions.id, loginTickets.sessionId))
       .leftJoin(adminCredentials, eq(adminCredentials.adminAccountId, adminSessions.adminAccountId))
-      .where(eq(loginTickets.sceneHash, digest(scene)))
-    if (!row || row.ticket.consumedAt || row.ticket.memberId || row.ticket.expiresAt <= new Date()
+      .where(and(eq(loginTickets.sceneHash, digest(scene)), gt(loginTickets.expiresAt, sql`UTC_TIMESTAMP(3)`)))
+    if (!row || row.ticket.consumedAt || row.ticket.memberId
       || (row.ticket.sessionId && (row.revoked || !row.deadline || row.deadline <= new Date()))) return expired()
     return { binding: !!row.ticket.sessionId, account: row.account ? mask(row.account) : '',
       member: mask(member.displayName!) + ' · 尾号 ' + member.memberNumber.slice(-4), expiresAt: row.ticket.expiresAt.toISOString() }
@@ -169,7 +173,7 @@ export class OfficeAccount {
   async confirm(input: OfficeConfirm, header?: string) {
     const member = await personal(this.identity, header)
     const result = await this.database.db.update(loginTickets).set(input.accept ? { memberId: member.id } : { consumedAt: new Date() })
-      .where(and(eq(loginTickets.sceneHash, digest(input.scene)), gt(loginTickets.expiresAt, new Date()),
+      .where(and(eq(loginTickets.sceneHash, digest(input.scene)), gt(loginTickets.expiresAt, sql`UTC_TIMESTAMP(3)`),
         isNull(loginTickets.memberId), isNull(loginTickets.consumedAt)))
     if (!result[0].affectedRows) return expired()
     return { ok: true }
@@ -178,9 +182,9 @@ export class OfficeAccount {
   async poll(input: OfficePoll, origin?: string, req?: AdminRequest): Promise<OfficePollDto> {
     checkOrigin(origin)
     const run = async (tx: Tx, adminId?: string): Promise<OfficePollDto> => {
-      const where = eq(loginTickets.pollingHash, digest(input.secret))
+      const where = and(eq(loginTickets.pollingHash, digest(input.secret)), gt(loginTickets.expiresAt, sql`UTC_TIMESTAMP(3)`))
       const [ticket] = await tx.select().from(loginTickets).where(where).for('update')
-      if (!ticket || ticket.consumedAt || ticket.expiresAt <= new Date() || !!ticket.sessionId !== !!req) return expired()
+      if (!ticket || ticket.consumedAt || !!ticket.sessionId !== !!req) return expired()
       if (req) {
         const [session] = await tx.select().from(adminSessions).where(eq(adminSessions.tokenHash, digest(readToken(req.headers.cookie))))
         if (session?.id !== ticket.sessionId) return expired()
@@ -198,7 +202,8 @@ export class OfficeAccount {
           await record(tx, { adminId }, 'account.bind', { memberId })
         }
       }
-      await tx.update(loginTickets).set({ consumedAt: new Date() }).where(where)
+      const consumed = await tx.update(loginTickets).set({ consumedAt: sql`UTC_TIMESTAMP(3)` }).where(where)
+      if (!consumed[0].affectedRows) return expired()
       return adminId ? { status: 'done' } : { status: 'done', ...await issue(tx, memberId) }
     }
     return req ? this.admin.withSession(context(req), (tx, actor) => run(tx, actor.id), { allowBasic: true, write: true })

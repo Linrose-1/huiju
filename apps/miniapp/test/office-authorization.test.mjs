@@ -14,7 +14,7 @@ function panel(name,variables,api,permissions=[],answers=[]) {
   const props=vue.reactive({group:'group-a',bottom:0,permissions})
   let dispose
   const messages=[]
-  const deps={vue:{...vue,onMounted:()=>{},onUnmounted:fn=>{dispose=fn}},'@/services/api':{api,errorMessage:e=>e.message}}
+  const deps={'@/services/wechat/subscribe':{choosePaymentProof:async()=> 'chosen-image'},vue:{...vue,onMounted:()=>{},onUnmounted:fn=>{dispose=fn}},'@/services/api':{api,errorMessage:e=>e.message}}
   const page={}
   new Function('exports','require','defineProps','defineEmits','uni',code)(page,key=>deps[key],()=>props,()=>()=>{},
     {showModal:async options=>{messages.push(options);const result={confirm:answers.shift()};options.success?.(result);return result}})
@@ -42,6 +42,27 @@ test('identity changes keep the main title first, exclude disabled entries and r
   await page.save()
   assert.deepEqual(calls,[['group-a',{version:7,ids:['b','a'],targets:[{memberId:'m',revision:8}]}]])
   assert.equal(page.editing.value,false)
+})
+
+test('closed bank orders resubmit only their own proof revision after confirmation',async()=>{
+  const calls=[]
+  const {page,messages}=panel('SubscriptionPanel','data,settle,latePayers,payer,error',{
+    subscription:async (group,input)=>{calls.push(input);return {orders:[]}},
+  },[],[false,true])
+  page.data.value={name:'示例',orders:[{quote:{id:'closed'},state:'closed',channel:'bank',proofRevision:'corrected'}]}
+  page.payer.value='另一张订单'
+  await page.settle('proof','closed')
+  assert.match(page.error.value,/付款方/)
+  page.latePayers.value.closed='已转账单位'
+  await page.settle('proof','closed')
+  assert.equal(calls.length,0)
+  assert.match(messages[0].content,/订单保持关闭.*closed.*已转账单位/)
+  await page.settle('proof','closed')
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].proofRevision,'corrected')
+  assert.equal(calls[0].payer,'已转账单位')
+  assert.equal(calls[0].proof,'chosen-image')
+  assert.equal(page.payer.value,'另一张订单')
 })
 
 test('zero refund still needs explicit shutdown confirmation and keeps the server fingerprint',async()=>{
