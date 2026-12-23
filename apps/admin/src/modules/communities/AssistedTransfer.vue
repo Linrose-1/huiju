@@ -8,6 +8,7 @@ const states = { invited:'待接收', review:'待平台审核', accepted:'交接
 const open = ref(false), rows = ref<Item[]>([]), more = ref(false), offset = ref(0), busy = ref(false), error = ref('')
 const empty = () => ({ communityId:'', number:'', evidence:'', contact:'', reason:'' })
 const form = ref(empty()), reviewing = ref<Item>(), checked = ref(false), editing = ref(false)
+defineExpose({ show() { open.value = true; editing.value = false; void list() } })
 const key = () => 'office:assist:' + session.account?.id + ':' + (reviewing.value?.id || 'intake')
 let alive = true
 onUnmounted(() => { alive = false })
@@ -59,7 +60,6 @@ async function send(approve: boolean) {
 }
 </script>
 <template>
-  <el-button @click="open=true; editing=false; list()">人工交接</el-button>
   <el-dialog v-model="open" title="负责人异常交接" width="min(750px,96vw)" :close-on-click-modal="false" :show-close="!busy">
     <el-alert v-if="error" type="error" :title="error" :closable="false" />
     <template v-if="editing">

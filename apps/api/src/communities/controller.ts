@@ -30,8 +30,9 @@ export class AdminOpeningController {
     return this.admin.withSession(context(req), async (tx, actor) => {
       if (!actor.openingAccess || actor.openingAccess === 'none') fail('ADMIN_FORBIDDEN','没有社群开户权限',403)
       if(page.billing && actor.role!=='super_admin') fail('ADMIN_FORBIDDEN','没有套餐管理权限',403)
-      const data = await this.openings.list(tx,page,undefined,page.billing==='pending')
-      if (actor.role === 'super_admin' || (actor.role === 'operator' && actor.openingAccess === 'review')) return data
+      const details = actor.role==='super_admin' || (actor.role==='operator' && actor.openingAccess==='review')
+      const data = await this.openings.list(tx,page,undefined,actor.role==='super_admin',!details)
+      if (details) return data
       return { ...data, items:data.items.map(row=>({...row,applicant:'',contact:'',memberNumber:'',reason:null,communityId:null})) }
     }, {allowBasic:true})
   }

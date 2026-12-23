@@ -275,6 +275,9 @@ export async function checkSettlement({call,rows,platform,owner,current,guest,pi
           const ticket={command:'proof',id:c.id,payer,proof}
           await member({...ticket,payer:'误填'})
           assert.ok(await queue())
+          const payments=(await call(desk+'?billing=payment&limit=100',platform)).items
+          assert.equal(payments.find(o=>o.id===entry.id).billingAction,'payment')
+          assert.ok(!(await call(desk+'?billing=refund&limit=100',platform)).items.some(o=>o.id===entry.id))
           const returned=(await finance({command:'returnProof',reason,id:c.id})).orders.find(o=>o.quote.id===c.id)
           register.proofRevision=returned.proofRevision
           await member({...ticket,proofRevision:returned.proofRevision})
@@ -286,7 +289,7 @@ export async function checkSettlement({call,rows,platform,owner,current,guest,pi
         const result=await finance({command:'returnPayment',id:c.id,reason})
         const line=result.reviews.flatMap(r=>r.lines).find(l=>l.order===c.id)
         assert.equal(line.amount,c.total)
-        await finance({...refund,id:line.id,received:c.total,receipt:randomUUID()})
+        await finance({...refund,id:line.id,received:c.total,receipt:randomUUID(),paidAt:displayTime(Date.now()).slice(0,16)})
         assert.equal(await queue(),false)
       }
     }
@@ -321,7 +324,7 @@ export async function checkSettlement({call,rows,platform,owner,current,guest,pi
       await worker.process(lines[0].id)
       await worker.process(lines[0].id)
       assert.equal(sent.length,before+1)
-    } else await finance({...refund,id:lines[0].id,received:order.total,receipt:randomUUID()})
+    } else await finance({...refund,id:lines[0].id,received:order.total,receipt:randomUUID(),paidAt:displayTime(Date.now()).slice(0,16)})
     const final=await member(view)
     const reversal=final.reviews.find(r=>r.lines.some(l=>l.order===order.id))
     assert.equal(reversal.kind,'unapplied')

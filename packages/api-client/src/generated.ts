@@ -3460,6 +3460,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/office/spaces/{id}/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PolicyController_roster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admissions/discover": {
         parameters: {
             query?: never;
@@ -5850,6 +5866,10 @@ export interface components {
             hasMore: boolean;
         };
         OpeningDto: {
+            /** @description 仅平台高级管理员可见的当前服务或收退款状态 */
+            subscriptionStatus?: string;
+            /** @enum {string} */
+            billingAction?: "payment" | "refund" | "recovery";
             id: string;
             version: number;
             name: string;
@@ -6030,6 +6050,10 @@ export interface components {
             id: string;
             name: string;
             registered: boolean;
+            /** @description 本人在本群可展示的当前职务，主要在前 */
+            titles: string[];
+            canViewRoster: boolean;
+            canInvite: boolean;
             circleName: string;
             version: number;
             /** @enum {string} */
@@ -6037,6 +6061,16 @@ export interface components {
         };
         SpaceListDto: {
             items: components["schemas"]["SpaceDto"][];
+            hasMore: boolean;
+        };
+        SpaceMemberDto: {
+            number: string;
+            name: string;
+            registered: boolean;
+            titles: string[];
+        };
+        SpaceRosterDto: {
+            items: components["schemas"]["SpaceMemberDto"][];
             hasMore: boolean;
         };
         DiscoveryItem: {
@@ -17167,7 +17201,9 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 state?: "pending" | "rejected" | "awaiting_payment" | "active";
-                billing?: "pending";
+                q?: string;
+                channel?: "pilot" | "self";
+                billing?: "pending" | "payment" | "refund";
             };
             header?: never;
             path?: never;
@@ -17762,6 +17798,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SpaceDto"];
+                };
+            };
+        };
+    };
+    PolicyController_roster: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceRosterDto"];
                 };
             };
         };

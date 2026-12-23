@@ -16,6 +16,19 @@ export async function catalog(tx:Tx,before?:Date) {
   const settings=row?.settings??defaults()
   return {...settings,billing:settings.billing??initialPolicy()}
 }
+// Use the rules in effect at each boundary, both in the platform list and in the individual account.
+type TermDates = Pick<typeof terms.$inferSelect, 'months'|'end'|'paidEnd'|'stopped'|'keep'>
+export async function lifecycle(row: TermDates | undefined, today:string,
+  policyBefore:(day:string)=>Promise<{grace:number;retention:number}>) {
+  if (!row) return {status:'未订阅',grace:0,until:undefined}
+  const expired = row.end < today
+  const grace = expired && row.months ? (await policyBefore(shift(row.end,1))).grace : 0
+  const since = row.stopped ?? (expired && shift(row.end,grace)<today ? shift(row.end,grace+1) : undefined)
+  const until = since ? shift(since,(row.keep ?? (await policyBefore(since)).retention)-1) : undefined
+  const status = until ? (until < today ? '已归档' : '保留期') : expired ? '续费宽限'
+    : !row.months ? '试用中' : row.paidEnd && row.paidEnd < today ? '赠送期' : '生效中'
+  return {status,grace,until}
+}
 export async function periods(tx:Tx,id:string,today=localDate(Date.now())) {
   const [summary]=await tx.select({used:count()}).from(cm).where(and(eq(cm.communityId,id),eq(cm.isRegistered,true))).for('share')
   const list=await tx.select().from(terms).where(and(eq(terms.communityId,id),eq(terms.phase,'live'))).orderBy(desc(terms.start),desc(terms.months),desc(terms.createdAt),desc(terms.id)).limit(2).for('share')
@@ -25,14 +38,12 @@ export async function periods(tx:Tx,id:string,today=localDate(Date.now())) {
     return {id,tier,name,months,base,extra,start,paidEnd,end}
   }
   const row=list.find(t=>t.start<=today),current=publicTerm(row),next=publicTerm(list.find(t=>t.start>today))
-  const expired=current && current.end<today
-  const grace=expired && current.months?(await catalog(tx,new Date(shift(current.end,1)+'T00:00:00+08:00'))).grace:0
-  const since=row?.stopped??(expired && shift(current.end,grace)<today?shift(current.end,grace+1):undefined)
-  const until=since?shift(since,(row?.keep??(await catalog(tx,new Date(since+'T00:00:00+08:00'))).billing.retention)-1):undefined
+  const {status,grace,until} = await lifecycle(row,today,async day=>{
+    const rule=await catalog(tx,new Date(day+'T00:00:00+08:00'))
+    return {grace:rule.grace,retention:rule.billing.retention}
+  })
   const [waiting]=await tx.select().from(reviews).where(and(eq(reviews.communityId,id),eq(reviews.state,'waiting'))).limit(1).for('share')
   const paused=waiting?.kind==='whole' && waiting.requested<today
-  const status=until?(until<today?'已归档':'保留期'):!current?'未订阅':expired?(shift(current.end,grace)>=today?'续费宽限':'保留期'):
-    !current.months?'试用中':current.paidEnd && current.paidEnd<today?'赠送期':'生效中'
   const [restore]=status==='已归档'?await tx.select().from(reviews).where(and(eq(reviews.kind,'restore'),eq(reviews.termId,row!.id)))
     .orderBy(desc(reviews.createdAt)).limit(1).for('share'):[]
   const cause=row?.stopped?'整体退订':current?.months?'宽限结束':'试用结束'

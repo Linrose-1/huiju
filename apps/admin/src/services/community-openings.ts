@@ -2,6 +2,13 @@ import type { components } from '../../../../packages/api-client/src/generated'
 import { adminApi, client, options, session, unwrap } from './admin'
 
 export type Opening = components['schemas']['OpeningDto']
+export type OpeningFilters = {
+  q?: string
+  channel?: Opening['channel']
+  state?: Opening['state']
+  billing?: 'pending' | 'payment' | 'refund'
+}
+export const openingPageSize = 8
 export type Pilot = components['schemas']['PilotInput']
 const headers = () => ({ 'X-CSRF-Token': session.csrfToken })
 export const openingsApi = {
@@ -13,8 +20,8 @@ export const openingsApi = {
     const result = await adminApi.members({ q: number, profile: 'complete', offset: 0 })
     return result.items.find(row => row.memberNumber === number)
   },
-  list(offset: number, state?: Opening['state'], pendingBilling=false) {
-    return unwrap(client.GET('/api/v1/admin/community-openings', { ...options(), params: { query: { offset, limit: 15, state, billing:pendingBilling?'pending':undefined } } }))
+  list(offset: number, filters: OpeningFilters) {
+    return unwrap(client.GET('/api/v1/admin/community-openings', { ...options(), params: { query: { offset, limit: openingPageSize, ...filters } } }))
   },
   toggle(enabled: boolean, version: number) {
     return unwrap(client.PUT('/api/v1/admin/community-openings/settings', { ...options(), params: { header: headers() }, body: { enabled, version } }))

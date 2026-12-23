@@ -126,6 +126,7 @@ function acceptSession(value: AdminSession) {
   session.account = value.account
   session.csrfToken = value.csrfToken
 }
+let openingAccessRevision=0
 export const adminApi = {
   circlePosts: (category: CircleCategory, offset: number) => unwrap(client.GET('/api/v1/admin/circle/posts', { ...options(), params: { query: { category, offset, limit: 20 } } })),
   circleOperations: (id: string, offset: number) => unwrap(client.GET('/api/v1/admin/circle/posts/{id}/operations', { ...options(), params: { path: { id }, query: { offset, limit: 20 } } })),
@@ -158,8 +159,12 @@ export const adminApi = {
   contentEditors: (offset: number) => unwrap(client.GET('/api/v1/admin/platform/editors', { ...options(), params: { query: { offset, limit: 20 } } })),
   setContentEditor: (memberId: string, enabled: boolean) => unwrap(client.PUT('/api/v1/admin/platform/editors/{memberId}', { ...options(), params: { path: { memberId }, header: csrfHeader() }, body: { enabled } })),
   async refreshOpeningAccess() {
-    const result = await unwrap(client.GET('/api/v1/admin/auth/session',options()))
-    if (session.account?.id === result.account.id) session.account.openingAccess = result.account.openingAccess
+    const key=++openingAccessRevision
+    const result = await unwrap(client.GET('/api/v1/admin/auth/session',{...options(),cache:'no-store'}))
+    if (key!==openingAccessRevision) throw new StaleRequestError()
+    if (session.account?.id !== result.account.id) { clearSession(); return }
+    if (session.account.role !== result.account.role) acceptSession(result)
+    else session.account.openingAccess = result.account.openingAccess
   },
   async restore() { acceptSession(await unwrap(client.GET('/api/v1/admin/auth/session', options()))) },
   async login(username: string, password: string) {

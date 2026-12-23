@@ -18294,13 +18294,35 @@
             }
           },
           {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pilot",
+                "self"
+              ]
+            }
+          },
+          {
             "name": "billing",
             "required": false,
             "in": "query",
             "schema": {
               "type": "string",
               "enum": [
-                "pending"
+                "pending",
+                "payment",
+                "refund"
               ]
             }
           }
@@ -19402,6 +19424,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SpaceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "office"
+        ]
+      }
+    },
+    "/api/v1/office/spaces/{id}/roster": {
+      "get": {
+        "operationId": "PolicyController_roster",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceRosterDto"
                 }
               }
             }
@@ -29304,6 +29391,18 @@
       "OpeningDto": {
         "type": "object",
         "properties": {
+          "subscriptionStatus": {
+            "type": "string",
+            "description": "仅平台高级管理员可见的当前服务或收退款状态"
+          },
+          "billingAction": {
+            "type": "string",
+            "enum": [
+              "payment",
+              "refund",
+              "recovery"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -30023,6 +30122,19 @@
           "registered": {
             "type": "boolean"
           },
+          "titles": {
+            "description": "本人在本群可展示的当前职务，主要在前",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "canViewRoster": {
+            "type": "boolean"
+          },
+          "canInvite": {
+            "type": "boolean"
+          },
           "circleName": {
             "type": "string"
           },
@@ -30041,6 +30153,9 @@
           "id",
           "name",
           "registered",
+          "titles",
+          "canViewRoster",
+          "canInvite",
           "circleName",
           "version",
           "mode"
@@ -30053,6 +30168,50 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SpaceDto"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "hasMore"
+        ]
+      },
+      "SpaceMemberDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "registered": {
+            "type": "boolean"
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "number",
+          "name",
+          "registered",
+          "titles"
+        ]
+      },
+      "SpaceRosterDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpaceMemberDto"
             }
           },
           "hasMore": {

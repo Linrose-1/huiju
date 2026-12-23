@@ -26,9 +26,13 @@ export class OpeningQuery extends PageQuery {
   @ApiPropertyOptional({ enum: openingStates }) @IsOptional() @IsIn(openingStates) state?: typeof openingStates[number]
 }
 export class PlatformOpeningQuery extends OpeningQuery {
-  @ApiPropertyOptional({enum:['pending']}) @IsOptional() @IsIn(['pending']) billing?:'pending'
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(0,64) q?:string
+  @ApiPropertyOptional({enum:['pilot','self']}) @IsOptional() @IsIn(['pilot','self']) channel?:'pilot'|'self'
+  @ApiPropertyOptional({enum:['pending','payment','refund']}) @IsOptional() @IsIn(['pending','payment','refund']) billing?:'pending'|'payment'|'refund'
 }
 export class OpeningDto {
+  @ApiPropertyOptional({description:'仅平台高级管理员可见的当前服务或收退款状态'}) subscriptionStatus?:string
+  @ApiPropertyOptional({enum:['payment','refund','recovery']}) billingAction?:'payment'|'refund'|'recovery'
   @ApiProperty() id!: string
   @ApiProperty() version!: number
   @ApiProperty() name!: string

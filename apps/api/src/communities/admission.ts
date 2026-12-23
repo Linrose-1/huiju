@@ -12,7 +12,7 @@ import type { PageQuery } from '../flow/pagination.js'
 import { authority, delegated } from './rights.js'
 import { OfficeAccount } from './account.js'
 import { record, type Tx } from './common.js'
-import { effective } from './policy.js'
+import { effective, mayInvite } from './policy.js'
 import { lockOffice } from './handover.js'
 import type { AdmissionDto, ConfirmAdmission, DiscoveryQuery, DiscoveryDto, InvitationDto, JoinDecision, JoinQueueDto, MyRequestsDto } from './admission-dto.js'
 
@@ -36,7 +36,7 @@ async function access(tx: Tx, group: Group, memberId: string) {
   const [relation] = await tx.select().from(cm).where(membership(group.id,memberId)).for('share')
   const registered = !!relation?.isRegistered, joined = registered || !!relation?.joinConfirmedAt
   const [grant] = await tx.select().from(delegates).where(delegated(group.id,memberId)).for('share')
-  const canInvite = !!chair || !!grant?.permissions.length || (group.invite === 'members' && joined) || (group.invite === 'registered' && registered)
+  const canInvite = mayInvite(group.invite, !!chair || !!grant?.permissions.length, joined, registered)
   return { registered, joined, chair:!!chair, canInvite, canLeave:joined && !registered && !chair && !grant && !relation?.isAdmin }
 }
 async function resolve(tx:Tx,group:Group,memberId:string,scene?:string) {

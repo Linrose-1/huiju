@@ -78,6 +78,10 @@ export async function checkTitles(ctx) {
   const titles=async(as=applicant)=>[ (await call(activity,as)).organizer.identityLabel,
     (await call(activity+'/registrations',as)).items[0].identityLabel ]
   const first='甲商会·常务副会长',second='乙社群·合伙人'
+  const spaces=await call('/office/spaces',guest)
+  assert.deepEqual(spaces.items.find(item=>item.id===a).titles,[first,'甲商会·秘书长'])
+  assert.deepEqual(spaces.items.find(item=>item.id===b).titles,[second])
+  assert.deepEqual((await call('/office/spaces/'+a,guest)).titles,[first,'甲商会·秘书长'])
   const chain=async()=> (await call('/members/'+guest.id+'/connection-path',applicant)).target.identityLabel
   const author=async(as=applicant)=>(await call(post,as)).author.identityLabel
   assert.deepEqual(await titles(),[first,'甲商会·会长'])

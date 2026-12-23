@@ -9,6 +9,7 @@ import { brand as platformBrand, refreshBrand } from './services/brand'
 import OfficeCode from './modules/communities/OfficeCode.vue'
 const binding = ref(false)
 const route = useRoute()
+const isOpeningsPage = computed(() => route.path.replace(/\/$/, '').toLowerCase() === '/community-openings')
 const ready = ref(false)
 const startupError = ref('')
 const loggingOut = ref(false)
@@ -95,7 +96,7 @@ watch(canReviewMembershipApplications, granted => {
   if (ready.value && !granted && route.meta?.membershipReview) void router.replace(allowedRoute(route.path) ?? '/analytics')
 })
 watch(() => session.account?.openingAccess, () => {
-  if (ready.value && route.path === '/community-openings' && allowedRoute(route.path)) void router.replace(allowedRoute(route.path)!)
+  if (ready.value && isOpeningsPage.value && allowedRoute(route.path)) void router.replace(allowedRoute(route.path)!)
 })
 function refreshReviewOnFocus() {
   if (ready.value && session.account && !isSuperAdmin.value) void adminApi.refreshOpeningAccess().catch(() => {})
@@ -136,13 +137,17 @@ watch(() => [brand.value.displayName, brand.value.visible], () => {
     </p>
   </div>
   <router-view v-else-if="route.path === '/office'" :key="session.epoch" />
+  <router-view
+    v-else-if="session.account && isOpeningsPage && !allowedRoute(route.path)"
+    :key="`${session.epoch}:${session.account.openingAccess}`"
+    :brand="brand"
+    :logging-out="loggingOut"
+    @account-action="accountAction"
+  />
   <div
     v-else-if="session.account"
     class="app-shell"
   >
-    <el-dialog v-model="binding" title="绑定个人微信" width="min(420px,94vw)" destroy-on-close>
-      <OfficeCode v-if="binding" binding @bound="binding = false" />
-    </el-dialog>
     <header class="app-header">
       <div class="brand">
         <template v-if="brand.visible">
@@ -229,7 +234,7 @@ watch(() => [brand.value.displayName, brand.value.visible], () => {
         </template>
       </nav>
       <main class="page-main">
-        <router-view v-if="!isBasicAdmin || !allowedRoute(route.path)" :key="`${session.epoch}:${route.path}:${route.path === '/community-openings' ? session.account.openingAccess : ''}`" />
+        <router-view v-if="!isOpeningsPage && (!isBasicAdmin || !allowedRoute(route.path))" :key="`${session.epoch}:${route.path}`" />
       </main>
     </div>
   </div>
@@ -239,6 +244,9 @@ watch(() => [brand.value.displayName, brand.value.visible], () => {
   >
     <router-view :key="session.epoch" />
   </main>
+  <el-dialog v-if="session.account && route.path !== '/office'" v-model="binding" title="绑定个人微信" width="min(420px,94vw)" destroy-on-close>
+    <OfficeCode v-if="binding" binding @bound="binding = false" />
+  </el-dialog>
 </template>
 
 <style>

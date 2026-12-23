@@ -6,6 +6,8 @@ import { openingsApi } from '../../services/community-openings'
 import { billingDraft } from './plan-draft'
 import type { OfficeTypes } from '../../services/office'
 type Catalog=OfficeTypes['PlanCatalog']
+const emit = defineEmits<{ changed: [] }>()
+defineExpose({ edit })
 const draft=billingDraft('catalog'),busy=ref(false),error=ref(''),open=ref(false),config=ref<Catalog>()
 const priceFields=['price','discount','unit'] as const
 const labels={price:'套餐价',discount:'减免',unit:'单人增购'}
@@ -47,13 +49,12 @@ async function save() {
     if(!await ElMessageBox.confirm('新设置用于后续报价。已成交订单、已经开始的试用或宽限期不变。','确认更新套餐',{confirmButtonText:'保存',cancelButtonText:'取消'}).then(()=>true,()=>false) || !alive) return
     await openingsApi.configure(c)
     draft.save(undefined)
-    if(alive) {open.value=false;ElMessage.success('套餐与试用设置已保存')}
+    if(alive) {open.value=false;ElMessage.success('套餐与试用设置已保存');emit('changed')}
   } catch(e){if(alive) error.value=errorMessage(e)}
   finally {busy.value=false}
 }
 </script>
 <template>
-  <el-button :loading="busy && !open" @click="edit">套餐与试用设置</el-button>
   <el-dialog v-model="open" width="min(930px,96vw)" title="套餐与试用设置" :close-on-click-modal="false" :show-close="!busy">
     <fieldset v-if="config" :disabled="busy">
       <div class="line">

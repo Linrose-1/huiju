@@ -3,7 +3,10 @@ import { ApiBearerAuth, ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swag
 import { Equals, IsIn, IsInt, Matches, Min } from 'class-validator'
 import { and, desc, eq } from 'drizzle-orm'
 import { communities, communityMembers } from '../database/schema/communities.js'
-import { offices, joinChoices, inviteChoices } from '../database/schema/community-office.js'
+import { chairs, delegates, offices, joinChoices, inviteChoices } from '../database/schema/community-office.js'
+import { groupLabels } from './title-display.js'
+import { members } from '../database/schema/members.js'
+import { authority } from './rights.js'
 import { activities } from '../database/schema/activities.js'
 import { circlePosts } from '../database/schema/circle.js'
 import { fail, FlowDatabase } from '../flow/common.js'
@@ -23,10 +26,23 @@ export class PolicyDto {
 export class PolicyInput extends PolicyDto {
   @ApiProperty() @Equals(true) confirmed!: boolean
 }
+export class SpaceMemberDto {
+  @ApiProperty() number!: string
+  @ApiProperty() name!: string
+  @ApiProperty() registered!: boolean
+  @ApiProperty({ type: [String] }) titles!: string[]
+}
+export class SpaceRosterDto {
+  @ApiProperty({ type: [SpaceMemberDto] }) items!: SpaceMemberDto[]
+  @ApiProperty() hasMore!: boolean
+}
 export class SpaceDto {
   @ApiProperty() id!: string
   @ApiProperty() name!: string
   @ApiProperty() registered!: boolean
+  @ApiProperty({ type: [String], description: '本人在本群可展示的当前职务，主要在前' }) titles!: string[]
+  @ApiProperty() canViewRoster!: boolean
+  @ApiProperty() canInvite!: boolean
   @ApiProperty() circleName!: string
   @ApiProperty() version!: number
   @ApiProperty({ enum:['private','open'] }) mode!: 'private'|'open'
@@ -49,8 +65,37 @@ async function policy(tx: Tx, id: string, actor: string, write = false): Promise
     .where(eq(offices.communityId,id)).for('share')
   return { ...data, circleName:data.circleName ?? '' }
 }
-const spaceFields = { id:communities.id, name:communities.name, registered:communityMembers.isRegistered,
-  circleName:offices.circleName, mode:communities.operatingMode, version:offices.policyVersion }
+export function mayInvite(choice: ReturnType<typeof effective>['invite'], manager: boolean, joined: boolean, registered: boolean) {
+  return manager || (choice === 'members' && joined) || (choice === 'registered' && registered)
+}
+
+// Resolve only the caller's current memberships. Never return raw grants to the member UI.
+async function readSpaces(tx: Tx, actor: string, page: Pick<PageQuery, 'offset' | 'limit'>, id?: string): Promise<SpaceListDto> {
+  const rows = await tx.select({
+    id: communities.id, name: communities.name, registered: communityMembers.isRegistered,
+    circleName: offices.circleName, mode: communities.operatingMode, version: offices.policyVersion,
+    joinChoice: offices.joinChoice, inviteChoice: offices.inviteChoice,
+    chair: chairs.memberId, grants: delegates.permissions,
+  }).from(communityMembers)
+    .innerJoin(offices, eq(offices.communityId, communityMembers.communityId))
+    .innerJoin(communities, eq(communities.id, offices.communityId))
+    .leftJoin(chairs, and(eq(chairs.communityId, communities.id), eq(chairs.memberId, actor)))
+    .leftJoin(delegates, and(eq(delegates.communityId, communities.id), eq(delegates.memberId, actor)))
+    .where(and(eq(communityMembers.memberId, actor), currentCommunityMember,
+      id !== undefined ? eq(communityMembers.communityId, id) : undefined))
+    .orderBy(desc(communityMembers.joinConfirmedAt), communities.id).limit(page.limit + 1).offset(page.offset)
+  const visible = rows.slice(0, page.limit)
+  const titles = await groupLabels(tx, actor, [actor], visible.filter(r => r.registered).map(r => r.id))
+  return {
+    hasMore: rows.length > page.limit,
+    items: visible.map(row => ({
+      id: row.id, name: row.name, mode: row.mode, registered: row.registered, version: row.version,
+      circleName: row.circleName || '', titles: titles.get(row.id + '/' + actor) ?? [],
+      canViewRoster: !!row.chair || !!row.grants?.includes('members.list'),
+      canInvite: mayInvite(effective(row.mode, row).invite, !!row.chair || !!row.grants?.length, true, row.registered),
+    })),
+  }
+}
 
 @ApiTags('office') @ApiBearerAuth()
 @Controller('office')
@@ -85,19 +130,39 @@ export class PolicyController {
   @Get('spaces') @Header('Cache-Control','no-store') @ApiOkResponse({ type:SpaceListDto })
   async spaces(@Query() page: PageQuery, @Headers('authorization') header?: string): Promise<SpaceListDto> {
     const actor = await this.account.actor(header)
-    const rows = await this.db.db.select(spaceFields).from(communityMembers)
-      .innerJoin(offices,eq(offices.communityId,communityMembers.communityId)).innerJoin(communities,eq(communities.id,offices.communityId))
-      .where(and(eq(communityMembers.memberId,actor),currentCommunityMember))
-      .orderBy(desc(communityMembers.joinConfirmedAt),communities.id).limit(page.limit+1).offset(page.offset)
-    return { hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(row=>({...row,circleName:row.circleName || ''})) }
+    return this.db.db.transaction(tx => readSpaces(tx, actor, page))
   }
   @Get('spaces/:id') @Header('Cache-Control','no-store') @ApiOkResponse({ type:SpaceDto })
   async space(@Param('id') id: string, @Headers('authorization') header?: string): Promise<SpaceDto> {
     const actor = await this.account.actor(header)
-    const [row] = await this.db.db.select(spaceFields).from(communityMembers)
-      .innerJoin(offices,eq(offices.communityId,communityMembers.communityId)).innerJoin(communities,eq(communities.id,offices.communityId))
-      .where(and(eq(communityMembers.memberId,actor),eq(communityMembers.communityId,id),currentCommunityMember))
+    const { items: [row] } = await this.db.db.transaction(tx => readSpaces(tx, actor, { offset: 0, limit: 1 }, id))
     if (!row || row.id !== id) fail('COMMUNITY_JOIN_REQUIRED','请先加入该社群',403)
-    return { ...row, circleName:row.circleName || '' }
+    return row
+  }
+  @Get('spaces/:id/roster') @Header('Cache-Control','no-store') @ApiOkResponse({ type: SpaceRosterDto })
+  async roster(@Param('id') id: string, @Query() page: PageQuery, @Headers('authorization') header?: string): Promise<SpaceRosterDto> {
+    const actor = await this.account.actor(header)
+    return this.db.db.transaction(async tx => {
+      await authority(tx, id, actor, 'members.list')
+      // Even managers must have a current membership to use the community homepage.
+      const [self] = await tx.select({ member: communityMembers.memberId }).from(communityMembers)
+        .where(and(eq(communityMembers.communityId, id), eq(communityMembers.memberId, actor), currentCommunityMember))
+      if (!self) fail('COMMUNITY_JOIN_REQUIRED', '请先加入该社群', 403)
+      const rows = await tx.select({
+        member: members.id, name: members.displayName, number: communityMembers.userNumber,
+        registered: communityMembers.isRegistered,
+      }).from(communityMembers).innerJoin(members, eq(members.id, communityMembers.memberId))
+        .where(and(eq(communityMembers.communityId, id), currentCommunityMember))
+        .orderBy(communityMembers.sequenceNo).limit(page.limit + 1).offset(page.offset)
+      const visible = rows.slice(0, page.limit)
+      const titles = await groupLabels(tx, actor, visible.map(r => r.member), [id])
+      return {
+        hasMore: rows.length > page.limit,
+        items: visible.map(r => ({
+          number: r.number, name: r.name || '社群成员', registered: r.registered,
+          titles: titles.get(id + '/' + r.member) ?? [],
+        })),
+      }
+    })
   }
 }

@@ -6,10 +6,12 @@
 
 | 入口 | 接口及边界 |
 | --- | --- |
-| 社群开户 | 平台超级管理员通过 `/admin/community-openings` 控制入口、代开试点及审核。小程序会员通过 `/community-openings` 申请及查看本人记录。自主审核通过只到待付费。 |
+| 社群开户 | 平台通过 `/admin/community-openings` 按权限控制入口、代开、审核与查询。分页前可组合名称 `q`、开通方式 `channel`、状态及有权访问的订阅队列 `billing`。只读状态权限仅按脱敏名称匹配，不返回负责人或财务资料。已开通社群展示现任负责人。小程序会员通过 `/community-openings` 申请及查看本人记录。自主审核通过只到待付费。 |
 | 社群登录 | 小程序通过 `/office/password` 设置电脑密码。电脑通过 `/office/login` 或 `/office/code` 和 `/office/poll` 获得社群专用令牌。扫码者通过 `/office/preview` 核对再 `/office/confirm`。旧账号关联使用 `/admin/office-binding`，需要近期平台登录、手机确认和原电脑会话复核。 |
 | 社群管理 | 两端通过 `/office/communities` 获取授权社群，按 `/{id}/chairs`、`/{id}/handovers`、`/{id}/policy` 操作。交接通知使用本人 `/office/handovers`，人工登记及复核使用 `/admin/handovers`。平台管理员写入必须使用平台会话及 CSRF 令牌。 |
 | 成员访问 | `/office/spaces` 只列已加入社群。公开发现使用 `/admissions/discover`，会员核对 `/admissions/preview/{ref}` 后显式提交 `/admissions/confirm/{ref}`，携带版本与本人确认。ref 为社群编号或邀请场景码。申请进度在 `/admissions/mine`，社群管理员通过 `/admissions/{id}/queue` 审核。 |
+| 社群首页 | `/office/spaces` 和 `/office/spaces/{id}` 返回本群可见职务 `titles`、`canInvite` 和 `canViewRoster`。邀请与名单分别授权。`/office/spaces/{id}/roster` 分页要求当前已加入且有本群名单权限，返回群内编号、姓名、在册标记和允许展示的职务，不包含联系方式。 |
+| 工作台 | 会长看板的实时概况含名额上限、剩余名额、服务状态及到期日。运营看板沿用既有授权，不带出会长专属服务资料。开通列表和订阅详情按同一服务状态规则计算。 |
 | 邀请与退出 | `/admissions/{id}/invite` 生成可分享邀请码，`/code` 后缀用于微信出码，`/leave` 用于普通成员主动退出。社群邀请场景码与微信登录码分开处理，不将社群码当作平台邀请人。 |
 
 新建社群内容可传 `visibility`。默认 `members`，仅在册范围为 `registered`。选择 `platform` 必须在开放模式下提交对应社群当前 `policyVersion`，异步图片审核完成后仍复核。切换私域时已有公开内容改为成员可见，再次开放不会恢复。活动报名条件另行核验。

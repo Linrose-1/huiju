@@ -1,7 +1,8 @@
 import { initTitles } from './title-state.js'
 import { Injectable } from '@nestjs/common'
-import { orders,refunds,reviews } from '../database/schema/subscriptions.js'
-import { and, desc, eq, exists, ne,or,inArray,isNotNull } from 'drizzle-orm'
+import { openingQueues, openingStatuses } from './opening-status.js'
+import { and, desc, eq, ne, or, sql } from 'drizzle-orm'
+import type { OpeningDto, PlatformOpeningQuery } from './opening-dto.js'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { communities } from '../database/schema/communities.js'
 import { chairs, offices, openingSettings, openings } from '../database/schema/community-office.js'
@@ -33,21 +34,37 @@ export class OpeningService {
     return next
   }
 
-  async list(tx: Tx, page: OpeningQuery, applicantId?: string, pendingBilling=false): Promise<OpeningListDto> {
-    const rows = await tx.select({ row: openings, applicant: members.displayName, memberNumber: members.memberNumber })
-      .from(openings).innerJoin(members, eq(members.id, openings.applicantId))
+  async list(tx: Tx, page: PlatformOpeningQuery, applicantId?: string, finance=false, masked=false): Promise<OpeningListDto> {
+    const q = page.q?.trim()
+    // Search the exact representation the caller can see. Short names must still hide at least one character.
+    const name = masked ? sql<string>`case when char_length(${openings.name})>=5
+      then concat(left(${openings.name},2),'＊＊＊',right(${openings.name},1))
+      when char_length(${openings.name})>=3 then concat(left(${openings.name},1),'＊＊＊',right(${openings.name},1))
+      else concat(left(${openings.name},1),'＊＊＊') end` : openings.name
+    const {payment,refund,recovery} = openingQueues(tx)
+    const pending = page.billing==='payment' ? payment : page.billing==='refund' ? or(refund,recovery) : or(payment,refund,recovery)
+    const rows = await tx.select({ row: openings, name, applicant: members.displayName, memberNumber: members.memberNumber,
+      ...(finance ? {payment,refund,recovery} : {}) })
+      .from(openings).leftJoin(offices, and(eq(openings.communityId,offices.communityId),eq(openings.state,'active')))
+      .innerJoin(members, eq(members.id, applicantId ? openings.applicantId : sql`coalesce(${offices.ownerId},${openings.applicantId})`))
       .where(and(applicantId ? eq(openings.applicantId, applicantId) : undefined, page.state ? eq(openings.state, page.state) : undefined,
-        pendingBilling?or(exists(tx.select({id:orders.id}).from(orders)
-          .where(and(eq(orders.communityId,openings.communityId),or(eq(orders.state,'pending'),
-            and(eq(orders.state,'closed'),eq(orders.channel,'bank'),isNotNull(orders.payer)),
-            and(isNotNull(orders.issue),ne(orders.issue,'已转退款')))))),
-          exists(tx.select({id:reviews.id}).from(reviews).leftJoin(refunds,eq(refunds.reviewId,reviews.id))
-            .where(and(eq(reviews.communityId,openings.communityId),or(eq(reviews.state,'waiting'),inArray(refunds.state,['due','processing','failed'])))))):undefined))
+        q ? sql`locate(${q},${name}) > 0` : undefined,
+        page.channel ? eq(openings.channel,page.channel) : undefined, finance && page.billing ? pending : undefined))
       .orderBy(desc(openings.updatedAt), desc(openings.id)).limit(page.limit + 1).offset(page.offset)
-    return { ...await gate(tx), hasMore: rows.length > page.limit, items: rows.slice(0, page.limit)
-      .map(({ row, applicant, memberNumber }) => ({ id: row.id, version: row.version, name: row.name,
+    const visible = rows.slice(0,page.limit)
+    const status = await openingStatuses(tx,finance ? visible.flatMap(({row})=>row.communityId ? [row.communityId] : []) : [])
+    return { ...await gate(tx), hasMore: rows.length > page.limit, items: visible
+      .map(({ row, name, applicant, memberNumber, payment, refund, recovery }): OpeningDto => {
+        const billingAction = page.billing==='payment' && payment ? 'payment'
+          : recovery ? 'recovery' : refund ? 'refund' : payment ? 'payment' : undefined
+        const subscriptionStatus = billingAction==='recovery' ? '恢复待审核' : billingAction==='refund' ? '退款处理中'
+          : billingAction==='payment' ? '待核款' : row.state==='awaiting_payment' ? '待付款'
+          : row.state==='active' ? status.get(row.communityId ?? '') ?? (row.channel==='pilot' ? '免费试点' : '未订阅') : undefined
+        return { id: row.id, version: row.version, name,
         applicant: applicant ?? '会员', memberNumber, contact: row.contact, state: row.state, channel: row.channel,
-        reason: row.reason, communityId: row.state==='active'?row.communityId:null, updatedAt: row.updatedAt.toISOString() })) }
+        ...(finance ? {subscriptionStatus,billingAction} : {}),
+        reason: row.reason, communityId: row.state==='active'?row.communityId:null, updatedAt: row.updatedAt.toISOString() }
+      }) }
   }
   async mine(page: OpeningQuery, header?: string) {
     const member = await personal(this.identity, header)
