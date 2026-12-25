@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed} from 'vue'
+import {computed, ref, watch} from 'vue'
 import type {OfficeList} from '@/services/api/types'
 import {canOpenPanel,workMenu} from './work-menu'
 import OfficeOverview from './OfficeOverview.vue'
@@ -7,6 +7,9 @@ const props=defineProps<{row:OfficeList['items'][number];role:string;busy:boolea
 const emit=defineEmits<{open:[panel:string,target?:string,section?:string];invite:[];switch:[]}>()
 const board=computed(()=>props.row.permissions.includes('board.entry'))
 const chair=computed(()=>props.row.role==='chair')
+const deadline=ref('')
+const overviewKey=computed(()=>[props.row.communityId,props.row.revision,props.row.role,props.row.permissions.join(',')].join(':'))
+watch(overviewKey,()=>{deadline.value=''}, {flush:'sync'})
 const menu=computed(()=>workMenu(props.row.permissions))
 const areas={会员:'members',活动:'events',商友圈:'posts',会费:'fees'}
 const links=computed(()=>[
@@ -39,7 +42,15 @@ function open(panel:string,target='',section=''){emit('open',panel,target,sectio
         </button>
       </view>
     </view>
-    <OfficeOverview v-if="board" :group="row.communityId" :chair="chair" :permissions="row.permissions" @open="open"/>
+    <OfficeOverview
+      v-if="board"
+      :key="overviewKey"
+      :group="row.communityId"
+      :chair="chair"
+      :permissions="row.permissions"
+      @open="open"
+      @deadline="deadline=$event"
+    />
     <view v-if="!row.permissions.length" class="hint">暂未分配管理权限，请联系会长管理员</view>
     <template v-if="menu.length">
       <view class="heading daily">日常管理</view>
@@ -54,7 +65,14 @@ function open(panel:string,target='',section=''){emit('open',panel,target,sectio
       <button class="jump manage-link" v-for="item in links" :key="item.panel" @click="open(item.panel)">
         <view v-if="item.panel==='computer'" class="icon screen-icon" aria-hidden="true"/>
         <image v-else class="icon" :src="'/static/self-ui/'+item.icon+'.png'"/>
-        <text class="main strong">{{item.name}}</text><image class="arrow" src="/static/self-ui/right.png"/>
+        <view class="main service-line">
+          <text class="strong">{{ item.name }}</text>
+          <text
+            v-if="item.panel==='plan' && deadline"
+            class="deadline"
+          >{{ deadline }}</text>
+        </view>
+        <image class="arrow" src="/static/self-ui/right.png"/>
       </button>
     </view>
     <view v-else-if="row.permissions.length" class="hint end">{{menu.length || board?'已显示本社群授权给你的全部功能':'暂未分配可用的管理页面，请联系会长管理员'}}</view>
@@ -81,6 +99,8 @@ function open(panel:string,target='',section=''){emit('open',panel,target,sectio
 .tool-icon{width:51rpx;height:51rpx}
 .power{margin-top:26rpx;padding:0 26rpx}
 .manage-link{min-height:97rpx;gap:25rpx}
+.service-line{display:flex;align-items:center;justify-content:space-between;gap:4rpx 14rpx;flex-wrap:wrap}
+.deadline{color:#b14e32;font-size:25rpx;white-space:nowrap}
 .screen-icon{position:relative;box-sizing:border-box;height:30rpx;margin-bottom:8rpx;border:4rpx solid #15533f;border-radius:5rpx}
 .screen-icon::before,.screen-icon::after{content:'';position:absolute;bottom:-11rpx;left:50%;transform:translateX(-50%);background:#f16a3b;width:19rpx;height:3rpx}
 .screen-icon::after{width:4rpx;height:8rpx}

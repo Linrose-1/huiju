@@ -9,7 +9,7 @@ import ts from 'typescript'
 test('社群管理卡片不继承全局大面板高度，组件样式使用微信支持的选择器', () => {
   const source = path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
   const office = name => source('pages/community/' + name)
-  const components = ['AdmissionPanel', 'ChairOverview', 'BoardPanel', 'ChairsPanel', 'DelegatePanel', 'PolicyPanel',
+  const components = ['AdmissionPanel', 'AdminMemberPicker', 'ChairOverview', 'BoardPanel', 'ChairsPanel', 'DelegatePanel', 'PolicyPanel',
     'SubscriptionPanel', 'TitleAssignment', 'WorkPanel'].map(name => office(name + '.vue'))
   components.push(source('components/business/MemberTitles.vue'))
   const styles = [office('office.css'), ...components.map(file => file.split('<style scoped>')[1])]
@@ -260,6 +260,87 @@ test('ops board scopes navigation, guards duplicate pagination and ignores stale
   assert.equal(page.page.value.rows.length,1)
 })
 const sample={number:'member-1',role:'assistant',name:'示例会员',revision:'',permissions:[]}
+function picker(api) {
+  const events=[]
+  const harness=panel('AdminMemberPicker','search,rows,browse,pick,more,error,checkError,open,close',api,[],[],{disabled:false},{emit:(...args)=>events.push(args)})
+  return {...harness,events}
+}
+test('同名选择使用平台编号复核，会员编号只用来辨认，旧编号方式仍可用', async()=>{
+  const second={name:'陈珂',number:'P02',communityNumber:'S09'}
+  const calls=[]
+  const {page,events}=picker({
+    delegateCandidates:async(...args)=>{calls.push(args);return {items:[{name:'陈珂',number:'P01',communityNumber:'S07'},second],hasMore:false}},
+    candidate:async(group,number)=>{calls.push([group,number]);return {...sample,name:'陈珂',number}},
+  })
+  page.search.value=' 陈珂 '
+  await page.browse()
+  assert.equal(page.rows.value.length,2)
+  await page.pick(page.rows.value[1])
+  assert.deepEqual(calls,[['group-a','陈珂',0],['group-a','P02']])
+  assert.equal(events[0][1].communityNumber,'S09')
+  page.search.value='P01'
+  await page.pick()
+  assert.equal(events[1][1].number,'P01')
+})
+test('候选分页重试使用原偏移，搜索更换、切群、取消或销毁后丢弃旧结果',async()=>{
+  let resolve
+  const pending=()=>new Promise(done=>{resolve=done})
+  const row={number:'P01',communityNumber:'S01',name:'小桃'}
+  let tries=0
+  const {page,props,events,dispose}=picker({
+    delegateCandidates:async(group,search,offset)=>{
+      if(search==='旧') return pending()
+      if(!offset)return {items:[row],hasMore:true}
+      assert.equal(offset,1)
+      if(!tries++)throw new Error('请重试')
+      return {items:[row,{...row,number:'P02'}],hasMore:false}
+    },
+    candidate:pending,
+  })
+  page.search.value='旧'
+  const old=page.browse()
+  page.search.value='小桃'
+  await page.browse()
+  resolve({items:[],hasMore:false})
+  await old
+  assert.equal(page.rows.value.length,1)
+  await page.browse(true)
+  assert.equal(page.rows.value.length,1)
+  assert.equal(page.error.value,'请重试')
+  await page.browse(true)
+  assert.equal(page.rows.value.length,2)
+  assert.equal(page.more.value,false)
+  for(const reason of ['name','close','switch','dispose']){
+    const task=page.pick(row)
+    if(reason==='switch')props.group='group-b'
+    if(reason==='close')page.close()
+    if(reason==='dispose')dispose()
+    resolve({...sample,...row,name:reason==='name'?'已改名':row.name})
+    await task
+    if(reason==='name')assert.match(page.checkError.value,/已变化/)
+  }
+  assert.equal(page.open.value,false)
+  assert.deepEqual(events,[])
+})
+test('负责人添加会长先核对人和群，取消、权限变化不写入，确认只传用户编号',async()=>{
+  const calls=[]
+  const {page,props,messages}=panel('ChairsPanel','appoint',{changeChair:async(...args)=>calls.push(args)},[],[false,true,true],
+    {owner:true,name:'滨江读书会'},{storage:{showToast(){}}})
+  const person={name:'陈珂',number:'P02',communityNumber:'S09'}
+  page.appoint(person)
+  await setImmediate()
+  assert.match(messages[0].content,/滨江读书会[\s\S]*陈珂[\s\S]*会员编号 S09[\s\S]*平台用户编号 P02/)
+  page.appoint(person)
+  props.owner=false
+  await setImmediate()
+  page.appoint(person)
+  assert.equal(messages.length,2)
+  assert.deepEqual(calls,[])
+  props.owner=true
+  page.appoint(person)
+  await setImmediate()
+  assert.deepEqual(calls,[['group-a',{action:'appoint',number:'P02'}]])
+})
 const catalog=[
   {key:'members.list',group:'会员',preset:true,sensitive:false,label:'名单'},
   {key:'members.actions',group:'会员',preset:false,sensitive:false,label:'活跃明细'},
@@ -275,6 +356,20 @@ async function editor(answers=[]) {
   page.edit(sample)
   return {page,messages,calls}
 }
+test('新增零权限助理与清空旧权限文案不同，确认前可按模块核对敏感项',async()=>{
+  const {page,messages}=panel('DelegatePanel','edit,groups,toggle,save',{
+    delegates:async()=>({catalog,items:[],hasMore:false}),
+  },[],[false,false],{name:'滨江读书会'})
+  await vue.nextTick()
+  page.edit({...sample,communityNumber:'S02'})
+  await page.save('appoint')
+  assert.match(messages[0].content,/滨江读书会.*会员编号 S02[\s\S]*助理管理员.*暂不授予管理权限/)
+  page.edit({...sample,revision:'saved',permissions:['members.contact']})
+  assert.equal(page.groups.value[0].summary,'联系方式（敏感）')
+  page.toggle('members.contact')
+  await page.save('edit')
+  assert.match(messages[1].content,/清空原有管理权限/)
+})
 test('权限变更记录按北京时间显示至分钟，不展示接口原始 UTC 时间',()=>{
   const file=readFileSync(new URL('../src/pages/community/DelegatePanel.vue',import.meta.url),'utf8')
   assert.match(file,/import \{ dateTime \} from '@\/services\/presentation'/)

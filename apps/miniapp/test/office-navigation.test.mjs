@@ -14,7 +14,18 @@ function loadModule(name) {
 }
 
 const { memberMenu, canOpenPanel, officeTitle } = loadModule('work-menu')
-const { summaryTiles } = loadModule('office-summary')
+const { summaryTiles, planReminder } = loadModule('office-summary')
+test('服务入口使用本群截止日期，不把旧到期日、操作文案或其它板块当成续费提醒', () => {
+  const service=(label,value)=>({area:'service',label,value})
+  const other=[service('服务到期','2026-12-10'),service('重新开通','查看订阅'),{label:'宽限至',value:'2026-12-30'}]
+  assert.equal(planReminder({current:other}),'')
+  for (const label of ['试用至','保留至','宽限至']) {
+    assert.equal(planReminder({current:[...other,service(label,'2027-01-03')]}),label+' 2027-01-03')
+  }
+  assert.equal(planReminder({current:[service('到期日','2027-01-13')]}),'2027-01-13 到期')
+  assert.equal(planReminder({current:[service('服务状态','已归档')]}),'已归档')
+  assert.equal(planReminder({current:[service('宽限至','查看订阅')]}),'')
+})
 const keys = rows => rows.map(row => row.key)
 const office = (permissions, role = 'assistant', owner = false) => ({ permissions, role, owner })
 

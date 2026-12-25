@@ -11,7 +11,7 @@ import { ranges,localDate,midnight,displayTime,comparison } from './board-period
 import { labels,totals,format } from './board-metrics.js'
 import { detailPage,detailTables } from './board-details.js'
 import { distribution,live } from './board-live.js'
-import { capacity,reminders } from './subscription-pricing.js'
+import { capacity,reminders,serviceDeadline } from './subscription-pricing.js'
 import { periods } from './subscription-state.js'
 import { trend } from './board-daily.js'
 import { workbook } from './board-file.js'
@@ -62,6 +62,8 @@ export class BoardController {
         const s=await periods(tx,id)
         view.current.push({label:'服务状态',value:s.status,area:'service'})
         if (s.current) view.current.push({label:'服务到期',value:s.current.end,area:'service'})
+        const deadline=serviceDeadline(s)
+        if (deadline) view.current.push({...deadline,area:'service'})
         if (s.current && !s.until) {
           const limit = capacity(s.current)
           view.current.push(

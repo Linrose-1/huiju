@@ -1,17 +1,18 @@
 import { Injectable } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { communityMembers } from '../database/schema/communities.js'
 import { chairs, delegates as d, communityEvents as e } from '../database/schema/community-office.js'
 import { members } from '../database/schema/members.js'
 import { fail, FlowDatabase } from '../flow/common.js'
 import { complete } from '../flow/identity.js'
+import { currentCommunityMember } from '../flow/community-scope.js'
 import type { PageQuery } from '../flow/pagination.js'
 import { OfficeAccount, requireChair } from './account.js'
 import { lockOffice } from './handover.js'
 import { authority, catalog, delegated } from './rights.js'
 import { record, type Tx } from './common.js'
-import type { DelegateChange, DelegatePage, GrantHistory } from './delegation-dto.js'
+import type { DelegateChange, DelegatePage, GrantHistory, DelegateCandidatesPage, DelegateCandidatesQuery } from './delegation-dto.js'
 
 const actions:Record<string,string> = {
   'chair.appoint':'任命会长','chair.remove':'解除会长','grant.appoint':'任命','grant.edit':'调整授权',
@@ -55,6 +56,28 @@ export class DelegationService {
       const [existing] = await tx.select().from(d).where(delegated(id,person.id))
       if (existing) fail('DELEGATE_EXISTS','请从现有管理员列表调整权限',409)
       return {number:person.memberNumber,name:person.displayName!,role:'assistant' as const,permissions:[],revision:''}
+    })
+  }
+  candidates(id:string,page:DelegateCandidatesQuery,header?:string):Promise<DelegateCandidatesPage> {
+    return this.manage(id,header,false,async tx=>{
+      const term = page.search?.trim()
+      // Apply the same eligibility as personFor/complete before pagination. Selection and saving still recheck it.
+      const rows = await tx.select({
+        name:members.displayName, number:members.memberNumber, communityNumber:communityMembers.userNumber,
+      }).from(communityMembers)
+        .innerJoin(members,eq(members.id,communityMembers.memberId))
+        .leftJoin(chairs,and(eq(chairs.communityId,communityMembers.communityId),eq(chairs.memberId,members.id)))
+        .leftJoin(d,and(eq(d.communityId,communityMembers.communityId),eq(d.memberId,members.id)))
+        .where(and(
+          eq(communityMembers.communityId,id),currentCommunityMember,
+          isNull(chairs.memberId),isNull(d.memberId),eq(members.kind,'member'),
+          eq(members.avatarSetByUser,true),eq(members.nameSetByUser,true),
+          sql`length(${members.boundPhone}) > 0 and length(${members.avatarUrl}) > 0 and ${members.displayName} regexp '[^[:space:]]'`,
+          term ? sql`(locate(${term}, ${members.displayName}) > 0 or locate(${term}, ${communityMembers.userNumber}) > 0
+            or locate(${term}, ${members.memberNumber}) > 0)` : undefined,
+        ))
+        .orderBy(communityMembers.sequenceNo).limit(page.limit+1).offset(page.offset)
+      return {items:rows.slice(0,page.limit).map(row=>({...row,name:row.name!})),hasMore:rows.length>page.limit}
     })
   }
   list(id:string,page:PageQuery,header?:string):Promise<DelegatePage> {

@@ -1,5 +1,5 @@
 import { describe,it,expect } from 'vitest'
-import { defaults,lastDay,price,reminders,validateCatalog,type Periods } from '../src/communities/subscription-pricing.js'
+import { defaults,lastDay,price,reminders,serviceDeadline,validateCatalog,type Periods } from '../src/communities/subscription-pricing.js'
 import type { PlanRequest, PlanTerm } from '../src/communities/subscription-dto.js'
 const c=defaults()
 c.trial=true;c.seats=100
@@ -11,6 +11,18 @@ const term:PlanTerm={id:'a',tier:0,months:1,name:'测试',base:100,extra:0,start
 const s:Periods={today:'2026-04-21',used:99,status:'生效中',current:term,trialAvailable:false}
 const quote=(action:PlanRequest['action'],values:Partial<PlanRequest>={},state=s)=>price('a',state,c,{offset:0,limit:20,command:'preview',action,...values},true)
 describe('subscription calendar and quotas',()=>{
+  it('管理首页只在需要提醒时显示对应期限，宽限和保留使用服务实际规则',()=>{
+    const active={...s,grace:11}
+    expect(serviceDeadline(active)).toEqual({label:'到期日',value:term.end})
+    expect(serviceDeadline({...active,status:'试用中',current:{...term,months:0}})).toEqual({label:'试用至',value:term.end})
+    expect(serviceDeadline({...active,next:{...term,start:'2026-05-01'}})).toBeUndefined()
+    expect(serviceDeadline({...active,current:{...term,end:'2026-05-22'}})).toBeUndefined()
+    expect(serviceDeadline({...active,today:'2026-05-04',status:'续费宽限'})).toEqual({label:'宽限至',value:'2026-05-11'})
+    const expired={...active,today:'2026-05-18',until:'2026-10-31'}
+    expect(serviceDeadline({...expired,status:'保留期'})).toEqual({label:'保留至',value:expired.until})
+    expect(serviceDeadline({...expired,status:'已归档'})).toBeUndefined()
+    expect(serviceDeadline({...active,status:'未订阅',current:undefined})).toBeUndefined()
+  })
   it('uses exact natural months including month end and leap years',()=>{
     expect(lastDay('2024-01-31',1)).toBe('2024-02-29')
     expect(lastDay('2024-02-29',12)).toBe('2025-02-28')

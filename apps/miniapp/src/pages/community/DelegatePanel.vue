@@ -3,19 +3,22 @@ import { ref, computed, onUnmounted, watch } from 'vue'
 import { api as client, errorMessage as message } from '@/services/api'
 import type { OfficeTypes } from '@/services/api/types'
 import { dateTime } from '@/services/presentation'
-const props = defineProps<{group:string;bottom:number}>()
+import AdminMemberPicker from './AdminMemberPicker.vue'
+const props = defineProps<{group:string;name:string;bottom:number}>()
 async function confirmAction(title:string,content:string) {
   return (await uni.showModal({title,content,confirmText:'确认',cancelText:'取消'})).confirm
 }
-type Row = OfficeTypes['DelegateDto']
+type Row = OfficeTypes['DelegateDto'] & {communityNumber?:string}
 type Change = OfficeTypes['DelegateChange']
-const number = ref(''), rows = ref<Row[]>([]), events = ref<OfficeTypes['GrantEvent'][]>([])
+const rows = ref<Row[]>([]), events = ref<OfficeTypes['GrantEvent'][]>([])
 const catalog = ref<OfficeTypes['OfficePermissionDto'][]>([])
 const busy = ref(false), history = ref(false), more = ref(false), error = ref(''), notice = ref('')
 const target = ref<Row>(), role = ref<Row['role']>('assistant'), checked = ref<string[]>([]), expanded = ref('')
+const showSelected = ref(false)
 const groups = computed(()=>Array.from(new Set(catalog.value.map(r=>r.group))).map(name=>{
   const items = catalog.value.filter(r=>r.group===name)
-  return {name,items,count:items.filter(r=>checked.value.includes(r.key)).length}
+  const selected = items.filter(r=>checked.value.includes(r.key))
+  return {name,items,count:selected.length,summary:selected.map(r=>r.label+(r.sensitive?'（敏感）':'')).join('、')}
 }))
 let active = true
 onUnmounted(()=>{active=false})
@@ -43,15 +46,11 @@ function switchList() {
   void load()
 }
 function edit(row:Row) {
+  if (!active || busy.value) return
   target.value=row; checked.value=[...row.permissions]; role.value=row.role
+  showSelected.value=false
   expanded.value=''; error.value=notice.value=''
-}
-async function find() {
-  if (busy.value || !number.value.trim()) return
-  busy.value=true
-  try { edit(await client.candidate(props.group,number.value.trim())) }
-  catch(e) { error.value=message(e) }
-  finally { busy.value=false }
+  uni.pageScrollTo({scrollTop:0,duration:0})
 }
 function select(next:Row['role']) {
   if (next===role.value) return
@@ -69,6 +68,8 @@ function batch(group:string,enable:boolean) {
 async function save(action:Change['action']) {
   const row = target.value
   if (!row || busy.value) return
+  const group=props.group
+  const current=()=>active && group===props.group && target.value===row
   const drop = action==='clear' || action==='remove'
   const permissions = drop?[]:[...checked.value]
   const next = drop?row.role:role.value
@@ -77,13 +78,18 @@ async function save(action:Change['action']) {
   busy.value=true
   error.value=''
   try {
-    const summary = action==='remove'?'解除任命，原权限立即失效':!permissions.length?'保留管理员任命，清空所有管理权限':
-      '设为'+(next==='operator'?'运营':'助理')+'管理员，开放 '+permissions.length+' 项权限'
-    if (!await confirmAction('确认调整管理员',row.name+'（'+row.number+'）'+summary) || !active) return
-    if (sensitive.length && (!await confirmAction('再次确认新增敏感权限',row.name+' · '+sensitive.map(r=>r.label).join('、')) || !active)) return
-    await client.changeDelegate(props.group,{action,number:row.number,role:next,revision:row.revision,permissions,confirmed:sensitive.map(r=>r.key)})
-    target.value=undefined; number.value=''; notice.value='已保存，权限即时生效'
+    const job = next==='operator'?'运营管理员':'助理管理员'
+    const summary = action==='remove'?'解除任命，原权限立即失效':action==='clear'?'保留任命，清空所有管理权限':
+      '设为'+job+'，'+(permissions.length?'开放 '+permissions.length+' 项权限':row.permissions.length?'清空原有管理权限':'暂不授予管理权限')
+    const code = row.communityNumber ? '会员编号 '+row.communityNumber : '平台用户编号 '+row.number
+    const identity = props.name+' · '+row.name+'（'+code+'）'
+    if (!await confirmAction('确认调整管理员',identity+'\n'+summary) || !current()) return
+    if (sensitive.length && (!await confirmAction('再次确认新增敏感权限',row.name+' · '+sensitive.map(r=>r.label).join('、')) || !current())) return
+    await client.changeDelegate(group,{action,number:row.number,role:next,revision:row.revision,permissions,confirmed:sensitive.map(r=>r.key)})
+    if (!current()) return
+    target.value=undefined; notice.value='已保存，权限即时生效'
     rows.value=[]; more.value=false
+    uni.pageScrollTo({scrollTop:0,duration:0})
   } catch(e) { error.value=message(e); return }
   finally { busy.value=false }
   await load()
@@ -95,7 +101,11 @@ void load()
   <view class="office-card">
     <view class="title">运营与助理管理员</view>
     <template v-if="target">
-      <view class="desc">{{ target.name }} · {{ target.number }}</view>
+      <view class="desc">
+        <view class="person-name">{{ target.name }}</view>
+        <view v-if="target.communityNumber">会员编号 {{ target.communityNumber }}</view>
+        <view>平台用户编号 {{ target.number }}</view>
+      </view>
       <view class="bar">
         <button class="office-btn" :disabled="busy" :class="{primary:role==='operator'}" @click="select('operator')">运营管理员</button>
         <button class="office-btn" :disabled="busy" :class="{primary:role==='assistant'}" @click="select('assistant')">助理管理员</button>
@@ -111,6 +121,22 @@ void load()
           <label v-for="item in g.items" :key="item.key" :class="{risk:item.sensitive}">
             <checkbox-group @change="toggle(item.key)"><checkbox :disabled="busy" color="#14684a" :value="item.key" :checked="checked.includes(item.key)" />{{ item.sensitive?'敏感 · ':'' }}{{ item.label }}</checkbox-group>
           </label>
+        </view>
+      </view>
+      <button
+        v-if="checked.length"
+        class="office-btn"
+        @click="showSelected=!showSelected"
+      >{{ showSelected ? '收起' : '查看' }}已选 {{ checked.length }} 项</button>
+      <view
+        v-if="showSelected && checked.length"
+        class="desc"
+      >
+        <view
+          v-for="item in groups"
+          :key="item.name"
+        >
+          <view v-if="item.count">{{ item.name }} · {{ item.summary }}</view>
         </view>
       </view>
       <view class="bar">
@@ -134,11 +160,18 @@ void load()
         </view>
       </template>
       <template v-else>
-        <view class="bar"><input class="office-input" v-model="number" placeholder="本社群成员的用户编号" :maxlength="32" />
-          <button class="office-btn primary" :disabled="busy || !number || !catalog.length" @click="find">核对并任命</button>
-        </view>
+        <AdminMemberPicker
+          :group="group"
+          :bottom="bottom"
+          :disabled="busy || !catalog.length"
+          @pick="edit"
+        />
         <view v-for="row in rows" :key="row.number" class="bar entry">
-          <text>{{ row.name }} · {{ row.number }} · {{ row.role==='operator'?'运营':'助理' }} · {{ row.permissions.length }} 项</text>
+          <view class="member-summary">
+            <view class="person-name">{{ row.name }} · {{ row.role==='operator'?'运营':'助理' }}管理员</view>
+            <view class="meta">平台用户编号 {{ row.number }}</view>
+            <view class="meta">已授权 {{ row.permissions.length }} 项</view>
+          </view>
           <button class="office-btn" :disabled="busy" @click="edit(row)">调整权限</button>
         </view>
       </template>
@@ -151,6 +184,9 @@ void load()
 </template>
 <style scoped>
 @import "./office.css";
+.person-name{font-size:30rpx;font-weight:650;color:#172832}
+.member-summary{flex:1;min-width:280rpx}
+.meta{font-size:25rpx;color:#616d7d;overflow-wrap:anywhere}
 .office-card{overflow-wrap:anywhere;line-height:1.6}.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
 .entry{border-top:1px solid #e4ede7;padding:12px 0}.office-card .office-btn{margin:0;padding:6px 12px;font-size:14px;line-height:1.65;background:#f0f6f3;border:0;border-radius:8px;color:#186849}
 .office-card .office-btn::after{border:0}.office-card .office-btn.primary{background:#14684a;color:white}.office-card .office-btn.danger{background:#fff2ef;color:#9f3424}

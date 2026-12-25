@@ -50,8 +50,20 @@ function review(section:string){open('review','',section)}
       :section="section" :target="target" @detail="open('review',$event,section)"/>
     <view v-else class="inner original">
       <template v-if="panel==='admins'">
-        <DelegatePanel :bottom="bottom" :group="group"/>
-        <ChairsPanel :bottom="bottom" :group="group" :owner="row.owner" @changed="emit('reload')"/>
+        <DelegatePanel
+          :key="'delegate-'+group"
+          :bottom="bottom"
+          :group="group"
+          :name="row.name"
+        />
+        <ChairsPanel
+          :key="'chair-'+group"
+          :bottom="bottom"
+          :group="group"
+          :name="row.name"
+          :owner="row.owner"
+          @changed="emit('reload')"
+        />
       </template>
       <PolicyPanel v-else-if="panel==='settings'" :group="group" @saved="emit('reload')"/>
       <BoardPanel v-else-if="panel==='board'" :group="group" :chair="row.role==='chair'" :permissions="permissions"

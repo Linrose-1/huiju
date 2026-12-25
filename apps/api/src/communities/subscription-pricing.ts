@@ -86,6 +86,17 @@ export function price(scope:string,s:Periods,c:PlanCatalog,input:PlanRequest,pla
   return {...data,fingerprint}
 }
 
+// 管理首页沿用服务时点和续费策略。已续下期时，本期结束不代表服务中断。
+export function serviceDeadline(s:Periods & {until?:string;grace:number}) {
+  const {status,current,until}=s
+  if (status==='保留期' && until) return {label:'保留至',value:until}
+  if (!current || until || status==='已归档') return
+  if (status==='续费宽限') return {label:'宽限至',value:shift(current.end,s.grace)}
+  if (!s.next && current.end>=s.today && days(s.today,current.end)<=31) {
+    return {label:current.months?'到期日':'试用至',value:current.end}
+  }
+}
+
 export function reminders(s:Periods & {until?:string;paused?:boolean},grace:number,owner=false) {
   const {today,current:t,next,used,status}=s
   const alerts:string[]=[]

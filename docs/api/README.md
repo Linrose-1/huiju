@@ -9,6 +9,8 @@
 | 社群开户 | 平台通过 `/admin/community-openings` 按权限控制入口、代开、审核与查询。分页前可组合名称 `q`、开通方式 `channel`、状态及有权访问的订阅队列 `billing`。只读状态权限仅按脱敏名称匹配，不返回负责人或财务资料。已开通社群展示现任负责人。小程序会员通过 `/community-openings` 申请及查看本人记录。自主审核通过只到待付费。 |
 | 社群登录 | 小程序通过 `/office/password` 设置电脑密码。电脑通过 `/office/login` 或 `/office/code` 和 `/office/poll` 获得社群专用令牌。扫码者通过 `/office/preview` 核对再 `/office/confirm`。旧账号关联使用 `/admin/office-binding`，需要近期平台登录、手机确认和原电脑会话复核。 |
 | 社群管理 | 两端通过 `/office/communities` 获取授权社群，按 `/{id}/chairs`、`/{id}/handovers`、`/{id}/policy` 操作。交接通知使用本人 `/office/handovers`，人工登记及复核使用 `/admin/handovers`。平台管理员写入必须使用平台会话及 CSRF 令牌。 |
+| 管理员选人 | 本群会长管理员通过 `GET /office/communities/{id}/candidates` 查询可任命的本群成员。支持 `search`、`offset`、`limit`，每项只返回姓名 `name`、平台用户编号 `number` 和社群会员编号 `communityNumber`。选定后用平台用户编号调用 `/{id}/candidate?number=…` 复核，任命仍走原有 `delegates` 或 `chairs` 接口。 |
+| 套餐日期提醒 | 会长看板总览及实时刷新沿用 `current` 中的 `area=service` 项。无下期且临近结束时显示「试用至」或「到期日」，宽限期和保留期分别显示「宽限至」「保留至」。原有服务到期日和订阅规则不变。 |
 | 会员管理 | `POST /office/communities/{id}/work` 支持本群名单分页前按 `search` 字面匹配姓名或会员编号、按 `qualification` 筛选在册或普通成员。`target` 在名单详情为会员 ID，在免费在册或缴费核对详情为申请 ID。入群待审详情使用 `GET /admissions/{id}/queue?target=申请ID`。服务端按当前操作和社群重新校验权限。 |
 | 调整职务 | `GET /office/communities/{id}/title-members` 可用 `memberId` 指定本群在册会员。小程序和电脑端在此路径提交 POST 时均需本群 `members.title` 权限，一次最多 100 人。逐人核验在册资格和版本，同批全部成功才生效。职务权限不附带完整名单或联系方式权限。 |
 | 成员访问 | `/office/spaces` 只列本人当前已加入且可用的社群。可按名称 `q` 搜索，最多 80 字，返回筛选后总数 `total` 及分页结果。列表和单群详情的 `titles` 保留简称前缀，`titleNames` 只含职务原名，均以主职务在前。公开发现使用 `/admissions/discover`，会员核对 `/admissions/preview/{ref}` 后显式提交 `/admissions/confirm/{ref}`，携带版本与本人确认。ref 为社群编号或邀请场景码。申请进度在 `/admissions/mine`，社群管理员通过 `/admissions/{id}/queue` 审核。 |

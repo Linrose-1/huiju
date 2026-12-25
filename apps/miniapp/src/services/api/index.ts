@@ -107,6 +107,8 @@ export const api = {
   savePolicy: (id: string, input: import('./types').Policy) => request<import('./types').Policy>('/office/communities/'+id+'/policy','POST',{...input,confirmed:true},true),
   officeAccess: (id:string) => request<import('./types').OfficeTypes['OfficeRightsDto']>('/office/communities/'+encodeURIComponent(id)+'/access' ,'GET',undefined,true),
   candidate: (id:string,number:string) => request<import('./types').OfficeTypes['DelegateDto']>('/office/communities/'+encodeURIComponent(id)+'/candidate?number='+encodeURIComponent(number) ,'GET',undefined,true),
+  delegateCandidates: (id:string,search:string,offset=0) => request<import('./types').OfficeTypes['DelegateCandidatesPage']>(
+    '/office/communities/'+encodeURIComponent(id)+'/candidates?limit=20&offset='+offset+(search?'&search='+encodeURIComponent(search):''),'GET',undefined,true),
   delegates: (id:string,offset:number) => request<import('./types').OfficeTypes['DelegatePage']>('/office/communities/'+encodeURIComponent(id)+'/delegates?offset='+encodeURIComponent(offset) ,'GET',undefined,true),
   grantHistory: (id:string,offset:number) => request<import('./types').OfficeTypes['GrantHistory']>('/office/communities/'+encodeURIComponent(id)+'/history?offset='+encodeURIComponent(offset) ,'GET',undefined,true),
   changeDelegate: (id:string,body:import('./types').OfficeTypes['DelegateChange']) => request<import('./types').OfficeTypes['OkDto']>('/office/communities/'+encodeURIComponent(id)+'/delegates' ,'POST',body,true),

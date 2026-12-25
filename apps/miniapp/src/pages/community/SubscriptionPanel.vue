@@ -17,7 +17,12 @@ const payment={pending:'待平台核款',paid:'已收款',free:'免费',closed:'
 const labels:Record<string,string>={manual:'人工',bank:'对公',wechat:'微信',future:'取消下期',whole:'整体退订',restore:'归档恢复',unapplied:'异常收款退回',
   waiting:'待审核',approved:'已通过',denied:'已拒绝',withdrawn:'已撤回',processing:'渠道处理中',failed:'退款失败',done:'已退',zero:'无需退款',due:'待退款',cancelled:'已取消'}
 const money=(v:number)=>'¥'+(v/100).toFixed(2)
-const impact='当日计为已使用。整体退订获批立即停服，次日起待审期间暂停新增业务。仅取消下期不影响本期。'
+const refundImpact=(kind:string)=>kind==='future'
+  ? '仅取消下期套餐，本期服务不受影响。'
+  : '申请当天计为已使用。次日起如仍待审核，暂停新增业务。审核通过后立即停服。'
+const daysLeft=(part:OfficeTypes['RefundPart'])=>part.duration>0
+  ? '剩余 '+part.remaining+' 天 / 共 '+part.duration+' 天'
+  : ''
 const channel=ref<'wechat'|'bank'|'manual'>('manual')
 const payer=ref(''),reason=ref(''),disputed=ref(false),extraReview=ref<string>()
 const waiting=computed(()=>data.value?.reviews?.find(r=>r.state==='waiting'))
@@ -27,6 +32,11 @@ const latePayers=ref<Record<string,string>>({})
 const channels=computed(()=> (['manual','bank','wechat'] as const).filter(k=>data.value?.catalog.billing?.[k]))
 const cycle=(m:number)=>m===12?'年付':m===3?'季付':m===1?'月付':'试用'
 const data=ref<Data>(),error=ref(''),notice=ref(''),busy=ref(false),expanded=ref('')
+const shownPending=ref(''),shownRefund=ref(''),shownReview=ref('')
+const refundOpen=computed(()=>!!data.value?.refund && shownRefund.value===data.value.refund.fingerprint)
+function toggleRefund() {
+  shownRefund.value=refundOpen.value?'':data.value?.refund?.fingerprint??''
+}
 const action=ref<Action>(),tier=ref(0),months=ref(1),extra=ref(0)
 const quote=computed(()=>data.value?.pending??data.value?.preview)
 const paymentHint=computed(()=>{
@@ -132,7 +142,7 @@ function confirmSettlement(title:string,body:Input,late:boolean,refund:Data['ref
   const content=body.command==='restore'?'提交归档恢复审核，审核通过后仍需重新购买。':
     body.command==='withdraw'?'撤回申请，原期限不顺延。':
     body.command==='proof'?[(late?'补交凭证，订单保持关闭，请勿重复付款。':'提交凭证，等待平台核款。'),body.id,body.payer].join(' · '):
-    refund ? labels[refund.kind]+' · 可退 '+money(refund.total)+'。'+impact : ''
+    refund ? labels[refund.kind]+' · 可退 '+money(refund.total)+'。'+refundImpact(refund.kind) : ''
   if (!content) return false
   return new Promise<boolean>(resolve=>uni.showModal({title,content,success:r=>resolve(r.confirm),fail:()=>resolve(false)}))
 }
@@ -217,7 +227,19 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
       <view v-if="quote" class="card">
         <view class="title">{{data.pending?'待平台核款':'请核对办理条件'}}</view>
         <view class="detail">{{itemText(quote)}}</view>
-        <view v-if="data.pending" class="note">订单号 {{quote.id}}</view>
+        <button
+          v-if="data.pending && data.pendingChannel!=='bank'"
+          class="detail-link"
+          @click="shownPending=shownPending===quote.id?'':quote.id"
+        >
+          {{ shownPending===quote.id?'收起订单号':'查看订单号' }}
+        </button>
+        <view
+          v-if="data.pending && data.pendingChannel!=='bank' && shownPending===quote.id"
+          class="number"
+        >
+          <text user-select>订单号 {{ quote.id }}</text>
+        </view>
         <view v-if="!data.pending" class="row">
           <view v-if="quote.months" class="row">
             <button class="plan-btn" v-for="c in channels" :key="c" :class="{primary:channel===c}" @click="channel=c">{{labels[c]}}</button>
@@ -228,7 +250,11 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
         </view>
         <view v-else>
           <view v-if="data.pendingChannel==='bank'">
-            <view>对公转账 · {{data.bankAccount}}，请注明订单号。</view>
+            <view>对公转账 · {{ data.bankAccount }}</view>
+            <view class="number">
+              转账时请注明以下订单号
+              <view><text user-select>{{ quote.id }}</text></view>
+            </view>
             <view v-if="pendingBank?.correction" class="warn">请补正后重新上传 · {{pendingBank.correction}}</view>
             <view v-if="submitted">已上传凭证，等待平台核款。</view>
             <view v-else>
@@ -255,24 +281,86 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
         <button class="plan-btn" :disabled="busy" @click="settle('refundPreview',undefined,'whole')">核算整体退订</button>
         <button class="plan-btn" v-if="data.next" :disabled="busy" @click="settle('refundPreview',undefined,'future')">核算取消下期</button>
       </view>
-      <view v-if="data.refund" class="card">
-        <view class="title">{{labels[data.refund.kind]}} · 可退 {{money(data.refund.total)}}</view>
-        <view v-for="p in data.refund.parts" :key="p.order" class="order">
-          {{p.order}} · 实付 {{money(p.paid)}} · 剩 {{p.remaining}}/{{p.duration}} 天 · {{p.explanation}} · 退 {{money(p.amount)}}
+      <view
+        v-if="data.refund"
+        class="card refund"
+      >
+        <view class="summary">
+          <text class="heading">{{ extraReview?'新增到账':labels[data.refund.kind] }} · 可退金额</text>
+          <text class="amount">{{ money(data.refund.total) }}</text>
         </view>
         <view v-if="data.refund.parts.length">
-          <view class="warn">{{impact}}</view>
+          <view class="warn">{{ refundImpact(data.refund.kind) }}</view>
+          <view
+            v-for="(p,i) in data.refund.parts"
+            :key="p.order"
+            class="part"
+          >
+            <view class="summary">
+              <text>
+                <text v-if="data.refund.parts.length>1">第 {{ i+1 }} 笔 · </text>实付 {{ money(p.paid) }}
+              </text>
+              <text v-if="data.refund.parts.length>1">可退 {{ money(p.amount) }}</text>
+              <text v-else>{{ daysLeft(p) }}</text>
+            </view>
+            <view v-if="data.refund.parts.length>1">{{ daysLeft(p) }}</view>
+            <view class="meta">{{ p.explanation }}</view>
+            <view
+              v-if="refundOpen"
+              class="number"
+            >
+              <text user-select>{{ labels[p.channel] }} · 订单号 {{ p.order }}</text>
+            </view>
+          </view>
+          <button
+            class="detail-link"
+            @click="toggleRefund"
+          >
+            {{ refundOpen?'收起订单号':'查看订单号' }}
+          </button>
           <input class="plan-input" v-model="reason" placeholder="补充说明（选填）" :maxlength="200"/>
           <view @click="disputed=!disputed">{{disputed?'☑':'□'}} 有争议，转人工</view>
           <button class="plan-btn" :disabled="busy" @click="settle(extraReview?'supplement':'request',extraReview,data.refund.kind==='whole'?'whole':'future')">{{extraReview?'确认补充明细':'确认申请'}}</button>
         </view>
         <view v-else>无补充明细</view>
       </view>
-      <view v-for="r in data.reviews" :key="r.id" class="card">
-        {{r.requested}} · {{labels[r.kind]}} · {{labels[r.state]}}
-        <view>{{r.reason}} {{r.decision}}</view>
-        <view v-if="r.lines.length">申请 {{money(r.total)}} · 已退 {{money(r.returned)}} <text v-if="r.state==='approved'">· 未退 {{money(r.total-r.returned)}}</text></view>
-        <view v-for="l in r.lines" :key="l.id" class="note">{{l.order}} · {{labels[l.channel]}} · {{money(l.amount)}} · {{labels[l.state]}} {{l.note}} {{l.paidAt}}</view>
+      <view
+        v-for="r in data.reviews"
+        :key="r.id"
+        class="order"
+      >
+        <view class="summary">
+          <text class="heading">{{ labels[r.kind] }} · {{ labels[r.state] }}</text>
+          <text class="meta">{{ r.requested }}</text>
+        </view>
+        <view v-if="r.lines.length">
+          申请 {{ money(r.total) }} · 已退 {{ money(r.returned) }}
+          <text v-if="r.state==='approved'"> · 未退 {{ money(r.total-r.returned) }}</text>
+        </view>
+        <view v-if="r.reason || r.decision">{{ r.reason }} {{ r.decision }}</view>
+        <view v-if="r.lines.length">
+          <view
+            v-for="l in r.lines"
+            :key="l.id"
+            class="meta"
+          >
+            <view :class="{warn:l.state==='failed'}">{{ labels[l.channel] }} · {{ money(l.amount) }} · {{ labels[l.state] }} {{ l.note }} {{ l.paidAt }}</view>
+            <view
+              v-if="shownReview===r.id"
+              class="number"
+            >
+              <view>实付 {{ money(l.paid) }} <text v-if="l.duration">· {{ daysLeft(l) }}</text></view>
+              <view>{{ l.explanation }}</view>
+              <text user-select>订单号 {{ l.order }}</text>
+            </view>
+          </view>
+          <button
+            class="detail-link"
+            @click="shownReview=shownReview===r.id?'':r.id"
+          >
+            {{ shownReview===r.id?'收起退款明细':'查看退款明细' }}
+          </button>
+        </view>
         <view v-if="data.owner && r.state==='waiting'" class="row">
           <button class="plan-btn" v-if="r.kind==='whole'" :disabled="busy" @click="settle('refundPreview',r.id,'whole')">核对新增到账</button>
           <button class="plan-btn" :disabled="busy" @click="settle('withdraw',r.id)">撤回申请</button>
@@ -283,9 +371,41 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
     <view v-if="error" class="warn">{{error}}<button class="plan-btn" :disabled="busy" @click="run('view',appendFailed)">重新加载</button></view>
     <view class="title">订单记录</view>
     <template v-if="data">
-      <view v-for="o in data.orders" :key="o.quote.id" class="order" @click="expanded=expanded===o.quote.id?'':o.quote.id">
-        <view>{{actions[o.quote.action]}} · {{payment[o.state]}} · {{o.service}} · {{o.issue}} {{o.channel==='bank'?'对公':o.channel==='wechat'?'微信':'人工'}} ﹀</view>
-        <view class="note">{{o.created}} · {{money(o.quote.total)}}</view>
+      <view
+        v-for="o in data.orders"
+        :key="o.quote.id"
+        class="order"
+      >
+        <view
+          class="order-toggle"
+          @click="expanded=expanded===o.quote.id?'':o.quote.id"
+        >
+          <view class="summary">
+            <text class="heading">{{ actions[o.quote.action] }} · {{ o.quote.name }}</text>
+            <text class="amount">{{ money(o.quote.total) }}</text>
+          </view>
+          <view>
+            {{ payment[o.state] }}<text v-if="o.service && o.service!==payment[o.state]"> · {{ o.service }}</text> · {{ labels[o.channel] || '人工' }}
+          </view>
+          <view
+            v-if="o.issue"
+            class="warn"
+          >
+            {{ o.issue }}
+          </view>
+          <view class="summary">
+            <text class="meta">{{ o.created }}</text>
+            <text class="expander">{{ expanded===o.quote.id?'收起详情':'订单详情' }}</text>
+          </view>
+        </view>
+        <view
+          v-if="expanded===o.quote.id"
+          class="detail"
+        >
+          {{ itemText(o.quote) }}
+          <view v-if="o.received!==null">实收 {{ money(o.received) }}</view>
+          <view class="number"><text user-select>订单号 {{ o.quote.id }}</text></view>
+        </view>
         <view v-if="o.channel==='bank' && o.state==='closed'" class="card" @click.stop>
           <view v-if="o.proof">已补交凭证，等待平台核款。</view>
           <view v-else>
@@ -295,7 +415,6 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
             <button class="plan-btn" :disabled="busy" @click="settle('proof',o.quote.id)">{{o.correction?'重新提交凭证':'补交转账凭证'}}</button>
           </view>
         </view>
-        <view v-if="expanded===o.quote.id" class="detail">{{itemText(o.quote)}}<view>订单号 {{o.quote.id}}</view><view v-if="o.received!==null">实收 {{money(o.received)}}</view></view>
       </view>
       <view v-if="!busy && !error" class="note">{{!data.orders.length?'暂无订单':data.hasMore?'上拉加载更多':'已显示全部订单'}}</view>
     </template>
@@ -305,4 +424,17 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
 <style scoped>
 .sub{font-size:28rpx;color:#173f36;line-height:1.75;overflow-wrap:anywhere}.title{font-size:31rpx;font-weight:650;margin:18rpx 0}.row{display:flex;flex-wrap:wrap;gap:16rpx;align-items:center;margin:18rpx 0}.card{padding:22rpx;background:#f1f7f4;border-radius:20rpx;margin:16rpx 0}.note{font-size:25rpx;color:#59736a;margin:12rpx 0}.warn{color:#97530c}.detail{white-space:pre-line;padding:12rpx 0}.order{border-top:1rpx solid #d8e2df;padding:18rpx 0}
 .plan-btn{min-height:84rpx;font-size:28rpx;line-height:84rpx;background:#e5f3ed;color:#17634f;margin:0;padding:0 22rpx}.plan-btn.primary{background:#18654f;color:white}.plan-input,.plan-picker{background:white;border-radius:12rpx;line-height:82rpx;padding:0 16rpx;margin:10rpx 0}.plan-input{width:210rpx;height:82rpx}
+.order,.refund{color:#172832}
+.order{border-color:#EDF0EE;padding:22rpx 0}
+.refund{background:#EDF5F1}
+.summary{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:16rpx}
+.heading{font-weight:600;font-size:30rpx}
+.amount{font-size:32rpx;font-weight:650;color:#15533F}
+.part{border-top:1rpx solid #D9E0DD;padding-top:14rpx;margin-top:14rpx}
+.meta,.number{font-size:26rpx;color:#616D7D}
+.number{padding:10rpx 0;word-break:break-all}
+.expander,.detail-link{color:#15533F;font-size:27rpx}
+.detail-link{background:transparent;padding:0;text-align:left;line-height:80rpx;margin:0}
+.detail-link::after{border:none}
+.refund .plan-input{box-sizing:border-box;width:100%;margin-top:0}
 </style>

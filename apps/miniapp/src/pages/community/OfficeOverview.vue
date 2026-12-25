@@ -3,10 +3,10 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, errorMessage } from '@/services/api'
 import type { OfficeTypes } from '@/services/api/types'
 import { reviews } from './work-menu'
-import { summaryTiles } from './office-summary'
+import { planReminder, summaryTiles } from './office-summary'
 
 const props=defineProps<{group:string;permissions:string[];chair:boolean;tasksOnly?:boolean}>()
-const emit=defineEmits<{open:[panel:string,target?:string,section?:string]}>()
+const emit=defineEmits<{open:[panel:string,target?:string,section?:string];deadline:[text:string]}>()
 type View=OfficeTypes['BoardResult']
 const view=ref<View>(),error=ref(''),loading=ref(false)
 const can=(key:string)=>props.permissions.includes(key)
@@ -46,9 +46,10 @@ async function load(full=true) {
     if(!alive) return
     if(pulse && view.value){view.value.tasks=data.tasks;view.value.current=data.current}
     else view.value=data
+    if(props.chair && summary.value) emit('deadline',planReminder(data))
     error.value=''
   }catch(e){
-    if(alive){view.value=undefined;error.value=errorMessage(e)}
+    if(alive){view.value=undefined;error.value=errorMessage(e);emit('deadline','')}
   }finally{if(alive)loading.value=false}
 }
 onMounted(()=>{

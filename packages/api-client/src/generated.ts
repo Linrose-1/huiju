@@ -3060,6 +3060,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/office/communities/{id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DelegationController_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/office/communities/{id}/delegates": {
         parameters: {
             query?: never;
@@ -5856,6 +5872,15 @@ export interface components {
             role: "operator" | "assistant";
             permissions: string[];
             revision: string;
+        };
+        DelegateCandidateDto: {
+            number: string;
+            name: string;
+            communityNumber: string;
+        };
+        DelegateCandidatesPage: {
+            items: components["schemas"]["DelegateCandidateDto"][];
+            hasMore: boolean;
         };
         OfficePermissionDto: {
             key: string;
@@ -17094,6 +17119,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DelegateDto"];
+                };
+            };
+        };
+    };
+    DelegationController_candidates: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                /** @description 成员名称、社群会员编号或平台用户编号 */
+                search?: string;
+            };
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegateCandidatesPage"];
                 };
             };
         };

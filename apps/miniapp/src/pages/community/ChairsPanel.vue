@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { api, errorMessage } from '@/services/api'
-import type { Chair, Handover, ChairInput, HandoverReply } from '@/services/api/types'
-const props = defineProps<{ group?: string; owner?: boolean; bottom: number }>()
+import type { Chair, Handover, ChairInput, HandoverReply, OfficeTypes } from '@/services/api/types'
+import AdminMemberPicker from './AdminMemberPicker.vue'
+const props = defineProps<{ group?: string; name?: string; owner?: boolean; bottom: number }>()
 const ask = (content: string) => new Promise<boolean>(resolve => uni.showModal({ title:'请核对', content, success:r=>resolve(r.confirm), fail:()=>resolve(false) }))
 const emit = defineEmits<{ changed: [] }>()
 const states = { invited:'待接收', review:'待平台审核', accepted:'交接完成', rejected:'未通过或已拒绝', withdrawn:'已撤回', expired:'已过期', invalid:'已失效' }
 const chairs = ref<Chair[]>([]), cases = ref<Handover[]>([])
-const number = ref(''), chosen = ref<Chair>(), password = ref(''), error = ref(''), more = ref(false), busy = ref(false)
+const chosen = ref<Chair>(), password = ref(''), error = ref(''), more = ref(false), busy = ref(false)
 let alive = true, revision = 0
 onUnmounted(() => { alive = false; password.value = '' })
 function date(value: string) { return new Date(value).toLocaleString() }
@@ -36,7 +37,7 @@ watch(()=>props.group,()=>{
   revision++
   chairs.value = []
   chosen.value = undefined
-  number.value = password.value = ''
+  password.value = ''
   busy.value = more.value = false
   void load()
 },{flush:'sync'})
@@ -55,12 +56,22 @@ async function run(text: string, submit: () => Promise<unknown>) {
   } catch (e) { if (alive && id === revision) error.value = errorMessage(e) }
   finally { if (id === revision) {busy.value = false; password.value = ''} }
 }
-function change(action: ChairInput['action'], chair?: Chair) {
-  const code = chair?.number || number.value.trim()
+function appoint(person: OfficeTypes['DelegateDto'] & {communityNumber?:string}) {
+  if (!props.group || !props.owner || !alive || busy.value) return
+  const id = props.group
+  const text = [props.name,person.name,person.communityNumber && '会员编号 '+person.communityNumber,
+    '平台用户编号 '+person.number,'确认授予此人会长管理员权限？'].filter(Boolean).join('\n')
+  void run(text, () => {
+    if (!props.owner || props.group!==id) throw new Error('权限已变化，请重新选择社群')
+    return api.changeChair(id, {action:'appoint',number:person.number})
+  })
+}
+function change(action: Exclude<ChairInput['action'],'appoint'>, chair: Chair) {
+  const code = chair.number
   if (!props.group || !code) return
   const detail = (chair?.name || '') + '（' + code + '）'
   const text = action === 'transfer' ? '向' + detail + '发起交接？对方须在 24 小时内确认，成功后你将仅保留会长管理员权限。'
-    : action === 'appoint' ? '授予用户' + detail + '本社群会长管理员权限？' : '撤销' + detail + '的会长管理员权限及待接收的交接？'
+    : '撤销' + detail + '的会长管理员权限及待接收的交接？'
   const id = props.group
   void run(text, () => api.changeChair(id, { action, number:code, password: action === 'transfer' ? password.value : undefined }))
 }
@@ -88,8 +99,13 @@ function reply(item: Handover, action: HandoverReply['action']) {
         </template>
       </view>
       <template v-if="owner">
-        <input class="office-input" v-model="number" :maxlength="32" placeholder="已入群成员的个人用户编号" />
-        <button class="office-btn link" :disabled="busy || !number.trim()" @click="change('appoint')">添加会长管理员</button>
+        <view class="add-chair">添加会长管理员</view>
+        <AdminMemberPicker
+          :group="group"
+          :bottom="bottom"
+          :disabled="busy"
+          @pick="appoint"
+        />
       </template>
       <view class="desc">原负责人无法操作时，请由其他会长管理员或组织授权代表向平台提供社群编号、原因、组织归属和授权证明、接收人编号。</view>
     </template>
@@ -115,5 +131,6 @@ function reply(item: Handover, action: HandoverReply['action']) {
 </template>
 <style scoped>
 @import './office.css';
+.add-chair{font-size:30rpx;font-weight:650;color:#172832;margin-top:28rpx}
 .line{padding:26rpx 0;border-bottom:1rpx solid #e4ece7}.line .link{display:inline-block;padding:0 24rpx 0 0;line-height:60rpx}
 </style>

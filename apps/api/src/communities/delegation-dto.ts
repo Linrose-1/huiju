@@ -1,5 +1,6 @@
-import { ApiProperty } from '@nestjs/swagger'
-import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsString, Matches } from 'class-validator'
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
+import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator'
+import { PageQuery } from '../flow/pagination.js'
 import { permissionKeys } from './rights.js'
 
 export class OfficePermissionDto {
@@ -11,6 +12,19 @@ export class OfficePermissionDto {
 }
 export class DelegateNumber {
   @ApiProperty() @Matches(/^[a-zA-Z0-9_-]{1,32}$/) number!:string
+}
+export class DelegateCandidatesQuery extends PageQuery {
+  @ApiPropertyOptional({maxLength:100,description:'成员名称、社群会员编号或平台用户编号'})
+  @IsOptional() @IsString() @MaxLength(100)
+  search?:string
+}
+export class DelegateCandidateDto extends DelegateNumber {
+  @ApiProperty() name!:string
+  @ApiProperty() communityNumber!:string
+}
+export class DelegateCandidatesPage {
+  @ApiProperty({type:[DelegateCandidateDto]}) items!:DelegateCandidateDto[]
+  @ApiProperty() hasMore!:boolean
 }
 export class DelegateChange extends DelegateNumber {
   @ApiProperty({enum:['appoint','edit','clear','remove']}) @IsIn(['appoint','edit','clear','remove']) action!:'appoint'|'edit'|'clear'|'remove'

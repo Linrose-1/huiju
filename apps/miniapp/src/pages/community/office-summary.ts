@@ -1,5 +1,11 @@
 import type { OfficeTypes } from '@/services/api/types'
 type View = OfficeTypes['BoardResult']
+export function planReminder(view:View) {
+  const deadline = view.current.find(row => row.area === 'service' &&
+    ['宽限至','保留至','试用至','到期日'].includes(row.label) && /^\d{4}-\d{2}-\d{2}$/.test(row.value))
+  if (deadline) return deadline.label === '到期日' ? deadline.value + ' 到期' : deadline.label + ' ' + deadline.value
+  return view.current.some(row => row.area === 'service' && row.label === '服务状态' && row.value === '已归档') ? '已归档' : ''
+}
 export function money(raw:string) {
   if (!/^\d+(\.\d{1,2})?$/.test(raw)) return raw
   const [whole,part] = raw.split('.')
