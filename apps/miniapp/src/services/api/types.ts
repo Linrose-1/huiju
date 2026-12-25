@@ -9,6 +9,7 @@ export type MyRequests = components['schemas']['MyRequestsDto']
 export type Invitation = components['schemas']['InvitationDto']
 export type JoinQueue = components['schemas']['JoinQueueDto']
 export type Space = components['schemas']['SpaceDto']
+export type SpaceRoster = components['schemas']['SpaceRosterDto']
 export type Policy = components['schemas']['PolicyDto']
 export type OfficeTypes = components['schemas']
 export type OfficeList = components['schemas']['OfficeListDto']
@@ -50,13 +51,15 @@ export interface MembershipApplicationRecord {
 }
 export interface MembershipApplicationState {
   application: MembershipApplicationRecord | null
+  rejection?: components['schemas']['MembershipRejectionDto']
 }
-export type MembershipApplicationSubmitInput =
+export type MembershipApplicationSubmitInput = { reapplyAfterId?: string } & (
   | { mimeType?: undefined; base64?: undefined }
   | {
     mimeType: 'image/png' | 'image/jpeg'
     base64: string
   }
+)
 export interface MembershipApplicationSubmitResult {
   application: MembershipApplicationRecord
 }

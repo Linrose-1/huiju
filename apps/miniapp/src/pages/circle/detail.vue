@@ -69,13 +69,19 @@ async function load(background = false) {
     const result = await api.circlePost(id.value)
     if (!valid()) return
     post.value = result
+    if (result.state !== 'open' || result.isOwner) closeSheet()
     restoreIntent()
     if (!readingError.value) void recordVisit()
-    galleryIndex.value = retain ? Math.min(galleryIndex.value, Math.max(0, result.images.length - 1)) : 0
+    galleryIndex.value = background === true ? Math.min(galleryIndex.value, Math.max(0, result.images.length - 1)) : 0
     if (pendingIntent && result.state === 'open' && !result.isOwner && session.member?.profileComplete) {
       pendingIntent = false; phone.value = intentRequest.value?.phone ?? session.member.boundPhone ?? ''; sheet.value = true
     }
-  } catch (e) { if (valid()) error.value = errorMessage(e) }
+  } catch (e) {
+    if (!valid()) return
+    post.value = null
+    scopedMedia.reset()
+    error.value = errorMessage(e)
+  }
   finally { if (valid()) loading.value = false }
 }
 async function confirmIntent() {
@@ -138,6 +144,8 @@ onPullDownRefresh(async () => {
 })
 onHide(() => {
   visible = false; commentsVisible.value = false; version++; loading.value = false; sending.value = false
+  // 子页停留期间可能失去在册资格。清除正文与分享目标，返回时重新核权。
+  post.value = null
   if (!intentRequest.value && sheet.value) closeSheet()
   else if (sheet.value && !actionError.value) actionError.value = '上次提交结果待确认，请重试提交'
 })
@@ -218,10 +226,14 @@ onShareTimeline(shareTimeline)
           </view>
           <view class="circle-title detail-title">{{ post.title }}</view>
           <view class="circle-author">
-            <button v-if="post.author" class="circle-avatar detail-avatar" aria-label="头像功能区" @click="post.author && openAvatar({ ...post.author, memberId: post.author.id })">
-              <image v-if="post.author.avatarUrl" :src="mediaUrl(post.author.avatarUrl)" mode="aspectFill" />
-              <text v-else>{{ post.author.displayName?.slice(0, 1) || '友' }}</text>
-            </button><view><view>{{ post.author?.displayName || '学友' }} <text v-if="post.author?.identityLabel" class="circle-muted">{{ post.author.identityLabel }}</text></view><text class="circle-muted">{{ circleTime(post.createdAt) }}</text></view>
+            <image
+              v-if="post.author?.avatarUrl"
+              class="circle-avatar"
+              :src="mediaUrl(post.author.avatarUrl)"
+              mode="aspectFill"
+              @click.stop="post.author && openAvatar({ ...post.author, memberId: post.author.id })"
+            /><text v-else-if="post.author" class="circle-avatar avatar-initial" @click.stop="openAvatar({ ...post.author, memberId: post.author.id })">{{ post.author.displayName?.slice(0, 1) || '友' }}</text>
+            <view><view>{{ post.author?.displayName || '学友' }} <text v-if="post.author?.identityLabel" class="circle-muted">{{ post.author.identityLabel }}</text></view><text class="circle-muted">{{ circleTime(post.createdAt) }}</text></view>
           </view>
           <view class="detail-facts"><view v-if="post.location">位置 <text>{{ post.location }}</text></view><view v-if="post.area">面积 <text>{{ post.area }}</text></view><view v-if="post.price">价格 / 预算 <text>{{ post.price }}</text></view><view v-if="post.validUntil">有效期 <text>{{ post.validUntil }}</text></view><view v-if="post.storeName">门店名称 <text>{{ post.storeName }}</text></view></view>
           <view class="circle-copy detail-body">{{ post.body }}</view>
@@ -312,7 +324,7 @@ onShareTimeline(shareTimeline)
         </view>
       </view>
     </view>
-    <AvatarActions v-if="avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
+    <AvatarActions v-if="post && post.state !== 'removed' && avatarTarget" :target="avatarTarget" :revision="avatarRevision" :active="avatarVisible" @close="closeAvatar" />
   </view>
 </template>
 <style lang="scss">@import './circle.scss';
@@ -320,6 +332,5 @@ onShareTimeline(shareTimeline)
 </style>
 <style scoped>.detail-labels{display:flex;align-items:center;justify-content:space-between}.detail-title{font-size:40rpx;margin-top:24rpx}.detail-facts{margin-top:26rpx;font-size:27rpx;line-height:2;color:#89928c}.detail-facts text{color:#425a4b;margin-left:22rpx}.detail-gallery image{width:100%;border-radius:16rpx;margin-top:20rpx}.sheet-description{text-align:center}.sheet-post{padding:24rpx;background:#f1f7f3;border-radius:16rpx;margin:28rpx 0}.sheet-post .circle-title{margin-top:14rpx;font-size:31rpx}.sheet-note{margin-top:16rpx;font-size:23rpx}</style>
 <style scoped>
-.detail-avatar{margin:0;padding:0;line-height:70rpx;background:#e2eee7;color:#205b43;overflow:hidden}.detail-avatar image{width:100%;height:100%}
 .circle-detail{padding:0 0 calc(170rpx + env(safe-area-inset-bottom))}.detail-hero{position:relative;height:450rpx}.detail-swiper,.detail-hero-image{width:100%;height:100%}.detail-image-count{position:absolute;bottom:38rpx;right:30rpx;border-radius:40rpx;background:#12251dbb;color:#fff;padding:8rpx 20rpx;font-size:27rpx}.detail-content{position:relative;padding:28rpx 34rpx;margin-bottom:0}.detail-content.has-hero{margin-top:-16rpx;border-radius:26rpx 26rpx 0 0}.detail-content .circle-tag{background:#f3e4c4;color:#956623;border-radius:40rpx;padding:9rpx 22rpx}.detail-title{font-size:40rpx;line-height:1.4;margin-top:20rpx}.detail-facts:empty{display:none}.detail-facts{background:#f2f7f4;padding:18rpx 22rpx;border-radius:16rpx;font-size:27rpx}.detail-body{color:#38493f;font-size:29rpx;margin-top:28rpx;line-height:1.85}.detail-edit{margin-top:28rpx;padding:18rpx}.circle-footer .detail-share{flex:0.7}.circle-sheet-heading{margin-top:24rpx;font-size:40rpx}.sheet-description{margin-bottom:34rpx}.sheet-note{font-size:23rpx}
 </style>

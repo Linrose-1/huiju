@@ -80,7 +80,7 @@ function reply(item: Handover, action: HandoverReply['action']) {
           <button class="office-btn link" :disabled="busy" @click="chosen = chair; password = ''">交接给此人</button>
           <button class="office-btn link" :disabled="busy" @click="change('remove',chair)">撤销权限</button>
           <template v-if="chosen?.number === chair.number">
-            <view class="desc">请输入个人电脑密码核验身份，未设置请先在小程序「管理我的社群」设置。</view>
+            <view class="desc">请输入个人电脑密码核验身份。尚未设置时，请先到「社群管理 → 电脑端管理」设置。</view>
             <input class="office-input" v-model="password" password :maxlength="128" placeholder="个人电脑密码" />
             <button class="office-btn primary" :disabled="busy || !password" @click="change('transfer',chair)">发起交接</button>
             <button class="office-btn link" @click="chosen = undefined; password = ''">取消</button>

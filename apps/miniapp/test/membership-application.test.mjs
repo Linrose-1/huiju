@@ -1,3 +1,4 @@
+import { spaceDependency } from './space-fixture.mjs'
 import * as avatarArea from './avatar-area-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -69,10 +70,11 @@ test('GatherMembershipNote goes directly to target organization apply page and p
   assert.equal(navigations.at(-1), '/pages/community/organizations')
 })
 
-test('Mine membership entry requires organization selection unless the context specifies a target', async t => {
+test('我世界旧链接仅在携带明确组织时直达一次，普通入口由我的社群选择组织', async t => {
   const session = reactive({ token: 'tok', epoch: 0, member: { id: 'm1', profileComplete: false } })
-  const navigations = [], hooks = {}, listCalls = [], detailCalls = []
+  const navigations = [], hooks = {}
   const deps = {
+    '@/services/space-context': spaceDependency('./space-context', session),
     '@/services/avatar-area': avatarArea,
     '@/components/business/AvatarActions.vue': {},
     '@/services/platform-brand': { defaultBrandName: '有聚点', usePlatformBrand: () => ref({ visible: false, displayName: '有聚点', tabNames: { mine: '我世界' }, partners: [] }) },
@@ -81,8 +83,6 @@ test('Mine membership entry requires organization selection unless the context s
     '@/services/api': {
       api: {
         advertisingBackground: async () => ({ imageUrl: '' }),
-        applicationOrganizations: query => { listCalls.push(query); return Promise.resolve({ items: [{ communityId: 'paid-org', communityName: '企业交流社' }], hasMore: false }) },
-        applicationOrganization: id => { const d = deferred(); detailCalls.push({ id, ...d }); return d.promise },
       },
       errorMessage: e => e.message,
     },
@@ -95,7 +95,7 @@ test('Mine membership entry requires organization selection unless the context s
   const scope = effectScope()
   let mine
   scope.run(() => {
-    mine = compile('pages/mine/index.vue', 'openMembershipEntry,membershipSubtitle,load', deps, {
+    mine = compile('pages/mine/index.vue', 'load', deps, {
       uni: {},
       getCurrentPages: () => [{ route: 'pages/mine/index', options: pageOptions }],
     })
@@ -104,21 +104,15 @@ test('Mine membership entry requires organization selection unless the context s
 
   hooks.onShow()
   await setImmediate()
-  assert.equal(listCalls.length, 0)
-  assert.equal(mine.membershipSubtitle.value, '查看组织会员认定说明')
-  mine.openMembershipEntry()
-  assert.equal(navigations.at(-1), '/pages/community/organizations')
+  assert.deepEqual(navigations, [])
+  const spaces = readFileSync(new URL('../src/pages/community/spaces.vue', import.meta.url), 'utf8')
+  assert.match(spaces, /<view class="wide entry"[^>]*@click="navigate\(routes\.membershipOrganizations\)"[\s\S]*?class="hd">选择组织申请在册会员<\/view>/)
 
   // Explicit context communityId -> goes straight to that target
   pageOptions = { communityId: 'ctx-org' }
-  const loadingCtx = mine.load()
-  await setImmediate()
-  detailCalls[0].resolve({ communityId: 'ctx-org', communityName: '上下文社群', fee: null })
-  await loadingCtx
-  await setImmediate()
-  assert.equal(mine.membershipSubtitle.value, '上下文社群')
-  mine.openMembershipEntry()
-  assert.equal(navigations.at(-1), '/pages/community/apply?communityId=ctx-org')
+  await mine.load()
+  await mine.load()
+  assert.deepEqual(navigations, ['/pages/community/apply?communityId=ctx-org'])
 })
 
 test('Organizations page paginates, retains loaded rows on append failure, retries, and preserves list when returning', async t => {
@@ -262,7 +256,7 @@ test('organization payment QR downloader and voucher picker validate constraints
 })
 
 function makeApplyHarness(t, overrides = {}) {
-  const session = reactive({ token: 'tok-a', epoch: 0, member: { id: 'member-a' } })
+  const session = reactive({ token: 'tok-a', epoch: 0, member: { id: 'member-a', profileComplete: true } })
   const hooks = {}, statusCalls = [], orgCalls = [], submitCalls = [], qrCalls = [], previews = [], pickCalls = []
   let staged = null
   const deps = {
@@ -297,7 +291,7 @@ function makeApplyHarness(t, overrides = {}) {
   scope.run(() => {
     page = compile(
       'pages/community/apply.vue',
-      'communityId,detail,application,currentApplication,showFreeSubmission,showPaidSubmission,showSubmissionFooter,canSubmit,pendingStatusTag,pendingStatusCopy,amountLabel,loading,error,qrPath,qrLoading,qrError,voucher,pickingVoucher,voucherError,submitting,submitError,load,retryQr,previewQr,selectVoucher,previewVoucher,submitApplication',
+      'communityId,detail,application,rejection,completeProfile,currentApplication,showFreeSubmission,showPaidSubmission,showSubmissionFooter,canSubmit,pendingStatusTag,pendingStatusCopy,amountLabel,loading,error,qrPath,qrLoading,qrError,voucher,pickingVoucher,voucherError,submitting,submitError,load,retryQr,previewQr,selectVoucher,previewVoucher,submitApplication',
       deps,
       {
         uni: {
@@ -312,6 +306,70 @@ function makeApplyHarness(t, overrides = {}) {
   return { session, hooks, statusCalls, orgCalls, submitCalls, qrCalls, previews, pickCalls, page }
 }
 
+test('资料未完善时仍能看关联组织说明，申请前先完善资料并保留目标组织',async t=>{
+  const started=[]
+  const {page,session,hooks,statusCalls,orgCalls,submitCalls,pickCalls}=makeApplyHarness(t,{
+    '@/services/navigation':{routes,loginPage:url=>started.push(url)},
+  })
+  session.member.profileComplete=false
+  hooks.onLoad({communityId:'org'})
+  hooks.onShow()
+  await setImmediate()
+  statusCalls[0].resolve({application:null})
+  await setImmediate()
+  orgCalls[0].resolve({communityId:'org',communityName:'组织',fee:{mode:'paid',amountCents:100}})
+  await setImmediate()
+  assert.equal(page.detail.value.communityName,'组织')
+  await page.selectVoucher()
+  await page.submitApplication()
+  assert.equal(pickCalls.length,0)
+  assert.equal(submitCalls.length,0)
+  page.completeProfile()
+  assert.deepEqual(started,['/pages/community/apply?communityId=org'])
+})
+test('未通过只显示本人的原因，主动重提携带原申请编号，收费重提须另选凭证',async t=>{
+  for(const mode of ['free','paid']){
+    const {page,hooks,statusCalls,orgCalls,submitCalls,pickCalls}=makeApplyHarness(t)
+    hooks.onLoad({communityId:'org'})
+    hooks.onShow()
+    await setImmediate()
+    statusCalls[0].resolve({application:null,rejection:{id:'round1',communityId:'org',reason:'请核对资料'}})
+    await setImmediate()
+    orgCalls[0].resolve({communityId:'org',communityName:'社群',fee:{mode,amountCents:100,paymentQrUrl:null}})
+    await setImmediate()
+    assert.equal(page.rejection.value.reason,'请核对资料')
+    const payload={reapplyAfterId:'round1'}
+    if(mode==='paid'){
+      await page.submitApplication()
+      assert.equal(submitCalls.length,0)
+      const pick=page.selectVoucher()
+      Object.assign(payload,{mimeType:'image/png',base64:'iVBORtwo'})
+      pickCalls[0].resolve({previewPath:'/tmp/2.png',mimeType:payload.mimeType,base64:payload.base64})
+      await pick
+    }
+    const request=page.submitApplication()
+    assert.deepEqual(submitCalls[0].input,payload)
+    submitCalls[0].resolve({application:{id:'next',communityId:'org',mode,status:'pending_review'}})
+    await request
+    assert.equal(page.rejection.value,undefined)
+    assert.equal(page.application.value.status,'pending_review')
+    assert.equal(page.canSubmit.value,false)
+  }
+})
+test('拒绝跨组织的未通过原因或不完整状态，不显示申请表',async t=>{
+  for(const result of [{application:null,rejection:{id:'x',communityId:'other',reason:'其他社群'}},{},{application:{status:'unknown',communityId:'org'}}]){
+    const {page,hooks,statusCalls,orgCalls}=makeApplyHarness(t)
+    hooks.onLoad({communityId:'org'})
+    hooks.onShow()
+    await setImmediate()
+    statusCalls[0].resolve(result)
+    await setImmediate()
+    assert.equal(orgCalls.length,0)
+    assert.equal(page.rejection.value,undefined)
+    assert.match(page.error.value,/申请状态/)
+    assert.equal(page.canSubmit.value,false)
+  }
+})
 test('Apply page renders free, paid, and unconfigured states and never leaks previous organization data or QR across switches or retries', async t => {
   const { hooks, statusCalls, orgCalls, qrCalls, previews, page } = makeApplyHarness(t)
 

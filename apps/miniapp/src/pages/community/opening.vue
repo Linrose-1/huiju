@@ -43,7 +43,7 @@ async function restore() {
     const pending = uni.getStorageSync(key) as OpeningInput
     if (!pending?.id) return
     if (records.value.some(row => row.id === pending.id && row.version > pending.version)) { uni.removeStorageSync(key); return }
-    const result = await uni.showModal({ title: '恢复开户草稿？', content: pending.name || '上次填写的内容还未提交。', confirmText: '恢复', cancelText: '放弃' })
+    const result = await uni.showModal({ title: '恢复社群开通草稿？', content: pending.name || '上次填写的内容还未提交。', confirmText: '恢复', cancelText: '放弃' })
     if (draftKey !== key || !active) return
     if (result.confirm) form.value = pending
     else if (result.cancel) uni.removeStorageSync(key)
@@ -60,6 +60,7 @@ async function load(append = false) {
     if (id !== sequence || !active) return
     records.value = append ? [...records.value, ...result.items] : result.items
     more.value = result.hasMore; enabled.value = result.enabled; ready.value = true
+    if (!append) uni.setNavigationBarTitle({ title: records.value.length || !enabled.value ? '我的社群开通记录' : '创建我的社群' })
     if (result.enabled && !append) await restore()
   } catch (e) { if (id === sequence) error.value = errorMessage(e) }
   finally { if (id === sequence) loading.value = false; uni.stopPullDownRefresh() }
@@ -100,12 +101,12 @@ onReachBottom(() => { bottom.value++; void load(true) })
         <button class="primary" :disabled="saving || loading" :loading="saving" @click="submit">{{ form.version ? '修改后重新提交' : '提交审核' }}</button>
         <button class="link" :disabled="saving" @click="form=undefined">暂存并收起</button>
       </template>
-      <button v-else class="primary" :disabled="loading" @click="edit()">填写开户申请</button>
+      <button v-else class="primary" :disabled="loading" @click="edit()">填写开通申请</button>
     </view>
-    <view v-if="ready && !enabled" class="office-card">自主开户暂未开放，已提交的申请继续处理。</view>
+    <view v-if="ready && !enabled" class="office-card">暂未开放自主创建社群，已提交的申请继续处理。</view>
     <view v-if="warning" class="notice">{{ warning }}</view>
     <view v-if="error" class="notice">{{ error }}<button class="link" @click="load(!!records.length && more)">重新加载</button></view>
-    <view class="title section">开户记录</view>
+    <view class="title section">社群开通记录</view>
     <view v-for="row in records" :key="row.id" class="office-card">
       <view class="badge">{{ labels[row.state] }}</view><view class="title">{{ row.name }}</view>
       <view class="desc">{{ row.channel === 'pilot' ? '平台代开试点' : '自主申请' }} · {{ row.updatedAt.slice(0,10) }}</view>

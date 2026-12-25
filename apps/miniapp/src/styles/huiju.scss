@@ -2,6 +2,9 @@ page { background: #f5f8f7; color: #172832; font-family: -apple-system, BlinkMac
 view, button, input, textarea { box-sizing: border-box; }
 button { margin: 0; font-size: 28rpx; line-height: 1.45; border-radius: 50rpx; }
 button::after { border: 0; }
+/* #ifdef H5 */
+.mine-page, .space-home, .workspace, .spaces-page { uni-button::after { border: 0; } }
+/* #endif */
 button[disabled] { color: #83958e; background: #e8efeb; }
 button.primary { background: linear-gradient(105deg, #2d805f, #064e3c); color: #fff; padding: 21rpx 32rpx; font-weight: 500; }
 button.primary[disabled] { background: #e3ebe5; color: #81938a; }

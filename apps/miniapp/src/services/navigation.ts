@@ -16,6 +16,8 @@ export const routes = {
   joinGroup: '/pages/community/join',
   discoverGroups: '/pages/community/discover',
   spaces: '/pages/community/spaces',
+  identityDisplay: '/pages/community/identity-display',
+  spaceRoster: '/pages/community/space-roster',
   communityManagement: '/pages/community/manage',
   officeConfirm: '/pages/community/confirm',
   communityOpening: '/pages/community/opening',

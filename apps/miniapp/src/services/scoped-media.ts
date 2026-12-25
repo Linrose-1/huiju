@@ -12,7 +12,8 @@ export function useScopedMedia() {
   watch(() => session.epoch, reset, {flush:'sync'})
   onHide(reset)
   onUnmounted(reset)
-  function source(url: string) { return paths.value[url] || mediaUrl(url) }
+  function authorizedSource(url: string) { return paths.value[url] || '' }
+  function source(url: string) { return authorizedSource(url) || mediaUrl(url) }
   function recover(url: string, failed?: () => void) {
     if (!session.token || paths.value[url] || !/^\/api\/v1\/(circle\/images\/[\da-f-]{36}|media\/covers\/[\da-f-]{36}_[\da-f-]{36}(_review)?\.(png|jpg))$/.test(url)) {
       failed?.()
@@ -31,5 +32,5 @@ export function useScopedMedia() {
       complete() { if (generation === id) pending.delete(url) },
     })
   }
-  return { source, recover, reset }
+  return { source, authorizedSource, recover, reset }
 }

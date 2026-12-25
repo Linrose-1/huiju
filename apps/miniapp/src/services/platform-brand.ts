@@ -49,18 +49,33 @@ const scopedBrand = computed(() => {
   const base = platformBrand.value, name = activeSpace.value?.circleName
   return name ? { ...base, tabNames:{ ...base.tabNames,circle:name } } : base
 })
+let spaceRevision = 0
+export async function refreshActiveSpace() {
+  const previous = activeSpace.value
+  if (!previous) return
+  const revision = ++spaceRevision
+  const current = () => revision === spaceRevision && previous === activeSpace.value
+  try {
+    const latest = await api.space(previous.id)
+    if (!current()) return
+    selectSpace(latest)
+  } catch (e) {
+    if (!current()) return
+    if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+      selectSpace()
+      uni.showToast({ title: '当前社群已无法访问，已返回平台', icon: 'none' })
+    } else {
+      // 弱网时保留浏览对象，待权限复核成功后再开放名单及邀请。
+      selectSpace({ ...previous, canInvite: false, canViewRoster: false })
+      uni.showToast({ title: '社群信息暂未更新，请稍后重试', icon: 'none' })
+    }
+  }
+  applyTabNames()
+}
 export function usePlatformBrand() {
   onShow(async () => {
     applyTabNames()
-    const previous = activeSpace.value
-    if (previous) {
-      try {
-        const latest = await api.space(previous.id)
-        if (activeSpace.value === previous) selectSpace(latest)
-      } catch (e) {
-        if (activeSpace.value === previous && e instanceof ApiError && [401,403].includes(e.status)) selectSpace()
-      }
-    }
+    if (activeSpace.value) await refreshActiveSpace()
     await refreshPlatformBrand().catch(() => undefined)
     applyTabNames()
   })

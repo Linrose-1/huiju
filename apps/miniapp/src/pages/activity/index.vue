@@ -139,6 +139,13 @@ watch(search, () => {
 }, { flush: 'sync' })
 onLoad(options => { useSessionStore().captureInvite(options?.inviteCode) })
 watch(() => activeSpace.value?.id, () => {
+    // Clear the search started in the previous community, including its pending debounce.
+    search.value = ''
+    tab.value = '最新'
+    searchFocused.value = false
+    globalThis.clearTimeout(searchTimer)
+    error.value = moreError.value = ''
+    loading.value = loadingMore.value = false
     generation++; items.value = []; loaded = false; offset = 0; hasMore.value = false; scopedMedia.reset()
     if (adActive.value) void load()
 }, { flush:'sync' })
@@ -257,7 +264,7 @@ onShareTimeline(shareTimeline)
         empty-text="暂无公开活动，稍后再来看看"
         @retry="load"
       />
-      <view v-if="items.length || (!loading && !error && !noSearchResults)">
+      <view v-if="items.length || (!loading && !error)">
         <view
           v-for="activity in items"
           :key="activity.id"

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue'
+import ChairOverview from './ChairOverview.vue'
 import SubscriptionPanel from './SubscriptionPanel.vue'
 import WorkPanel from './WorkPanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
 import { api as client,errorMessage as message } from '@/services/api'
 import type { OfficeTypes } from '@/services/api/types'
 const props=defineProps<{group:string;chair:boolean;permissions:string[];bottom:number}>()
-const emit=defineEmits<{picking:[value:boolean]}>()
+const emit=defineEmits<{picking:[value:boolean];review:[section:string]}>()
 type Input=OfficeTypes['BoardInput']
 type View=OfficeTypes['BoardResult']
 type Area=Input['area']
@@ -26,12 +27,12 @@ const tabs=computed(()=>{
   if(can('board.summary')) add('overview',ops?'运营总览':'经营总览')
   if(ops && can('board.tasks')) add('tasks','工作待办')
   if(can('members.stats') || (ops && (can('members.rank') || can('members.links')))) add('growth','会员发展')
-  if(!ops) add('rank','贡献榜')
+  if(!ops) add('rank','会员发展贡献榜')
   if(can('members.active')) add('active','会员活跃')
   if(can('activity.stats')) add('activity','活动运营')
-  if(can('circle.stats')) add('circle','商友圈')
+  if(can('circle.stats')) add('circle',ops?'商友圈':'商友圈运营')
   if(can('fees.ledger') || can('fees.follow')) add('fees',ops?'会费跟进':'会费分析')
-  if(!ops) add('service','社群服务')
+  if(!ops) add('service','社群服务概况')
   return choices
 })
 const area=ref<Area>(tabs.value[0]?.key??'overview')
@@ -39,6 +40,20 @@ const today=()=>new Date(Date.now()+28800000).toISOString().slice(0,10)
 const from=ref(today()),to=ref(today())
 const view=ref<View>(),detail=ref<Detail>(),page=ref<View>(),error=ref(''),busy=ref(false)
 const task=ref(''),search=ref(''),term=ref(''),chart=ref(0),liveTime=ref('')
+const comparing = ref(false)
+const main = computed(() => board.value === 'chair' && area.value === 'overview' && !comparing.value)
+const topics = computed(() => tabs.value.filter(tab => tab.key !== 'overview'))
+const periodIndex = computed(() => periods.findIndex(option => option.key === period.value))
+const range = computed(() => {
+  if (!view.value) return ''
+  const dates = view.value.range.split(' 至 ')
+  const currentYear = today().slice(0,4)
+  const short = dates.every(date => date.startsWith(currentYear + '-'))
+  return dates.map(date => date.slice(short ? 5 : 0).replace(/-/g,'/')).join(' – ')
+})
+const current = computed(() => view.value?.current.filter(item =>
+  item.area !== 'service' || item.value === '查看订阅') ?? [])
+const alerts = computed(() => current.value.filter(item => item.area === 'service'))
 const chartData=computed(()=>{
   const items=view.value?.charts[chart.value]?.points??[]
   const max=items.reduce((n,r)=>Math.max(n,r.value),1)
@@ -71,7 +86,8 @@ async function load() {
   finally { if(id===generation) busy.value=false }
 }
 function switchBoard(next:Input['board']) {
-  if(board.value===next) return
+  if(board.value===next || (next==='chair' && !props.chair)) return
+  comparing.value=false
   board.value=next;period.value=next==='ops'?'week':'month'
   area.value=tabs.value[0]?.key??'overview'
   void load()
@@ -85,6 +101,8 @@ function move(key:string) {
   const next=tabs.value.find(t=>t.key===key)
   if(!next) return
   area.value=next.key
+  comparing.value=false
+  uni.pageScrollTo({selector:'.office-menu', duration:0})
   void load()
 }
 function inspect(metric:OfficeTypes['BoardMetric']) {
@@ -112,7 +130,10 @@ async function details(append=false) {
   finally { if(id===generation) busy.value=false }
 }
 watch(()=>props.bottom,()=>{if(page.value?.hasMore && !error.value) void details(true)})
-function handleTask(key:string) {generation++;task.value=key}
+function handleTask(key:string) {
+  if(['members.join','members.free','fees.review'].includes(key)){emit('review',key);return}
+  generation++;task.value=key
+}
 async function pulse() {
   if(!alive || polling || !view.value || task.value || detail.value || busy.value) return
   if(Date.now()-view.value.asOf>=300000 || today()!==view.value.updated.slice(0,10)) return load()
@@ -136,32 +157,36 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
 <template>
   <view class="board">
     <view class="switches">
-      <button class="board-btn" v-if="chair" :class="{on:board==='chair'}" @click="switchBoard('chair')">会长看板</button>
-      <button class="board-btn" :class="{on:board==='ops'}" @click="switchBoard('ops')">运营看板</button>
+      <button v-if="chair" class="board-switch" :class="{on:board==='chair'}" @click="switchBoard('chair')">会长看板</button>
+      <button class="board-switch" :class="{on:board==='ops'}" @click="switchBoard('ops')">运营看板</button>
+      <picker v-if="tabs.length && !detail && !task && area!=='service'" class="time-control" mode="selector"
+        :range="periods" range-key="label" :value="periodIndex" @change="changePeriod(periods[Number($event.detail.value)].key)">
+        <view class="period">{{periodLabel}}<image class="down" src="/static/self-ui/down.png" /></view>
+      </picker>
     </view>
     <view v-if="!tabs.length" class="hint">暂未分配可查看的看板模块。</view>
     <template v-else-if="task">
       <button class="board-btn back" @click="load()">‹ 返回看板并刷新</button>
       <AdmissionPanel v-if="task==='members.join'" :group="group" :bottom="bottom" />
-      <WorkPanel v-else :group="group" :permissions="permissions" @picking="emit('picking',$event)" :initial="task" :upcoming="task==='activity.list'" :bottom="bottom" />
+      <WorkPanel v-else :group="group" :permissions="permissions" @picking="emit('picking',$event)" @review="emit('review',$event)" :initial="task" :upcoming="task==='activity.list'" :bottom="bottom" />
     </template>
     <template v-else>
-      <view class="topics">
+      <view v-if="!main && !detail" class="topics">
         <button class="board-btn" v-for="t in tabs" :key="t.key" :class="{chosen:t.key===area}" @click="move(t.key)">{{t.label}}</button>
       </view>
-      <SubscriptionPanel v-if="area==='service' && chair" :group="group" :bottom="bottom" />
-      <view v-else-if="!detail" class="filters">
-        <picker mode="selector" :range="periods" range-key="label" @change="changePeriod(periods[Number($event.detail.value)].key)">
-          <view class="picker">{{periodLabel}} ﹀</view>
-        </picker>
-        <template v-if="period==='custom'">
-          <picker mode="date" :value="from" :end="today()" @change="from=$event.detail.value;view=undefined"><view class="picker">{{from}}</view></picker>
-          <text class="board-value">至</text>
-          <picker mode="date" :value="to" :end="today()" @change="to=$event.detail.value;view=undefined"><view class="picker">{{to}}</view></picker>
-        </template>
-        <button class="board-btn primary" :disabled="busy" @click="load()">{{ period==='custom'?'查询并刷新':'刷新数据' }}</button>
+      <SubscriptionPanel v-if="area==='service' && chair" :group="group" :bottom="bottom" @picking="emit('picking',$event)" />
+      <view v-else-if="!detail && period==='custom'" class="filters">
+        <picker mode="date" :value="from" :end="today()" @change="from=$event.detail.value;changePeriod('custom')"><view class="picker">{{from}}</view></picker>
+        <text class="board-value">至</text>
+        <picker mode="date" :value="to" :end="today()" @change="to=$event.detail.value;changePeriod('custom')"><view class="picker">{{to}}</view></picker>
+        <button class="board-btn primary" :disabled="busy" @click="load()">查询并刷新</button>
       </view>
-      <view v-if="view" class="hint">{{view.range}} · 北京时间 {{view.updated}} {{view.range.endsWith(view.updated.slice(0,10))?' · 实时更新中':''}}</view>
+      <view v-if="view" class="range">
+        <text>{{range}}</text>
+        <button v-if="!detail" class="refresh" :disabled="busy" @click="load()" aria-label="刷新看板">
+          更新于 {{ view.updated.slice(11,16) }}<image class="refresh-icon" src="/static/self-ui/refresh.png" />
+        </button>
+      </view>
       <view v-if="detail" class="detail">
         <view class="filters">
           <button class="board-btn back" @click="leaveRows">‹ 返回专题</button>
@@ -177,7 +202,9 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
         <button class="board-btn" v-if="page?.hasMore && !busy && !error" @click="details(true)">加载更多明细</button>
         <view v-if="page && !page.hasMore" class="hint">{{page.rows.length?'已显示全部 '+page.rows.length+' 条':'暂无匹配记录'}}</view>
       </view>
+      <ChairOverview v-else-if="main && view" :view="view" @compare="comparing=true" @move="move" />
       <template v-else-if="view">
+        <view v-if="comparing" class="caption">经营总览 · 环比 / 同比</view>
         <view v-if="view.tasks.length || area==='tasks' || (area==='overview' && can('board.tasks') && can('circle.review'))" class="queue">
           <view class="caption">{{board==='chair'?'经营提醒':'工作待办'}} · 当前</view>
           <view class="items">
@@ -186,10 +213,10 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
           </view>
           <view v-if="!view.tasks.length && !can('circle.review')" class="hint">暂无可处理的待办</view>
         </view>
-        <view v-if="view.current.length || view.tasks.length" class="live">
+        <view v-if="current.length || view.tasks.length" class="live">
           <view class="hint">当前 · {{liveTime}} 更新，不随周期变化</view>
           <view class="items">
-            <button class="board-btn" v-for="c in view.current" :key="c.label" :disabled="!c.detail && !c.area" @click="inspect(c)">{{c.label}} <text class="board-value">{{c.value}}</text>{{c.detail||c.area?' ›':''}}</button>
+            <button class="board-btn" v-for="c in current" :key="c.label" :disabled="!c.detail && !c.area" @click="inspect(c)">{{c.label}} <text class="board-value">{{c.value}}</text>{{c.detail||c.area?' ›':''}}</button>
           </view>
         </view>
         <view v-if="view.metrics.length" class="cards">
@@ -223,33 +250,63 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
       </template>
       <view v-if="busy" class="hint">{{page?'正在追加明细…':'正在加载…'}}</view>
       <view v-if="error" class="error">{{error}} <button class="board-btn" @click="detail?details(!!page):load()">重试</button></view>
+      <template v-if="main && !detail">
+        <view class="analysis-title">专题分析</view>
+        <view class="analysis">
+          <button v-for="t in topics" :key="t.key" class="topic" @click="move(t.key)">
+            {{ t.label }}<image class="topic-arrow" src="/static/self-ui/right.png" />
+          </button>
+        </view>
+        <button v-for="item in alerts" :key="item.label" class="alert" @click="move('service')">{{ item.label }} ›</button>
+      </template>
     </template>
   </view>
 </template>
 <style scoped>
-.board{margin:40rpx 0;border-top:2rpx solid #dde9e3;color:#163e34;line-height:1.5;font-size:28rpx}
-.switches,.topics,.filters,.items{display:flex;gap:16rpx;align-items:center;flex-wrap:wrap}
-.board .board-btn{border:2rpx solid transparent;line-height:1.55;min-height:80rpx;padding:12rpx 24rpx;margin:0;font-size:28rpx;background:#f0f6f3;color:#19674e;border-radius:16rpx;white-space:normal}
-.board .board-btn::after{border:0}
-.switches{margin:40rpx 0 24rpx}.switches .board-btn{font-size:36rpx;font-weight:600;padding:16rpx 36rpx;background:none}
-.board .on,.board .primary{background:#126b50;color:white}
-.board .chosen{background:#e2f2ea;color:#105a42;font-weight:600;box-shadow:inset 0 -4rpx #146c50}
-.board .back{color:#14674e;background:#eef6f2}
-.topics{padding-bottom:20rpx;border-bottom:2rpx solid #dfebe6}
-.topics .board-btn{padding:12rpx 18rpx;background:transparent;color:#4a625c}
-.filters{margin:28rpx 0 16rpx}.filters .board-input{border:2rpx solid #cdded6;border-radius:16rpx;background:white;color:#25493e;padding:16rpx;font:inherit}
+.board { margin: 32rpx 0 20rpx; color: #172832; line-height: 1.5; font-size: 28rpx }
+.switches, .topics, .filters, .items, .range, .period, .refresh, .topic { display: flex; align-items: center }
+.switches { gap: 48rpx; margin: 0 0 4rpx 4rpx }
+.board-switch, .refresh, .topic { margin: 0; padding: 0; line-height: 1.5; background: transparent; font-weight: 400; border-radius: 0 }
+.board-switch { position: relative; font-size: 32rpx; color: #616d7d; line-height: 70rpx; flex-shrink: 0 }
+.board-switch::after, .refresh::after, .topic::after, .board .board-btn::after { border: 0 }
+.switches .on { color: #15533f; font-weight: 700; font-size: 36rpx }
+.switches .on::before { position: absolute; content: ''; background: #15533f; height: 7rpx; left: 0; right: 0; bottom: 0; border-radius: 8rpx }
+.time-control { margin-left: auto }
+.period { justify-content: space-between; width: 196rpx; height: 68rpx; padding: 0 20rpx 0 24rpx; border: 1rpx solid #d9e0dd; border-radius: 12rpx; color: #172832; background: white; font-size: 29rpx }
+.down { width: 28rpx; height: 28rpx }
+.range { justify-content: space-between; flex-wrap: wrap; margin: 0 4rpx 10rpx; color: #616d7d; font-size: 24rpx }
+.refresh { gap: 18rpx; color: #616d7d; font-size: 24rpx; min-height: 58rpx }
+.refresh-icon { width: 32rpx; height: 32rpx }
+.analysis-title { font-weight: 700; color: #15533f; margin: 42rpx 4rpx 16rpx; font-size: 32rpx }
+.analysis { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 0 28rpx; background: #fff; border-radius: 22rpx; box-shadow: 0 6rpx 20rpx rgba(21,83,63,.035) }
+.topic { justify-content: space-between; font-size: 27rpx; color: #172832; min-height: 88rpx; text-align: left; position: relative }
+.topic:nth-child(odd) { padding-right: 32rpx }
+.topic:nth-child(even) { padding-left: 32rpx }
+.topic:nth-child(even)::before { content: ''; position: absolute; left: 0; top: 22rpx; height: 44rpx; width: 1rpx; background: #d9e0dd }
+.topic:nth-child(n+3) { border-top: 1rpx solid #d9e0dd }
+.topic:last-child:nth-child(odd) { grid-column: span 2; padding-right: calc(50% + 32rpx) }
+.topic-arrow { width: 25rpx; height: 25rpx; flex-shrink: 0 }
+.alert { color: #15533f; background: #edf5f1; margin: 16rpx 0 0; padding: 18rpx 24rpx; border-radius: 14rpx; font-size: 26rpx; text-align: left }
+.alert::after { border: 0 }
+.topics, .filters, .items { gap: 16rpx; flex-wrap: wrap }
+.board .board-btn { border: 2rpx solid transparent; line-height: 1.55; min-height: 80rpx; padding: 12rpx 24rpx; margin: 0; font-size: 28rpx; background: #edf5f1; color: #15533f; border-radius: 16rpx; white-space: normal }
+.board .primary { background: #15533f; color: white }
+.board .chosen { background: #edf5f1; color: #15533f; font-weight: 600; box-shadow: inset 0 -4rpx #15533f }
+.topics { margin: 20rpx 0; padding-bottom: 20rpx; border-bottom: 2rpx solid #d9e0dd }
+.topics .board-btn { padding: 12rpx 18rpx; background: transparent; color: #15533f }
+.filters{margin:28rpx 0 16rpx}.filters .board-input{border:2rpx solid #d9e0dd;border-radius:16rpx;background:white;color:#172832;padding:16rpx;font:inherit}
 .caption{font-size:32rpx;font-weight:600;margin-bottom:20rpx}
-.live,.links,.plot,.queue{margin:32rpx 0}.live .board-btn{background:none;padding:8rpx 12rpx;color:#39594e}
-.live .board-value,.queue .board-value{font-size:36rpx;color:#103f30;margin-left:8rpx}
-.queue{padding:28rpx;border-radius:24rpx;background:#f8f5ec}.queue .board-btn{background:#fff;color:#78531f}
+.live,.links,.plot,.queue{margin:32rpx 0}.live .board-btn{background:none;padding:8rpx 12rpx;color:#172832}
+.live .board-value,.queue .board-value{font-size:36rpx;color:#15533f;margin-left:8rpx}
+.queue{padding:28rpx;border-radius:24rpx;background:#edf5f1}.queue .board-btn{background:#fff;color:#15533f}
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24rpx;margin:28rpx 0}
-.board .metric{padding:28rpx;text-align:left;background:#f4f8f6;color:#315349;border-radius:24rpx;min-width:0}
-.number{font-size:56rpx;font-weight:650;font-variant-numeric:tabular-nums;margin:8rpx 0;color:#103f32;overflow-wrap:anywhere}
-.hint,.diff{font-size:26rpx;color:#536c63;line-height:1.6}
-.plot{border:2rpx solid #dfeae6;border-radius:28rpx;padding:32rpx}
+.board .metric{padding:28rpx;text-align:left;background:#edf5f1;color:#172832;border-radius:24rpx;min-width:0}
+.number{font-size:56rpx;font-weight:650;font-variant-numeric:tabular-nums;margin:8rpx 0;color:#15533f;overflow-wrap:anywhere}
+.hint,.diff{font-size:26rpx;color:#616d7d;line-height:1.6}
+.plot{border:2rpx solid #d9e0dd;border-radius:28rpx;padding:32rpx}
 .plotbox{height:450rpx;overflow:auto;margin-top:28rpx}
 .barrow{display:flex;align-items:center;gap:24rpx;min-height:60rpx;font-size:26rpx}
-.day{width:188rpx;overflow-wrap:anywhere}.track{height:20rpx;background:#f0f4f2;flex:1;border-radius:12rpx}.bar{background:#248362;border-radius:12rpx;height:100%}
+.day{width:188rpx;overflow-wrap:anywhere}.track{height:20rpx;background:#edf5f1;flex:1;border-radius:12rpx}.bar{background:#15533f;border-radius:12rpx;height:100%}
 .amount{min-width:96rpx;text-align:right;padding-right:16rpx}
-.error{color:#a23223;margin-top:24rpx}.picker,.record{padding:18rpx 22rpx;border-radius:12rpx;background:#f3f8f6;line-height:1.65}.record{margin-bottom:16rpx;overflow-wrap:anywhere}.board .metric{padding:20rpx}.number{font-size:46rpx}.filters .board-input{flex:1;min-width:260rpx;height:56rpx}.board{padding:0 12rpx}
+.error{color:#b14e32;margin-top:24rpx}.picker,.record{padding:18rpx 22rpx;border-radius:12rpx;background:#edf5f1;line-height:1.65}.record{margin-bottom:16rpx;overflow-wrap:anywhere}.board .metric{padding:20rpx}.number{font-size:46rpx}.filters .board-input{flex:1;min-width:260rpx;height:56rpx}
 </style>

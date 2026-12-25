@@ -7,19 +7,26 @@ import { api, errorMessage } from '@/services/api'
 import type { CirclePost, CircleWriteInput } from '@/services/api/types'
 import { useSessionStore } from '@/stores/session'
 import { routes, navigate, requireProfile } from '@/services/navigation'
-import { circleCategories, circleSubtypes, circleImagePreview, newRequestId } from '@/services/circle'
+import { circleCategories, circleSubtypes, newRequestId } from '@/services/circle'
+import { useScopedMedia } from '@/services/scoped-media'
 import { chooseCircleImages } from '@/services/circle-images'
 import RequestState from '@/components/base/RequestState.vue'
 const session = useSessionStore(), id = ref(''), post = ref<CirclePost|null>(null), loading = ref(false), error = ref(''), actionError = ref(''), busy = ref(false), picking = ref(false)
 const category = ref<CircleWriteInput['category']>('park'), subtype = ref<CircleWriteInput['subtype']>('rent'), title = ref(''), body = ref(''), location = ref(''), area = ref(''), price = ref(''), validUntil = ref(''), storeName = ref('')
-type Picture = { key: string; id?: string; path: string; base64?: string; mimeType?: 'image/png'|'image/jpeg'; failed?: boolean }
+type Picture = { key: string; id?: string; path: string; base64?: string; mimeType?: 'image/png'|'image/jpeg'; failed?: boolean; remote?: boolean; previewFailed?: boolean }
+const scopedMedia = useScopedMedia()
+let ownerList = routes.circleMine
+function recoverPicture(picture: Picture) {
+  if (!visible || !picture.remote) return
+  scopedMedia.recover(picture.path, () => { picture.previewFailed = true })
+}
 const { group, choices, selectedIndex, choose, setGroup, publication } = usePublication()
 const images = ref<Picture[]>([]), pendingWrite = ref<CircleWriteInput|null>(null)
 const locked = computed(() => busy.value || picking.value || !!pendingWrite.value || post.value?.state === 'ended')
 const readyToken = ref<string|null>(null)
 let version = 0, visible = false, formOwnerToken = '', formOwnerEpoch = -1
 function reset() { version++; readyToken.value = null; formOwnerToken = ''; formOwnerEpoch = -1; post.value = null; images.value = []; pendingWrite.value = null; category.value = 'park'; subtype.value = 'rent'; title.value = ''; body.value = ''; location.value = ''; area.value = ''; price.value = ''; validUntil.value = ''; storeName.value = ''; busy.value = false; picking.value = false; error.value = ''; actionError.value = ''; loading.value = false }
-watch(() => [session.token, session.epoch], () => { reset(); if (visible) void load() }, { flush:'sync' })
+watch(() => [session.token, session.epoch], () => { scopedMedia.reset(); reset(); if (visible) void load() }, { flush:'sync' })
 async function load() {
   const current = ++version
   loading.value = true; error.value = ''
@@ -32,8 +39,7 @@ async function load() {
     if (id.value) {
       const value = await api.circlePost(id.value, true)
       if (current !== version || token !== session.token || epoch !== session.epoch || !visible) return
-      const pictures = await Promise.all(value.images.map(async image => ({key:image.id,id:image.id,path:await circleImagePreview(image.url,value.state==='removed')})))
-      if (current !== version || token !== session.token || epoch !== session.epoch || !visible) return
+      const pictures = value.images.map(image => ({ key: image.id, id: image.id, path: image.url, remote: true }))
       post.value = value; category.value = value.category; subtype.value = value.subtype as CircleWriteInput['subtype']; title.value = value.title; body.value = value.body; location.value = value.location || ''; area.value = value.area || ''; price.value = value.price || ''; validUntil.value = value.validUntil || ''; storeName.value = value.storeName || ''; images.value = pictures
     }
     readyToken.value = token; formOwnerToken = token; formOwnerEpoch = epoch
@@ -88,11 +94,14 @@ async function save() {
       return
     }
     uni.showToast({title:value.state==='removed'?'修改已保存，仍为下架状态':'保存成功',icon:'none'})
-    navigate(value.state==='removed'?routes.circleMine:routes.circleDetail+'?id='+encodeURIComponent(value.id),true)
+    navigate(value.state==='removed'?ownerList:routes.circleDetail+'?id='+encodeURIComponent(value.id),true)
   } catch(e) { if(valid()) {actionError.value=errorMessage(e);if(typeof e==='object' && e && 'status' in e && Number(e.status)>=400 && Number(e.status)<500) pendingWrite.value=null} }
   finally {if(current===version) busy.value=false}
 }
-onLoad(options=>{id.value=String(options?.id||'')})
+onLoad(options => {
+  id.value = String(options?.id || '')
+  if (options && 'communityId' in options) ownerList = routes.circleMine + '?communityId=' + encodeURIComponent(String(options.communityId ?? ''))
+})
 onShow(()=>{visible=true;if(!picking.value)void load()})
 // The native album/camera can hide this page; keep its selection alive until return.
 onHide(()=>{visible=false;if(picking.value)return;version++;busy.value=false;loading.value=false})
@@ -231,9 +240,13 @@ onUnload(()=>{visible=false;reset()})
               class="circle-image-tile"
             >
               <image
-                :src="picture.path"
+                v-if="!picture.previewFailed"
+                :src="picture.remote ? scopedMedia.source(picture.path) : picture.path"
+                @error="recoverPicture(picture)"
                 mode="aspectFill"
-              /><view
+              />
+              <view v-else class="circle-muted" @tap="picture.previewFailed = false">图片加载失败，点此重试</view>
+              <view
                 v-if="!locked"
                 class="circle-remove"
                 @tap="remove(index)"

@@ -19,6 +19,28 @@ const friendFields = ref<FriendCardField[]>([])
 const previewMode = ref<'simple' | 'full'>('simple')
 const card = computed(() => session.member && details.value ? previewCard(session.member, details.value, settings, previewMode.value, friendFields.value) : null)
 let generation = 0, returningFromEdit = false
+const identitySummary = ref('')
+let summaryRevision = 0
+async function refreshIdentitySummary() {
+  const revision = ++summaryRevision
+  identitySummary.value = ''
+  if (!session.token || !session.member?.profileComplete) return
+  try {
+    const page = await api.personalTitles(0)
+    if (revision !== summaryRevision) return
+    const preferred = page.items.find(item => item.preferred)
+    if (preferred) {
+      identitySummary.value = '优先展示 ' + preferred.label + (preferred.names[0] ? ' · ' + preferred.names[0] : ' · 尚未分配职务')
+    } else {
+      identitySummary.value = page.items.length ? '未指定优先社群' : '暂无可设置的在册社群'
+    }
+  } catch {
+    // 身份摘要失败不影响原有名片编辑和保存，详情页可重新读取。
+  }
+}
+function editIdentity() {
+  if (loaded.value && !busy.value) navigate(routes.identityDisplay)
+}
 function editCard() {
   if (busy.value || !loaded.value) return
   returningFromEdit = true
@@ -39,6 +61,7 @@ async function load() {
       friendFields.value = [...(enabled ?? [])]
     }
     returningFromEdit = false; loaded.value = true
+    void refreshIdentitySummary()
   } catch (e) { if (current === generation) error.value = errorMessage(e) }
   finally { if (current === generation) loading.value = false }
 }
@@ -58,10 +81,14 @@ async function save() {
   finally { if (current === generation) busy.value = false }
 }
 const stop = watch(() => [session.token, session.epoch], () => {
+  summaryRevision++; identitySummary.value = ''
   generation++; returningFromEdit = false; details.value = null; Object.assign(settings, emptySettings()); friendFields.value = []; previewMode.value = 'simple'; busy.value = false; preview.value = false; void load()
 }, { flush: 'sync' })
-onShow(() => { if (!loaded.value || returningFromEdit) void load() })
-onUnload(() => { generation++; stop() })
+onShow(() => {
+  if (!loaded.value || returningFromEdit) void load()
+  else void refreshIdentitySummary()
+})
+onUnload(() => { generation++; summaryRevision++; stop() })
 </script>
 <template>
   <view class="settings-page">
@@ -84,6 +111,26 @@ onUnload(() => { generation++; stop() })
         @retry="load"
       />
       <template v-if="loaded">
+        <button
+          class="identity-entry"
+          :disabled="busy"
+          @click="editIdentity"
+        >
+          <image
+            class="entry-icon"
+            src="/static/self-ui/card.png"
+            mode="aspectFit"
+          />
+          <view class="identity-copy">
+            <view class="entry-name">社群身份展示</view>
+            <view class="entry-summary">{{ identitySummary || '选择优先展示的社群身份' }}</view>
+          </view>
+          <image
+            class="entry-arrow"
+            src="/static/self-ui/right.png"
+            mode="aspectFit"
+          />
+        </button>
         <view class="notice">
           <uni-icons
             type="info-filled"
@@ -231,4 +278,9 @@ onUnload(() => { generation++; stop() })
 .preview-options button { flex:1; min-height:76rpx; line-height:76rpx; padding:0 12rpx; margin:0; font-size:26rpx; background:#e7f3ed; color:#176649; }
 .preview-options button.selected { background:#176649; color:#fff; }
 .preview-options button::after { border:0; }
+.identity-entry { display:flex; align-items:center; width:100%; margin:0 0 20rpx; padding:26rpx 28rpx; gap:22rpx; border-radius:22rpx; background:#fff; text-align:left; }
+.entry-icon { width:44rpx; height:44rpx; flex:none; }
+.entry-arrow { width:26rpx; height:26rpx; flex:none; }
+.entry-name { color:#172832; font-size:30rpx; font-weight:650; }
+.entry-summary { margin-top:6rpx; color:#616d7d; font-size:25rpx; overflow-wrap:anywhere; }
 </style>

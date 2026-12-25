@@ -4,8 +4,8 @@ import { onLoad, onShow, onHide, onUnload, onPullDownRefresh } from '@dcloudio/u
 import PageReturn from '@/components/base/PageReturn.vue'
 import RequestState from '@/components/base/RequestState.vue'
 import { api, errorMessage } from '@/services/api'
-import type { ApplicationOrganizationDetail, MembershipApplicationRecord } from '@/services/api/types'
-import { navigate, routes } from '@/services/navigation'
+import type { ApplicationOrganizationDetail, MembershipApplicationRecord, MembershipApplicationState } from '@/services/api/types'
+import { loginPage, navigate, routes } from '@/services/navigation'
 import { bootstrapIdentity } from '@/services/wechat'
 import {
   chooseMembershipVoucher,
@@ -21,6 +21,7 @@ const session = useSessionStore()
 const communityId = ref('')
 const detail = ref<ApplicationOrganizationDetail | null>(null)
 const application = ref<MembershipApplicationRecord | null>(null)
+const rejection = ref<MembershipApplicationState['rejection']>()
 const loading = ref(false), error = ref('')
 const qrPath = ref(''), qrLoading = ref(false), qrError = ref('')
 const voucher = ref<MembershipVoucherDraft | null>(null)
@@ -58,8 +59,12 @@ const showSubmissionFooter = computed(() => (
   showFreeSubmission.value || showPaidSubmission.value
 ))
 
+const profileReady = computed(() => !!session.member?.profileComplete)
+function completeProfile() {
+  loginPage(routes.membershipApply + '?communityId=' + encodeURIComponent(communityId.value))
+}
 const canSubmit = computed(() => (
-  !submitting.value && (
+  profileReady.value && !submitting.value && (
     showFreeSubmission.value || (showPaidSubmission.value && !!voucher.value && !pickingVoucher.value)
   )
 ))
@@ -76,7 +81,9 @@ const pendingStatusCopy = computed(() => {
 })
 
 function ownerKey() {
-  return session.member?.id || session.token || ''
+  const owner = session.member?.id || session.token || ''
+  // 不复用上次被退回的凭证。新选择的凭证只属于本轮重提。
+  return owner && rejection.value ? owner + ':' + rejection.value.id : owner
 }
 
 function clearQr() {
@@ -101,6 +108,7 @@ function clearAll(clearDraft = false) {
   generation++
   detail.value = null
   application.value = null
+  rejection.value = undefined
   loading.value = false
   error.value = ''
   clearQr()
@@ -154,7 +162,7 @@ function previewQr() {
 }
 
 async function selectVoucher() {
-  if (!showPaidSubmission.value || pickingVoucher.value || submitting.value) return
+  if (!profileReady.value || !showPaidSubmission.value || pickingVoucher.value || submitting.value) return
   const targetCommunityId = communityId.value
   const currentPick = ++voucherGeneration
   const token = session.token, epoch = session.epoch
@@ -203,12 +211,15 @@ async function submitApplication() {
   submitError.value = ''
   voucherError.value = ''
   try {
-    const result = await api.submitMembershipApplication(targetCommunityId, payload)
+    const result = await api.submitMembershipApplication(targetCommunityId,
+      rejection.value ? { ...payload, reapplyAfterId: rejection.value.id } : payload)
     if (!visible || currentSubmit !== submitGeneration || communityId.value !== targetCommunityId || token !== session.token || epoch !== session.epoch) return
-    if (!result?.application || result.application.communityId !== targetCommunityId) {
+    if (!result?.application || result.application.communityId !== targetCommunityId ||
+      !['approved', 'pending_review'].includes(result.application.status)) {
       throw new Error('提交结果异常，请稍后重试')
     }
     application.value = result.application
+    rejection.value = undefined
     voucher.value = null
     clearMembershipVoucher(targetCommunityId)
     clearQr()
@@ -241,9 +252,19 @@ async function load() {
 
     const statusResult = await api.membershipApplication(targetCommunityId)
     if (!isCurrent()) return
-    const existing = statusResult?.application ?? null
+    const existing = statusResult.application
+    if (existing === undefined) throw new Error('返回的申请状态不完整，请重试')
+    if (statusResult.rejection) {
+      const previous = statusResult.rejection
+      if (existing !== null || previous.communityId !== targetCommunityId || !previous.id || !previous.reason?.trim()) {
+        throw new Error('返回的申请状态不匹配，请重试')
+      }
+      rejection.value = previous
+    }
     if (existing) {
-      if (existing.communityId !== targetCommunityId) throw new Error('返回的申请状态不匹配，请重试')
+      if (existing.communityId !== targetCommunityId || !['approved', 'pending_review'].includes(existing.status)) {
+        throw new Error('返回的申请状态不匹配，请重试')
+      }
       application.value = existing
       clearMembershipVoucher(targetCommunityId)
       return
@@ -384,6 +405,11 @@ onPullDownRefresh(() => {
       <view class="card org-card">
         <view class="org-label">申请组织</view>
         <view class="org-name">{{ currentDetail.communityName }}</view>
+        <view v-if="rejection" class="rejection">
+          <view class="rejection-title">上次在册申请未通过</view>
+          <view>{{ rejection.reason }}</view>
+          <view v-if="currentDetail.fee?.mode === 'paid'">请核对原因后重新选择缴费凭证。如已缴费，请先联系组织核实，避免重复缴费。</view>
+        </view>
         <text
           v-if="currentDetail.fee?.mode === 'free'"
           class="tag org-tag"
@@ -400,7 +426,7 @@ onPullDownRefresh(() => {
           v-else
           class="org-unconfigured"
         >
-          <view class="unconfigured-text">该组织尚未配置会费，暂无法查看缴费信息。</view>
+          <view class="unconfigured-text">该组织尚未设置入会方式，暂时无法申请在册会员。请联系社群管理员确认。</view>
           <button
             class="text-button retry-inline"
             @click="load"
@@ -468,7 +494,7 @@ onPullDownRefresh(() => {
       </view>
 
       <view
-        v-if="showPaidSubmission"
+        v-if="showPaidSubmission && profileReady"
         class="card voucher-card"
       >
         <view class="card-heading">上传缴费凭证（必填）</view>
@@ -534,16 +560,18 @@ onPullDownRefresh(() => {
       >
         {{ submitError }}
       </view>
+      <button v-if="!profileReady" class="primary submit-button" @click="completeProfile">完善资料后申请</button>
       <button
+        v-else
         class="primary submit-button"
         :disabled="!canSubmit"
         :loading="submitting"
         @click="submitApplication"
       >
-        {{ submitting ? '正在提交…' : '提交申请' }}
+        {{ submitting ? '正在提交…' : rejection ? '重新提交申请' : '提交申请' }}
       </button>
       <view
-        v-if="showPaidSubmission && !voucher && !submitting"
+        v-if="profileReady && showPaidSubmission && !voucher && !submitting"
         class="footer-hint"
       >
         上传缴费凭证后可提交申请
@@ -561,6 +589,8 @@ onPullDownRefresh(() => {
 .org-tag { padding: 8rpx 18rpx; border-radius: 12rpx; background: #e3f3e9; color: #146341; font-size: 26rpx; font-weight: 500; }
 .status-tag { padding: 8rpx 18rpx; border-radius: 12rpx; font-size: 26rpx; font-weight: 500; }
 .status-copy { margin-top: 22rpx; font-size: 27rpx; line-height: 1.65; color: #52665d; }
+.rejection { margin: 22rpx 0; padding: 22rpx; border-radius: 18rpx; background: #fff1ec; color: #b14e32; font-size: 26rpx; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rejection-title { margin-bottom: 6rpx; font-weight: 600; }
 .org-amount { font-size: 38rpx; font-weight: 700; line-height: 1.4; color: #103f31; font-variant-numeric: tabular-nums; }
 .org-unconfigured { padding-top: 4rpx; }
 .unconfigured-text { font-size: 27rpx; line-height: 1.65; color: #52665d; }

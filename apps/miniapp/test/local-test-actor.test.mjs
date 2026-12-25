@@ -1,4 +1,5 @@
 import * as avatarArea from './avatar-area-fixture.mjs'
+import { spaceDependency } from './space-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
@@ -14,6 +15,7 @@ function page(t, localTest = true) {
   const session = vue.reactive({ token: 'owner', epoch: 0, member: { profileComplete: true } })
   const totals = { owner: 2, visitor: 0, peer: 4 }
   const deps = {
+    '@/services/space-context': spaceDependency('./space-context', session),
     '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     vue,
     '@dcloudio/uni-app': Object.fromEntries(['onShow', 'onHide', 'onUnload'].map(key => [key, fn => { hooks[key] = fn }])),
@@ -22,6 +24,7 @@ function page(t, localTest = true) {
     '@/services/navigation': {}, '@/services/presentation': {},
     '@/services/platform-brand': { usePlatformBrand: () => ({ value: { displayName: '有聚点', visible: true } }) },
     '@/services/api': { errorMessage: e => e.message, api: {
+      spaces: async () => ({ items: [], total: 0, hasMore: false }),
       platformContent: async () => ({ canEdit: false }),
       myActivitySummary: async () => ({ registeredCount: totals[session.token], organizedCount: totals[session.token], nextRegistration: null, latestOrganized: null }),
       notifications: async () => ({ unreadCount: 0 }),

@@ -227,7 +227,9 @@
         { "path": "join", "style": { "navigationBarTitleText": "社群详情" } },
         { "path": "discover", "style": { "navigationBarTitleText": "发现社群", "enablePullDownRefresh": true } },
         { "path": "spaces", "style": { "navigationBarTitleText": "我的社群", "enablePullDownRefresh": true } },
-        { "path": "manage", "style": { "navigationBarTitleText": "管理我的社群", "enablePullDownRefresh": true } },
+        { "path": "identity-display", "style": { "navigationBarTitleText": "社群身份展示", "enablePullDownRefresh": true } },
+        { "path": "space-roster", "style": { "navigationBarTitleText": "社群成员", "enablePullDownRefresh": true } },
+        { "path": "manage", "style": { "navigationBarTitleText": "社群管理", "enablePullDownRefresh": true } },
         { "path": "confirm", "style": { "navigationBarTitleText": "确认电脑操作" } },
         { "path": "opening", "style": { "navigationBarTitleText": "创建我的社群", "enablePullDownRefresh": true } },
         { "path": "members", "style": { "navigationBarTitleText": "社群成员管理", "enablePullDownRefresh": true } },
@@ -244,8 +246,8 @@
     }
   ],
   "tabBar": {
-    "color": "#737A76",
-    "selectedColor": "#0B6847",
+    "color": "#616D7D",
+    "selectedColor": "#15533F",
     "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [

@@ -2,10 +2,13 @@
 defineProps<{ title: string; subtitle: string }>()
 
 const windowInfo = uni.getWindowInfo?.() ?? uni.getSystemInfoSync()
-const statusHeight = windowInfo.statusBarHeight ?? 0
-const capsule = uni.getMenuButtonBoundingClientRect()
-const hasCapsule = capsule?.width > 0 && capsule.top >= statusHeight
-const barHeight = hasCapsule ? Math.max(40, capsule.height + 2 * (capsule.top - statusHeight)) : 44
+const reportedStatusHeight = windowInfo.statusBarHeight ?? 0
+const capsule = uni.getMenuButtonBoundingClientRect?.()
+const hasCapsule = capsule?.width > 0 && capsule.height > 0 && capsule.top >= reportedStatusHeight
+// 状态栏高度缺失时，不能把胶囊到屏幕顶部的全部距离再留在胶囊下方。
+const gap = hasCapsule ? Math.min(8, capsule.top - reportedStatusHeight) : 0
+const barHeight = hasCapsule ? Math.max(40, capsule.height + 2 * gap) : 44
+const statusHeight = hasCapsule ? Math.max(0, capsule.top - (barHeight - capsule.height) / 2) : reportedStatusHeight
 const sideInset = hasCapsule ? windowInfo.windowWidth - capsule.left + 4 : 92
 </script>
 

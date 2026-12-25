@@ -1,0 +1,4 @@
+.list{padding:0 24rpx}
+.task{min-height:130rpx;padding:24rpx 4rpx;gap:16rpx}
+.task-icon{width:54rpx;height:54rpx;flex-shrink:0;margin-right:6rpx}
+.pressed{background:#f5f8f7}

@@ -66,7 +66,7 @@ async function change(row: CommunityRosterMember) {
   try {
     const result = await uni.showModal({
       title: next ? '认定在册会员' : '取消在册身份',
-      content: `确认将「${row.displayName || row.userNumber}」${next ? '认定为学加社群在册会员' : '改为学加社群非会用户'}？`,
+      content: `确认将「${row.displayName || row.userNumber}」${next ? '认定为学加社群在册会员' : '改为学加社群普通成员'}？`,
       confirmText: next ? '确认认定' : '确认取消',
     })
     if (!result.confirm || !visible || current !== generation) return
@@ -99,13 +99,14 @@ onReachBottom(() => { if (!moreError.value) void load(true) })
 </script>
 
 <template>
-  <view class="page-pad roster-page">
+  <view class="roster-page">
     <PageReturn />
     <view v-if="denied" class="empty">你没有查看学加社群成员名单的权限</view>
     <RequestState v-else :loading="loading" :error="error" @retry="load()" />
     <template v-if="ready">
-      <view class="heading"><text>学加社群</text><text class="count">{{ total }} 位用户</text></view>
-      <view class="card roster">
+      <view class="place"><image class="place-icon" src="/static/self-ui/building.png"/>学加社群</view>
+      <view class="heading"><text>学加社群成员名单</text><text class="count">{{ total }} 人</text></view>
+      <view class="roster">
         <view v-if="!items.length" class="empty">暂无社群成员</view>
         <view v-for="row in items" :key="row.memberId" class="person">
           <image v-if="row.avatarUrl" class="avatar" :src="mediaUrl(row.avatarUrl)" mode="aspectFill" @click="openAvatar(row)" />
@@ -114,10 +115,10 @@ onReachBottom(() => { if (!moreError.value) void load(true) })
             <view class="name">{{ row.displayName || '未设置名称' }}</view>
             <view class="number">{{ row.userNumber }}</view>
             <view v-for="(label,index) in row.identityLabels" :key="label" class="number">{{ index?'兼任 ':'' }}{{ label }}</view>
-            <text class="status" :class="{ registered: row.isRegistered }">{{ row.isRegistered ? '在册会员' : '非会用户' }}</text>
+            <text class="status" :class="{ registered: row.isRegistered }">{{ row.isRegistered ? '正式在册' : '普通成员' }}</text>
           </view>
           <button v-if="canRecognizeMembers" class="action" :class="{ revoke: row.isRegistered }" :disabled="!!busyId || loadingMore" @click="change(row)">
-            {{ row.isRegistered ? '取消认定' : '认定会员' }}
+            {{ row.isRegistered ? '取消认定' : '认定在册' }} ›
           </button>
         </view>
       </view>
@@ -128,19 +129,21 @@ onReachBottom(() => { if (!moreError.value) void load(true) })
 </template>
 
 <style scoped>
-.roster-page { padding-bottom: calc(48rpx + env(safe-area-inset-bottom)); }
-.heading { display: flex; align-items: baseline; justify-content: space-between; padding: 10rpx 4rpx 20rpx; font-size: 34rpx; font-weight: 600; }
-.count, .number { color: #66746e; font-size: 24rpx; font-weight: 400; }
-.roster { padding: 0 24rpx; }
+.roster-page { min-height:100vh; box-sizing:border-box; color:#172832; background:#fdfdfc; padding-bottom: calc(48rpx + env(safe-area-inset-bottom)); }
+.place{display:flex;align-items:center;gap:12rpx;padding:17rpx 30rpx;color:#616d7d;font-size:25rpx;border-top:1rpx solid #edf0ee;border-bottom:1rpx solid #edf0ee}
+.place-icon{width:29rpx;height:29rpx}
+.heading { display: flex; align-items: baseline; justify-content: space-between; padding: 34rpx 30rpx 20rpx; font-size: 32rpx; font-weight: 650; }
+.count, .number { color: #616d7d; font-size: 25rpx; font-weight: 400; }
+.roster { margin:0 30rpx; padding: 0 24rpx; border:1rpx solid #ecefeb; background:white; border-radius:18rpx }
 .person { display: flex; gap: 18rpx; align-items: center; padding: 24rpx 0; }
-.person + .person { border-top: 1rpx solid #e3ebe7; }
+.person + .person { border-top: 1rpx solid #edf0ee; }
 .avatar { flex: none; width: 76rpx; height: 76rpx; border-radius: 50%; }
 .fallback { display: flex; align-items: center; justify-content: center; background: #edf4f0; }
 .identity { flex: 1; min-width: 0; }
 .name { font-size: 30rpx; font-weight: 600; overflow-wrap: anywhere; }
 .number { margin: 4rpx 0; }
-.status { font-size: 23rpx; color: #66746e; }
-.registered { color: #175c44; }
-.action { flex: none; min-height: 88rpx; margin: 0; padding: 0 22rpx; font-size: 25rpx; line-height: 88rpx; color: #175c44; background: #e8f3ed; }
-.revoke { color: #75604e; background: #f6f1eb; }
+.status { font-size: 24rpx; color: #616d7d; }
+.registered { color: #15533f; }
+.action { flex: none; min-height: 88rpx; margin: 0; padding: 0 4rpx 0 12rpx; font-size: 26rpx; line-height: 88rpx; color: #15533f; background: transparent; }
+.action::after {border:0}
 </style>

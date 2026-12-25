@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { computed,onMounted,onUnmounted,ref,watch } from 'vue'
+import { computed,inject,onMounted,onUnmounted,ref,watch } from 'vue'
 import { choosePaymentProof,paySubscription } from '@/services/wechat/subscribe'
 import { api,errorMessage } from '@/services/api'
 import type { OfficeTypes } from '@/services/api/types'
+import { useSessionStore } from '@/stores/session'
 const props=defineProps<{group:string;bottom:number}>()
+const emit=defineEmits<{picking:[value:boolean]}>()
+const session=useSessionStore()
+// The opening page also uses this component, without a management permission check.
+const proofAccess=inject('officeProofAccess',ref<boolean|null>(true))
 type Input=OfficeTypes['PlanRequest']
 type Data=OfficeTypes['Subscription']
 type Action=NonNullable<Input['action']>
@@ -50,7 +55,13 @@ const itemText=(q:OfficeTypes['PlanQuote'])=>[actions[q.action]+' · '+q.name+' 
   q.gift && q.months?'付费至 '+q.paidEnd+'，另赠 '+q.gift+' 天':'',
   '合计 '+money(q.total)].filter(Boolean).join('\n')
 let alive=true
-onUnmounted(()=>{alive=false})
+let resumeProof: ((allowed:boolean)=>void) | undefined
+function finishWaiting(allowed:boolean) {
+  resumeProof?.(allowed)
+  resumeProof=undefined
+}
+watch(proofAccess,allowed=>{ if(allowed!==null) finishWaiting(allowed) },{flush:'sync'})
+onUnmounted(()=>{alive=false;finishWaiting(false)})
 function choose(a?:Action) {
   if(busy.value) return
   channel.value=channels.value[0]??'manual'
@@ -104,6 +115,8 @@ async function run(command:Input['command'],append=false) {
 }
 async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
   if(!data.value || busy.value) return
+  const group=props.group, epoch=session.epoch, source=data.value
+  const current=()=>alive && group===props.group && epoch===session.epoch && data.value===source
   const body:Input={command,id,kind,offset:0,limit:8,reason:reason.value||undefined}
   busy.value=true;error.value=notice.value='';appendFailed.value=false
   try {
@@ -115,7 +128,13 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
       body.payer=(late?latePayers.value[order.quote.id]:payer.value)?.trim()
       if(!body.payer){error.value='请填写原付款方';return}
       body.proofRevision=order.proofRevision
-      body.proof=await choosePaymentProof()
+      emit('picking',true)
+      try {
+        body.proof=await choosePaymentProof()
+        if(!current()) return
+        if(proofAccess.value===null) await new Promise<boolean>(resolve=>{resumeProof=resolve})
+        if(!current() || !proofAccess.value) return
+      } finally { emit('picking',false) }
     }
     if(command==='restore' && !body.reason){error.value='请填写归属和恢复申请说明';return}
     const quote=data.value.refund
@@ -126,15 +145,15 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
       const content=command==='restore'?'提交归档恢复审核，审核通过后仍需重新购买。':command==='withdraw'?'撤回申请，原期限不顺延。':
         command==='proof'?[(late?'补交凭证，订单保持关闭，请勿重复付款。':'提交凭证，等待平台核款。'),id,body.payer].join(' · '):labels[quote!.kind]+' · 可退 '+money(quote!.total)+'。'+impact
       const ok=await new Promise<boolean>(resolve=>uni.showModal({title:data.value!.name,content,success:r=>resolve(r.confirm),fail:()=>resolve(false)}))
-      if(!ok || !alive) return
+      if(!ok || !current() || (command==='proof' && !proofAccess.value)) return
     }
-    let result=await api.subscription(props.group,body)
-    if(!alive) return
+    let result=await api.subscription(group,body)
+    if(!current()) return
     if(result.payment) {
       await paySubscription(result.payment)
-      if(!alive) return
-      result=await api.subscription(props.group,{command:'query',id,offset:0,limit:8})
-      if(!alive) return
+      if(!current()) return
+      result=await api.subscription(group,{command:'query',id,offset:0,limit:8})
+      if(!current()) return
     }
     if(command!=='refundPreview') {
       if(command==='proof' && id && late) delete latePayers.value[id]
@@ -143,7 +162,7 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
       notice.value=command==='proof'?'已提交凭证，等待平台核款，请勿重复转账。':result.pendingChannel==='wechat'?'尚未确认到账，请先查询原订单，勿重复支付':'请核对最新记录。'
     }
     action.value=undefined;data.value=result
-  } catch(e) {if(alive) error.value=errorMessage(e)+'。请刷新核对原单。'}
+  } catch(e) {if(current()) error.value=errorMessage(e)+'。请刷新核对原单。'}
   finally {busy.value=false}
 }
 </script>

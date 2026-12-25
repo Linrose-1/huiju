@@ -1,3 +1,4 @@
+import { spaceDependency } from './space-fixture.mjs'
 import * as avatarArea from './avatar-area-fixture.mjs'
 import { URL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -55,10 +56,12 @@ test('mine displays the nearest registration in Beijing time, handles empty card
   const activitySummary={registeredCount:75,organizedCount:125,nextRegistration:{id:'a',title:'讨论会',startsAt:'2026-11-14T17:30:00Z',location:'广州'},latestOrganized:{id:'b',title:'茶话会',activeRegistrationCount:0,capacity:null}}
   const presentation=compile(readFileSync(new URL('../src/services/presentation.ts',import.meta.url),'utf8'))
   const deps={
+    '@/services/space-context': spaceDependency('./space-context', session),
     '@/services/avatar-area': avatarArea, '@/components/business/AvatarActions.vue': {},
     '@dcloudio/uni-app':{onShow(){},onHide(fn){hide=fn},onUnload(){}},
     '@/services/platform-brand': { usePlatformBrand: () => ({ value: { displayName: '有聚点', visible: true } }) },
     '@/services/api':{refreshMember:async()=>{},errorMessage:e=>e.message,api:{
+      spaces:async()=>({items:[],total:0,hasMore:false}),
       myActivitySummary:()=>pending?new Promise(resolve=>{finish=resolve}):Promise.resolve(activitySummary),
       notifications:async()=>({items:[],unreadCount:pending?0:103}),
       platformContent:async()=>({canEdit:false})

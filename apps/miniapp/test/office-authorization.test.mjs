@@ -8,7 +8,7 @@ import ts from 'typescript'
 test('社群管理卡片不继承全局大面板高度，组件样式使用微信支持的选择器', () => {
   const source = path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
   const office = name => source('pages/community/' + name)
-  const components = ['AdmissionPanel', 'BoardPanel', 'ChairsPanel', 'DelegatePanel', 'PolicyPanel',
+  const components = ['AdmissionPanel', 'ChairOverview', 'BoardPanel', 'ChairsPanel', 'DelegatePanel', 'PolicyPanel',
     'SubscriptionPanel', 'TitleAssignment', 'WorkPanel'].map(name => office(name + '.vue'))
   components.push(source('components/business/MemberTitles.vue'))
   const styles = [office('office.css'), ...components.map(file => file.split('<style scoped>')[1])]
@@ -24,42 +24,58 @@ test('社群管理卡片不继承全局大面板高度，组件样式使用微�
   assert.match(office('DelegatePanel.vue'), /进入运营看板/)
 })
 
-function panel(name,variables,api,permissions=[],answers=[]) {
+const workMenu = {}
+const menuScript = readFileSync(new URL('../src/pages/community/work-menu.ts',import.meta.url),'utf8')
+new Function('exports', ts.transpileModule(menuScript, {compilerOptions:{
+  module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+}}).outputText)(workMenu)
+
+function panel(name,variables,api,permissions=[],answers=[],initial={},hooks={}) {
   const file=readFileSync(new URL('../src/pages/community/'+name+'.vue',import.meta.url),'utf8')
   const script=file.match(/<script setup lang="ts">([\s\S]+?)<\/script>/)[1]
   const code=ts.transpileModule(script+'\nexport { '+variables+' }',{compilerOptions:{
     module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
   }}).outputText
-  const props=vue.reactive({group:'group-a',bottom:0,permissions})
+  const props=vue.reactive({group:'group-a',bottom:0,permissions,...initial})
   let dispose
   const messages=[]
-  const deps={'@/services/wechat/subscribe':{choosePaymentProof:async()=> 'chosen-image'},vue:{...vue,onMounted:()=>{},onUnmounted:fn=>{dispose=fn}},'@/services/api':{api,errorMessage:e=>e.message}}
+  const deps={
+    './work-menu':workMenu,'@/stores/session':{useSessionStore:()=>hooks.session??{epoch:1}},
+    '@/services/wechat/subscribe':{choosePaymentProof:hooks.choose??(async()=> 'chosen-image')},
+    vue:{...vue,inject:(key,fallback)=>hooks.provided?.[key]??fallback,onMounted:()=>{},onUnmounted:fn=>{dispose=fn}},
+    '@/services/api':{api,errorMessage:e=>e.message},
+  }
   const page={}
-  new Function('exports','require','defineProps','defineEmits','uni',code)(page,key=>deps[key],()=>props,()=>()=>{},
-    {showModal:async options=>{messages.push(options);const result={confirm:answers.shift()};options.success?.(result);return result}})
+  new Function('exports','require','defineProps','defineEmits','uni',code)(page,key=>deps[key],()=>props,()=>hooks.emit??(()=>{}),
+    {pageScrollTo(){},showModal:async options=>{messages.push(options);if(hooks.modal) return hooks.modal(options);const result={confirm:answers.shift()};options.success?.(result);return result}})
   return {page,dispose,messages,props}
 }
 
 test('identity changes keep the main title first, exclude disabled entries and require consent',async()=>{
   const calls=[]
-  const person={name:'李',number:'M1',memberId:'m',revision:8,titles:[{id:'a',name:'会员'}]}
-  const {page,messages}=panel('TitleAssignment','show,start,select,save,options,rows,editing',{
-    titleRoster:async()=>({items:[person],version:7,hasMore:false}),
+  const person={name:'李',number:'M1',memberId:'m',revision:'r8',titles:[{id:'a',name:'会员'}]}
+  const {page}=panel('TitleAssignment','select,preview,confirming,save,summary,options,editing,solo',{
+    titleRoster:async(group,offset,memberId)=>{
+      assert.deepEqual([group,offset,memberId],['group-a',0,'m'])
+      return {items:[person],version:7,hasMore:false}
+    },
     titleCatalog:async()=>({items:[{id:'b',name:'理事',active:true},{id:'c',name:'停用',active:false}],settings:{version:7},hasMore:false}),
     titleAssign:async (group,input)=>{calls.push([group,input])},
-  },[],[false,true])
-  page.show()
-  await vue.nextTick()
-  page.start(page.rows.value[0])
-  await vue.nextTick()
+  },['members.title'],[],{mode:'edit',target:'m',name:'示例商会'})
+  await new Promise(resolve=>setImmediate(resolve))
   assert.deepEqual(page.options.value.map(row=>row.id),['b'])
   page.select(page.options.value[0],true)
+  page.preview()
+  assert.equal(page.confirming.value,true)
+  assert.equal(page.solo.value.number,'M1')
+  assert.match(page.summary.value,/主要 理事、兼任 会员/)
+  page.confirming.value=false
   await page.save()
   assert.equal(calls.length,0)
   assert.equal(page.editing.value,true)
-  assert.match(messages[0].content,/主要 理事、兼任 会员/)
+  page.preview()
   await page.save()
-  assert.deepEqual(calls,[['group-a',{version:7,ids:['b','a'],targets:[{memberId:'m',revision:8}]}]])
+  assert.deepEqual(calls,[['group-a',{version:7,ids:['b','a'],targets:[{memberId:'m',revision:'r8'}]}]])
   assert.equal(page.editing.value,false)
 })
 
@@ -194,11 +210,14 @@ test('sensitive confirmation cancel prevents write, conflicts preserve the edito
 })
 test('work menu separates view, audit and export and ignores late results after a switch',async()=>{
   let release
+  const opened=[]
   const {page,dispose}=panel('WorkPanel','menu,choose,rows',{
     officeWork:()=>new Promise(resolve=>{release=resolve}),
-  },['activity.stats','activity.export','fees.review'])
+  },['activity.stats','activity.export','fees.review'],[],{},{emit:(...args)=>opened.push(args)})
   assert.deepEqual(page.menu.value.flatMap(group=>group.links.map(link=>link.key)),['activity.stats','fees.review'])
   page.choose('fees.review')
+  assert.deepEqual(opened,[['review','fees.review']])
+  page.choose('activity.stats')
   dispose()
   release({items:[{id:'old',cells:['private']}],columns:['name'],hasMore:false})
   await vue.nextTick()
@@ -212,4 +231,475 @@ test('switching communities while confirmation is pending cancels the operation'
   dispose()
   await task
   assert.deepEqual(calls,[])
+})
+
+test('management shortcuts expose only actionable work and stay within the selected module', () => {
+  assert.deepEqual(workMenu.workMenu(['members.join','members.title','activity.roster','fees.export','circle.review'])
+    .map(entry=>entry.area), ['会员','活动','商友圈'])
+  assert.deepEqual(workMenu.workMenu(['members.contact','activity.answers']), [])
+  const {page}=panel('WorkPanel','menu',{},['members.remove','fees.review','activity.roster'],[],{area:'会费'})
+  assert.deepEqual(page.menu.value.flatMap(group=>group.links.map(link=>link.key)),['fees.review'])
+})
+
+test('chair defaults to month, opens seven authorized topics, preserves period on analysis and resets on ops',async()=>{
+  const calls=[]
+  const {page}=panel('BoardPanel','tabs,topics,period,area,move,load,main,switchBoard,changePeriod,range,alerts',{
+    board:async (group,input)=>{
+      calls.push({group,input})
+      return {range:'2024-12-29 至 2025-01-04',current:[{label:'剩余名额',value:'0',area:'service'},
+        {label:'请续费',value:'查看订阅',area:'service'}],metrics:[],charts:[],details:[]}
+    }
+  },['board.entry','board.summary','board.tasks','members.stats','members.active','members.rank','activity.stats','circle.stats','fees.ledger'],[],{chair:true})
+  assert.equal(page.period.value,'month')
+  assert.equal(page.main.value,true)
+  assert.deepEqual(page.topics.value.map(t=>t.key),['growth','rank','active','activity','circle','fees','service'])
+  await page.load()
+  assert.equal(page.range.value,'2024/12/29 – 2025/01/04')
+  assert.deepEqual(page.alerts.value.map(item=>item.label),['请续费'])
+  page.changePeriod('last')
+  page.move('active')
+  assert.equal(calls.at(-1).input.period,'last')
+  assert.equal(calls.at(-1).input.area,'active')
+  page.switchBoard('ops')
+  assert.equal(calls.at(-1).input.period,'week')
+  assert.equal(calls.at(-1).input.board,'ops')
+  assert.equal(page.main.value,false)
+  const count=calls.length
+  page.move('service')
+  page.move('rank')
+  assert.equal(calls.length,count)
+  assert.equal(page.area.value,'overview')
+})
+
+test('overview keeps cents, current capacity and active days distinct from missing data',()=>{
+  const view={
+    current:[{label:'社群成员',value:'16'},{label:'正式在册',value:'8'},
+      {label:'剩余名额',value:'0',area:'service'},{label:'名额上限',value:'8',area:'service'},
+      {label:'请续费',value:'查看订阅',area:'service'}],
+    metrics:[{label:'活跃会员',value:'0'},{label:'发布场次',value:'—'},{label:'已核对实收（元）',value:'123456.03'}],
+    charts:[{label:'首次加入',points:[]},{label:'活跃会员',points:[{label:'2026-01-01',value:0}]}],
+  }
+  const {page,props}=panel('ChairOverview','metrics,registered,members,remaining,capacity,graph',{},[],[],{view})
+  assert.deepEqual(page.metrics.value.map(item=>item.value),['0','—','¥123,456.03'])
+  assert.deepEqual([page.members.value,page.registered.value,page.capacity.value,page.remaining.value],['16','8','8','0'])
+  assert.equal(page.graph.value.ticks[0].date,'01/01')
+  assert.equal(page.graph.value.ticks[0].value,0)
+  props.view.charts[1].points=Array.from({length:23},(_,i)=>({label:'2026-01-'+String(i+1).padStart(2,'0'),value:i}))
+  assert.equal(page.graph.value.segments.length,22)
+  assert.equal(page.graph.value.ticks.length,5)
+  assert.equal(page.graph.value.ticks.at(-1).date,'01/23')
+  props.view.charts=[]
+  props.view.metrics[2].value='0.00'
+  assert.equal(page.graph.value,undefined)
+  assert.equal(page.metrics.value[2].value,'¥0')
+  props.view.metrics=[]
+  assert.deepEqual(page.metrics.value.map(item=>item.value),['—','—','—'])
+})
+
+function office(api,options={},runtime={}) {
+  api.communityAccess ??= async()=>({ canViewRoster:false, canRecognizeMembers:false })
+  const source=readFileSync(new URL('../src/pages/community/manage.vue',import.meta.url),'utf8')
+  const script=source.match(/<script setup lang="ts">([\s\S]+?)<\/script>/)[1]
+  const code=ts.transpileModule(script+'\nexport {load,selected,section,menu,pick,switchGroup,hide,checking,checkRights,choosing,ready,personal,rows,changed,notice,password,repeat,save,error,needLogin,onPickImage,roster,canOpenRoster,showRoster,loadRoster}',{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
+  }).outputText
+  const session=vue.reactive({epoch:1}), page={}, titles=[], paths=[], provided={}, lifecycle={}, destinations=[], messages=[]
+  const timers={setInterval:fn=>(lifecycle.poll=fn),clearInterval:()=>{lifecycle.poll=undefined}}
+  const deps={
+    vue:{...vue,provide:(key,value)=>{provided[key]=value}},'./work-menu':workMenu,'@/stores/session':{useSessionStore:()=>session},
+    '@/services/navigation':{
+      routes:{communityManagement:'/pages/community/manage',communityMembers:'/pages/community/members'},
+      requireProfile:async path=>{paths.push(path);return true},navigate:path=>destinations.push(path),
+    },
+    '@/services/api':{api,errorMessage:e=>e.message},
+    '@dcloudio/uni-app':{onLoad:fn=>fn(options),onShow:fn=>{lifecycle.show=fn},onHide:fn=>{lifecycle.hide=fn},
+      onUnload:fn=>{lifecycle.unload=fn},onPullDownRefresh(){},onReachBottom(){}},
+  }
+  new Function('exports','require','uni','globalThis',code)(page,key=>deps[key],{
+    ...runtime,pageScrollTo(){},setNavigationBarTitle:({title})=>titles.push(title),showToast:({title})=>messages.push(title),
+  },timers)
+  return {page,session,titles,paths,provided,lifecycle,destinations,messages}
+}
+const officeSummary=(id,permissions=['board.entry','board.summary'])=>({
+  communityId:id,name:'社群'+id,permissions,registered:false,joined:true,owner:false,role:'operator',revision:'a',operatingMode:'private',
+})
+test('从切换页返回按新社群重查权限，取消或过期选择不影响当前管理社群',async()=>{
+  const a=officeSummary('A'), b=officeSummary('B',['members.title'])
+  const api={offices:async()=>({items:[a,b],hasMore:false}),officeAccess:async()=>b}
+  const listeners=new Map()
+  let options,back=0
+  const runtime={
+    $once:(event,fn)=>listeners.set(event,fn),$off:event=>listeners.delete(event),
+    $emit:(event,value)=>{listeners.get(event)?.(value);listeners.delete(event)},
+    navigateTo:({url})=>{options=Object.fromEntries(new URL(url,'https://example.test').searchParams)},
+    navigateBack:()=>{back++},
+  }
+  const home=office(api,{},runtime)
+  await home.lifecycle.show()
+  home.page.switchGroup()
+  home.lifecycle.hide()
+  assert.equal(options.panel,'switch')
+  const picker=office(api,options,runtime)
+  await picker.lifecycle.show()
+  await picker.page.pick(picker.page.rows.value[1])
+  assert.equal(back,1)
+  picker.lifecycle.unload()
+  await home.lifecycle.show()
+  assert.equal(home.page.selected.value.communityId,'B')
+  assert.equal(home.titles.at(-1),'调整会员职务')
+  home.page.switchGroup()
+  home.lifecycle.hide()
+  await home.lifecycle.show()
+  assert.equal(listeners.size,0)
+  runtime.$emit('office-switch:'+options.picker,'A')
+  await home.page.load()
+  assert.equal(home.page.selected.value.communityId,'B')
+})
+test('只有学加名单授权也能进入原会员管理，查看与认定不混用，点击时撤权不跳转',async()=>{
+  let access={canViewRoster:true,canRecognizeMembers:false}
+  const {page,lifecycle,destinations,messages}=office({
+    offices:async()=>({items:[],hasMore:false}),
+    communityAccess:async()=>access,
+  })
+  await lifecycle.show()
+  assert.equal(page.showRoster.value,true)
+  assert.equal(page.roster.value,'view')
+  assert.equal(page.selected.value,undefined)
+  assert.deepEqual(page.menu.value,[])
+  await page.loadRoster(true)
+  assert.deepEqual(destinations,['/pages/community/members'])
+  lifecycle.hide()
+  assert.equal(page.showRoster.value,false)
+  access={canViewRoster:true,canRecognizeMembers:true}
+  await lifecycle.show()
+  assert.equal(page.roster.value,'manage')
+  access={canViewRoster:false,canRecognizeMembers:false}
+  await page.loadRoster(true)
+  assert.equal(page.showRoster.value,false)
+  assert.match(messages[0],/已无权/)
+  assert.equal(destinations.length,1)
+})
+
+test('管理其他社群时学加名单只在切换页出现，不把认定权限授予当前社群',async()=>{
+  const a=officeSummary('A',['members.list']), b=officeSummary('B',['activity.stats'])
+  let allow=true
+  const {page,lifecycle,destinations}=office({
+    offices:async()=>({items:[a,b],hasMore:false}),officeAccess:async()=>b,
+    communityAccess:async()=>({canViewRoster:allow,canRecognizeMembers:allow}),
+  })
+  await lifecycle.show()
+  assert.equal(page.canOpenRoster.value,true)
+  assert.equal(page.showRoster.value,false)
+  assert.deepEqual(page.menu.value.flatMap(item=>item.links.map(tab=>tab.key)),['members.list'])
+  await page.loadRoster(true)
+  assert.deepEqual(destinations,[])
+  page.choosing.value=true
+  assert.equal(page.showRoster.value,true)
+  await page.loadRoster(true)
+  assert.deepEqual(destinations,['/pages/community/members'])
+  assert.equal(page.selected.value.communityId,'A')
+  allow=false
+  await page.pick(page.rows.value[1])
+  assert.equal(page.selected.value.communityId,'B')
+  page.choosing.value=true
+  assert.equal(page.showRoster.value,false)
+})
+
+test('学加和其他社群的授权独立加载，单个接口失败时另一条路径仍可使用',async()=>{
+  let offline=true
+  const {page,lifecycle,destinations}=office({
+    offices:async()=>{
+      if(!offline) throw new Error('office offline')
+      return {items:[officeSummary('A')],hasMore:false}
+    },
+    communityAccess:async()=>{
+      if(offline) throw new Error('roster offline')
+      return {canViewRoster:true,canRecognizeMembers:false}
+    },
+  })
+  await lifecycle.show()
+  assert.equal(page.selected.value.communityId,'A')
+  assert.equal(page.roster.value,'error')
+  assert.equal(page.error.value,'')
+  page.choosing.value=true
+  assert.equal(page.showRoster.value,true)
+  offline=false
+  await page.loadRoster()
+  assert.equal(page.roster.value,'view')
+  lifecycle.hide()
+  await lifecycle.show()
+  assert.equal(page.error.value,'office offline')
+  assert.equal(page.showRoster.value,true)
+  await page.loadRoster(true)
+  assert.deepEqual(destinations,['/pages/community/members'])
+})
+
+test('学加入口在离页、换号或切换社群后丢弃迟到授权，不重复跳转',async()=>{
+  for(const change of ['hide','account','switch']) {
+    let resolve,reads=0
+    const granted={canViewRoster:true,canRecognizeMembers:true}
+    const {page,session,lifecycle,destinations}=office({
+      offices:async()=>({items:[officeSummary('A')],hasMore:false}),
+      officeAccess:async()=>officeSummary('A'),
+      communityAccess:async()=>++reads===1?granted:reads===2?new Promise(done=>{resolve=done}):{canViewRoster:false},
+    })
+    await lifecycle.show()
+    page.choosing.value=true
+    const pending=page.loadRoster(true)
+    await page.loadRoster(true)
+    assert.equal(reads,2)
+    if(change==='account') session.epoch++
+    else if(change==='switch') await page.pick(page.rows.value[0])
+    else lifecycle.hide()
+    resolve(granted)
+    await pending
+    assert.equal(page.canOpenRoster.value,false)
+    assert.deepEqual(destinations,[])
+  }
+})
+
+test('management return follows the previous group beyond page one and never reuses a revoked selection',async()=>{
+  let visible=true
+  const calls=[]
+  const original=officeSummary('B',['fees.review'])
+  const {page}=office({
+    offices:async offset=>{
+      calls.push(offset)
+      return offset ? {items:visible?[original]:[],hasMore:false} : {items:[officeSummary('A')],hasMore:true}
+    },
+    officeAccess:async()=>original,
+  })
+  await page.load()
+  assert.equal(page.selected.value.communityId,'A')
+  page.choosing.value=true
+  await page.load(true)
+  await page.pick(page.rows.value[1])
+  assert.equal(page.section.value,'会费')
+  page.hide()
+  await page.load()
+  assert.deepEqual(calls,[0,1,0,1])
+  assert.equal(page.selected.value.communityId,'B')
+  visible=false
+  await page.load()
+  assert.equal(page.selected.value,undefined)
+  assert.equal(page.choosing.value,true)
+  assert.match(page.changed.value,/重新选择/)
+})
+
+test('partial and full permission changes stop the old module, account changes discard pending selection',async()=>{
+  let summary=officeSummary('A')
+  let resolve
+  const {page,session}=office({
+    offices:async()=>({items:[summary],hasMore:false}),
+    officeAccess:async id=>id==='A'?summary:new Promise(done=>{resolve=done}),
+  })
+  await page.load()
+  summary={...summary,revision:'b',permissions:['activity.roster']}
+  await page.checkRights()
+  assert.equal(page.section.value,'活动')
+  summary={...summary,revision:'c',permissions:[]}
+  await page.checkRights()
+  assert.deepEqual(page.menu.value,[])
+  assert.equal(page.section.value,'')
+  const switching=page.pick(officeSummary('B'))
+  assert.equal(page.selected.value,undefined)
+  session.epoch++
+  resolve(officeSummary('B'))
+  await switching
+  assert.equal(page.selected.value,undefined)
+  assert.deepEqual(page.rows.value,[])
+})
+
+test('交接记录按本人读取，不需要管理员权限，也不能提交密码',async()=>{
+  let queried=false
+  const fail=async()=>{queried=true}
+  const {page,paths,titles}=office({offices:fail,communityAccess:fail,officePassword:fail},{panel:'handover'})
+  await page.load()
+  assert.equal(page.personal.value,true)
+  assert.equal(page.ready.value,true)
+  assert.deepEqual(paths,['/pages/community/manage?panel=handover'])
+  assert.deepEqual(titles,['负责人交接'])
+  page.password.value=page.repeat.value='not submitted'
+  await page.save()
+  assert.equal(queried,false)
+})
+
+test('电脑端管理旧链接仍校验授权，普通会员、空授权、仅学加名单均不可进入',async()=>{
+  for(const items of [[],[officeSummary('a',[])]]) {
+    const {page,lifecycle}=office({offices:async()=>({items,hasMore:false}),
+      communityAccess:async()=>({canViewRoster:true,canRecognizeMembers:true})},{panel:'computer'})
+    await lifecycle.show()
+    assert.equal(page.ready.value,false)
+    assert.match(page.error.value,/没有社群管理权限/)
+    assert.equal(page.showRoster.value,false)
+  }
+})
+
+test('有管理权限时兼容电脑端旧链接，离开页清除密码',async()=>{
+  const {page,paths,titles,lifecycle}=office({
+    offices:async()=>({items:[officeSummary('A',['members.title'])],hasMore:false}),
+  },{panel:'computer'})
+  await lifecycle.show()
+  assert.equal(page.ready.value,true)
+  assert.deepEqual(paths,['/pages/community/manage?panel=computer'])
+  assert.deepEqual(titles,['电脑端管理'])
+  page.password.value='mismatch'
+  await page.save()
+  assert.match(page.notice.value,/相同/)
+  page.hide()
+  assert.equal(page.password.value,'')
+})
+
+test('电脑端管理按路径指定社群复核，撤权后不改密码也不跳到其他社群',async()=>{
+  let granted=true,writes=0
+  const row=()=>officeSummary('B',granted?['members.list']:[])
+  const {page,lifecycle,paths}=office({
+    offices:async()=>({items:[officeSummary('A'),row()],hasMore:false}),
+    officeAccess:async id=>{assert.equal(id,'B');return row()},
+    officePassword:async()=>{writes++},
+  },{panel:'computer',group:'B'})
+  await lifecycle.show()
+  assert.equal(page.selected.value.communityId,'B')
+  assert.deepEqual(paths,['/pages/community/manage?panel=computer&group=B'])
+  page.password.value=page.repeat.value='test input'
+  await page.save()
+  assert.equal(writes,1)
+  assert.equal(page.password.value,'')
+  page.password.value=page.repeat.value='another input'
+  granted=false
+  await page.save()
+  assert.equal(writes,1)
+  assert.equal(page.selected.value,undefined)
+  assert.equal(page.ready.value,false)
+  assert.equal(page.password.value,'')
+})
+
+test('a foreground 401 clears the workspace, offers sign-in and resumes permission checks on retry',async()=>{
+  const original=officeSummary('A'), replacement=officeSummary('B')
+  let expired=false
+  const {page,session,paths,lifecycle}=office({
+    offices:async()=>({items:[expired?replacement:original],hasMore:false}),
+    officeAccess:async()=>{
+      if(expired) return replacement
+      expired=true
+      session.epoch++
+      throw Object.assign(new Error('过期'),{status:401})
+    },
+  })
+  await lifecycle.show()
+  await lifecycle.poll()
+  assert.equal(page.needLogin.value,true)
+  assert.match(page.error.value,/重新登录/)
+  assert.equal(page.selected.value,undefined)
+  assert.equal(page.ready.value,false)
+  assert.equal(lifecycle.poll,undefined)
+  await page.load()
+  assert.equal(paths.length,2)
+  assert.equal(page.ready.value,true)
+  assert.equal(page.needLogin.value,false)
+  assert.equal(page.selected.value.communityId,'B')
+  assert.equal(await lifecycle.poll(),true)
+})
+
+async function pickProof({modal}={}) {
+  const group={...officeSummary('group-a'),role:'chair'}
+  let choose,reject,grant,loads=0
+  const calls=[],picking=[]
+  const {page,session,provided,lifecycle}=office({
+    offices:async()=>{loads++;return {items:[group],hasMore:false}},
+    officeAccess:()=>new Promise(resolve=>{grant=resolve}),
+  })
+  await lifecycle.show()
+  const proof=panel('SubscriptionPanel','data,payer,settle,busy,error',{
+    subscription:async (id,body)=>{calls.push({id,body});return {orders:[]}},
+  },[],[true],{},{
+    session,provided,modal,
+    choose:()=>new Promise((resolve,fail)=>{choose=resolve;reject=fail}),
+    emit:(name,value)=>{assert.equal(name,'picking');picking.push(value);page.onPickImage(value)},
+  })
+  proof.page.data.value={name:'社群 A',orders:[{quote:{id:'order'},state:'pending',channel:'bank',proofRevision:'v2'}]}
+  proof.page.payer.value='付款单位'
+  const task=proof.page.settle('proof','order')
+  assert.deepEqual(picking,[true])
+  lifecycle.hide()
+  assert.equal(page.selected.value.communityId,group.communityId)
+  return {page,session,lifecycle,proof,calls,task,picking,loads:()=>loads,choose,reject,grant:(revision='a')=>grant({...group,revision})}
+}
+
+test('the board forwards subscription picker events and waits for both the foreground and current grant',async()=>{
+  const board=readFileSync(new URL('../src/pages/community/BoardPanel.vue',import.meta.url),'utf8')
+  assert.match(board,/<SubscriptionPanel [^>]*@picking="emit\('picking',\$event\)"/)
+  for(const callbackFirst of [true,false]) {
+    const h=await pickProof()
+    if(callbackFirst) h.choose('receipt')
+    await vue.nextTick()
+    assert.equal(h.proof.messages.length,0)
+    const show=h.lifecycle.show()
+    assert.equal(h.proof.messages.length,0)
+    h.grant()
+    await show
+    if(!callbackFirst) h.choose('receipt')
+    await h.task
+    assert.equal(h.loads(),1)
+    assert.deepEqual(h.picking,[true,false])
+    assert.equal(h.proof.messages.length,1)
+    assert.equal(h.calls.length,1)
+    assert.equal(h.calls[0].id,'group-a')
+    assert.equal(h.calls[0].body.id,'order')
+    assert.equal(h.calls[0].body.proofRevision,'v2')
+    assert.equal(h.calls[0].body.proof,'receipt')
+  }
+})
+
+test('cancel before onShow preserves the subscription screen and releases the picker lock',async()=>{
+  const h=await pickProof()
+  h.reject(new Error('未选择凭证'))
+  await h.task
+  const show=h.lifecycle.show()
+  h.grant()
+  await show
+  assert.equal(h.loads(),1)
+  assert.deepEqual(h.picking,[true,false])
+  assert.equal(h.proof.page.busy.value,false)
+  assert.equal(h.proof.messages.length,0)
+  assert.equal(h.calls.length,0)
+  h.lifecycle.hide()
+  assert.equal(h.page.selected.value,undefined)
+})
+
+test('unload, account switch and revoked permissions during picking cancel proof confirmation',async()=>{
+  for(const cause of ['unload','account','grant']) {
+    const h=await pickProof()
+    h.choose('receipt')
+    await vue.nextTick()
+    if(cause==='unload') h.lifecycle.unload()
+    if(cause==='account') h.session.epoch++
+    if(cause==='grant') {
+      const show=h.lifecycle.show()
+      h.grant('revoked')
+      await show
+    }
+    await h.task
+    assert.equal(h.proof.messages.length,0)
+    assert.equal(h.calls.length,0)
+    assert.equal(h.proof.page.busy.value,false)
+  }
+})
+
+test('a pending proof confirmation cannot submit after hide or account change',async()=>{
+  for(const cause of ['hide','account']) {
+    let confirm
+    const h=await pickProof({modal:options=>{confirm=()=>options.success({confirm:true})}})
+    const show=h.lifecycle.show()
+    h.grant()
+    await show
+    h.choose('receipt')
+    await vue.nextTick()
+    assert.equal(h.proof.messages.length,1)
+    if(cause==='hide') h.lifecycle.hide()
+    else h.session.epoch++
+    confirm()
+    await h.task
+    assert.equal(h.calls.length,0)
+  }
 })
