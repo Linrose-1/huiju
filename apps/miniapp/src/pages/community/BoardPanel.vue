@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed,onMounted,onUnmounted,ref,watch } from 'vue'
+import { computed,inject,onMounted,onUnmounted,ref,watch,type Ref } from 'vue'
 import ChairOverview from './ChairOverview.vue'
 import SubscriptionPanel from './SubscriptionPanel.vue'
 import WorkPanel from './WorkPanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
 import { api as client,errorMessage as message } from '@/services/api'
 import type { OfficeTypes } from '@/services/api/types'
+import type { BoardSelection } from './work-menu'
 const props=defineProps<{group:string;chair:boolean;permissions:string[];bottom:number}>()
 const emit=defineEmits<{picking:[value:boolean];review:[section:string]}>()
 type Input=OfficeTypes['BoardInput']
@@ -41,6 +42,17 @@ const from=ref(today()),to=ref(today())
 const view=ref<View>(),detail=ref<Detail>(),page=ref<View>(),error=ref(''),busy=ref(false)
 const task=ref(''),search=ref(''),term=ref(''),chart=ref(0),liveTime=ref('')
 const comparing = ref(false)
+const boardReturn = inject<Ref<BoardSelection | undefined>>('officeBoardReturn')
+const prior = boardReturn?.value
+if (boardReturn) boardReturn.value = undefined
+if (prior && prior.group === props.group && (prior.board === 'ops' || props.chair)) {
+  board.value = prior.board
+  period.value = prior.period
+  area.value = tabs.value.find(t => t.key === prior.area)?.key ?? tabs.value[0]?.key ?? 'overview'
+  from.value = prior.from
+  to.value = prior.to
+  comparing.value = prior.comparing && board.value === 'chair' && area.value === 'overview'
+}
 const main = computed(() => board.value === 'chair' && area.value === 'overview' && !comparing.value)
 const topics = computed(() => tabs.value.filter(tab => tab.key !== 'overview'))
 const periodIndex = computed(() => periods.findIndex(option => option.key === period.value))
@@ -102,7 +114,7 @@ function move(key:string) {
   if(!next) return
   area.value=next.key
   comparing.value=false
-  uni.pageScrollTo({selector:'.office-menu', duration:0})
+  uni.pageScrollTo({scrollTop:0, duration:0})
   void load()
 }
 function inspect(metric:OfficeTypes['BoardMetric']) {
@@ -131,7 +143,15 @@ async function details(append=false) {
 }
 watch(()=>props.bottom,()=>{if(page.value?.hasMore && !error.value) void details(true)})
 function handleTask(key:string) {
-  if(['members.join','members.free','fees.review'].includes(key)){emit('review',key);return}
+  if(['members.join','members.free','fees.review'].includes(key)){
+    if (!alive || !can(key)) return
+    if (boardReturn) boardReturn.value = {
+      group:props.group, board:board.value, area:area.value, period:period.value,
+      from:from.value, to:to.value, comparing:comparing.value,
+    }
+    emit('review',key)
+    return
+  }
   generation++;task.value=key
 }
 async function pulse() {
@@ -168,7 +188,7 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
     <template v-else-if="task">
       <button class="board-btn back" @click="load()">‹ 返回看板并刷新</button>
       <AdmissionPanel v-if="task==='members.join'" :group="group" :bottom="bottom" />
-      <WorkPanel v-else :group="group" :permissions="permissions" @picking="emit('picking',$event)" @review="emit('review',$event)" :initial="task" :upcoming="task==='activity.list'" :bottom="bottom" />
+      <WorkPanel v-else :group="group" :permissions="permissions" @picking="emit('picking',$event)" @review="handleTask" :initial="task" :upcoming="task==='activity.list'" :bottom="bottom" />
     </template>
     <template v-else>
       <view v-if="!main && !detail" class="topics">

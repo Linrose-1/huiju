@@ -370,6 +370,52 @@ test('拒绝跨组织的未通过原因或不完整状态，不显示申请表',
     assert.equal(page.canSubmit.value,false)
   }
 })
+test('线下缴费无需收款码，刷新说明可获取新码并保留同一申请的凭证', async t => {
+  const source = readFileSync(new URL('../src/pages/community/apply.vue', import.meta.url), 'utf8')
+  assert.match(source, /v-if="currentDetail\.fee\.paymentQrUrl"\s+class="qr-box"[\s\S]*?@click="retryQr"/)
+  assert.match(source, /v-if="!currentDetail\.fee\.paymentQrUrl"[^>]+@click="refreshInstructions"[^>]*>\s*刷新缴费说明/)
+  const { hooks, statusCalls, orgCalls, qrCalls, pickCalls, page } = makeApplyHarness(t)
+  const communityId = 'lakeside'
+  const org = { communityId, communityName: '湖畔创享会' }
+  const fee = { mode: 'paid', amountCents: 15000, offlineInstructions: '向秘书处缴费\n请备注姓名', paymentQrUrl: null }
+  hooks.onLoad({ communityId })
+  hooks.onShow()
+  await setImmediate()
+  statusCalls[0].resolve({ application: null })
+  await setImmediate()
+  orgCalls[0].resolve({ ...org, fee })
+  await setImmediate()
+  page.retryQr()
+  assert.equal(qrCalls.length, 0)
+  assert.equal(page.qrError.value, '')
+  assert.equal(page.detail.value.fee.offlineInstructions, fee.offlineInstructions)
+  assert.equal(page.canSubmit.value, false)
+  const pick = page.selectVoucher()
+  hooks.onPullDownRefresh()
+  assert.equal(page.pickingVoucher.value, true)
+  pickCalls[0].resolve({ previewPath: '/tmp/v.png', mimeType: 'image/png', base64: 'iVBORone' })
+  await pick
+  assert.equal(page.canSubmit.value, true)
+
+  hooks.onPullDownRefresh()
+  hooks.onPullDownRefresh()
+  await setImmediate()
+  assert.equal(statusCalls.length, 2)
+  statusCalls[1].resolve({ application: null })
+  await setImmediate()
+  const paymentQrUrl = '/api/v1/membership-application/organizations/lakeside/payment-qr'
+  orgCalls[1].resolve({ ...org, fee: { ...fee, paymentQrUrl } })
+  await setImmediate()
+  assert.equal(qrCalls.length, 1)
+  assert.equal(qrCalls[0].url, paymentQrUrl)
+  assert.equal(qrCalls[0].communityId, communityId)
+  qrCalls[0].resolve('/tmp/qr.png')
+  await setImmediate()
+  assert.equal(page.qrPath.value, '/tmp/qr.png')
+  assert.equal(page.voucher.value.previewPath, '/tmp/v.png')
+  assert.equal(page.canSubmit.value, true)
+})
+
 test('Apply page renders free, paid, and unconfigured states and never leaks previous organization data or QR across switches or retries', async t => {
   const { hooks, statusCalls, orgCalls, qrCalls, previews, page } = makeApplyHarness(t)
 

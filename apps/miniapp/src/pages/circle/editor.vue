@@ -268,7 +268,10 @@ onUnload(()=>{visible=false;reset()})
           </view>
         </view>
       </view>
-      <view class="circle-muted">发布后将直接展示在学友圈。请确认内容真实，联系电话通过意向确认单独提供。</view><view
+      <view class="circle-muted">
+        <view v-if="!id && group">发布范围为{{ group.name }} · {{ choices[selectedIndex].label }}。</view>
+        请确认内容真实，联系电话通过意向确认单独提供。
+      </view><view
         v-if="pendingWrite"
         class="circle-muted"
       >

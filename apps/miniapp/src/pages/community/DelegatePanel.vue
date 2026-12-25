@@ -2,6 +2,7 @@
 import { ref, computed, onUnmounted, watch } from 'vue'
 import { api as client, errorMessage as message } from '@/services/api'
 import type { OfficeTypes } from '@/services/api/types'
+import { dateTime } from '@/services/presentation'
 const props = defineProps<{group:string;bottom:number}>()
 async function confirmAction(title:string,content:string) {
   return (await uni.showModal({title,content,confirmText:'确认',cancelText:'取消'})).confirm
@@ -128,7 +129,7 @@ void load()
       <template v-if="history">
         <view v-for="event in events" :key="event.id" class="entry">
           <view>{{ event.action }} · {{ event.target }}</view>
-          <view class="desc">{{ event.time }} · 操作人 {{ event.actor }}</view>
+          <view class="desc">{{ dateTime(event.time) }} · 操作人 {{ event.actor }}</view>
           <view>原权限 · {{ event.before }}</view><view>现权限 · {{ event.after }}</view>
         </view>
       </template>

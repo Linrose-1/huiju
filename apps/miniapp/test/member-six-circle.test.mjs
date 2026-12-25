@@ -49,10 +49,13 @@ async function home(t, space, identityLabel) {
     '@/services/space-context': { activeSpace: vue.ref(space) },
     '@/services/api/environment': { mediaUrl: url => url },
     '@/components/business/space-icon': compile(source('components/business/space-icon.ts'), {}),
-    '@/services/platform-brand': { usePlatformBrand: () => ({ tabNames: { circle: space ? '南湾圈' : '商友圈' } }) },
+    '@/services/platform-brand': {
+      platformBrand: vue.ref({ displayName: '有聚点', visible: true, tabNames: { circle: '商友圈' } }),
+      usePlatformBrand: () => ({ tabNames: { circle: space ? '南湾圈' : '商友圈' } }),
+    },
     '@/services/avatar-area': { useAvatarArea: () => ({ openAvatar: user => calls.push(user.memberId), closeAvatar() {} }) },
     '@/services/scoped-media': { useScopedMedia: () => ({}) },
-    '@/services/wechat/page-share': { usePageShare: () => ({}) },
+    '@/services/wechat/page-share': { usePageShare: build => ({ shareMessage: build }) },
     '@/stores/session': { useSessionStore: () => ({ token: 'session', member: { profileComplete: true } }) },
     '@/services/navigation': {
       navigate: url => calls.push(url), routes: { circleInbox: '/inbox', circleDetail: '/detail', spaces: '/spaces', circleMine: '/mine' },
@@ -71,8 +74,18 @@ async function home(t, space, identityLabel) {
   const nodes = flatten(root)
   const find = key => nodes.filter(node => node.props?.class?.split(' ').includes(key))
   const tap = key => find(key)[0].props.onClick({ stopPropagation() {} })
-  return { find, tap, calls, text: label(root) }
+  return { find, tap, calls, text: label(root), share: hooks.onShareAppMessage[0], brand: deps['@/services/platform-brand'].platformBrand }
 }
+
+test('社群内的帖子状态不承诺对外公开，分享平台列表不带私域名称', async t => {
+  const { share, brand } = await home(t, group)
+  assert.equal(share().title, '有聚点 · 商友圈')
+  brand.value = { displayName: '有聚点', visible: false, tabNames: { circle: '合作交流' } }
+  assert.equal(share().title, '合作交流')
+  const { stateLabel } = compile(source('services/circle.ts'), { vue })
+  assert.equal(stateLabel('open'), '展示中')
+  assert.equal(stateLabel('removed'), '已下架')
+})
 
 test('社群首页主兼职务与作者身份独立，作者、切群、未读列表及单条消息分别可点', async t => {
   const { find, tap, calls, text } = await home(t, group, '南湾商会 · 会长')

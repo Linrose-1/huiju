@@ -137,13 +137,7 @@ async function loadQr(url: string, targetCommunityId: string) {
 function retryQr() {
   const org = currentDetail.value
   const url = org?.fee?.paymentQrUrl
-  if (!org || org.fee?.mode !== 'paid') return
-  if (!url) {
-    qrPath.value = ''
-    qrLoading.value = false
-    qrError.value = '该组织暂未提供收款二维码'
-    return
-  }
+  if (!org || org.fee?.mode !== 'paid' || !url || qrLoading.value) return
   void loadQr(url, org.communityId)
 }
 
@@ -277,7 +271,6 @@ async function load() {
     if (result.fee?.mode === 'paid') {
       voucher.value = readMembershipVoucher(ownerKey(), session.epoch, targetCommunityId)
       if (result.fee.paymentQrUrl) void loadQr(result.fee.paymentQrUrl, result.communityId)
-      else qrError.value = '该组织暂未提供收款二维码'
     } else {
       clearMembershipVoucher(targetCommunityId)
     }
@@ -336,13 +329,14 @@ onUnload(() => {
   skipNextShowReload = false
   clearAll()
 })
-onPullDownRefresh(() => {
-  if (submitting.value || pickingVoucher.value) {
+function refreshInstructions() {
+  if (loading.value || submitting.value || pickingVoucher.value) {
     uni.stopPullDownRefresh()
     return
   }
   void load()
-})
+}
+onPullDownRefresh(refreshInstructions)
 </script>
 
 <template>
@@ -440,8 +434,11 @@ onPullDownRefresh(() => {
         v-if="currentDetail.fee?.mode === 'paid'"
         class="card qr-card"
       >
-        <view class="card-heading">组织收款二维码</view>
-        <view class="qr-box">
+        <view class="card-heading">{{ currentDetail.fee.paymentQrUrl ? '组织收款二维码' : '缴费说明' }}</view>
+        <view
+          v-if="currentDetail.fee.paymentQrUrl"
+          class="qr-box"
+        >
           <text
             v-if="qrLoading"
             class="qr-status"
@@ -471,6 +468,14 @@ onPullDownRefresh(() => {
             @error="qrPath = ''; qrError = '收款二维码显示失败，请重试'"
           />
         </view>
+        <view
+          v-else
+          class="offline-copy"
+        >
+          {{ currentDetail.fee.offlineInstructions
+            ? '社群暂未提供收款码，请按以下说明缴费。如有疑问，请联系社群管理员。'
+            : '社群暂未提供收款码，请先联系社群管理员确认缴费方式。' }}
+        </view>
         <button
           v-if="qrPath && !qrLoading && !qrError"
           class="text-button qr-preview-button"
@@ -485,12 +490,20 @@ onPullDownRefresh(() => {
           {{ currentDetail.fee.offlineInstructions }}
         </view>
         <view
-          v-else
+          v-else-if="currentDetail.fee.paymentQrUrl"
           class="offline-copy"
         >
           请按该组织线下方式完成缴费后，上传支付成功的截图凭证。
         </view>
         <view class="offline-copy">如会费或收款码有变，请先联系组织核对，差额由双方线下结清。</view>
+        <button
+          v-if="!currentDetail.fee.paymentQrUrl"
+          class="text-button retry-inline"
+          :disabled="submitting || pickingVoucher"
+          @click="refreshInstructions"
+        >
+          刷新缴费说明
+        </button>
       </view>
 
       <view

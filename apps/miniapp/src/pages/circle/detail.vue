@@ -65,7 +65,7 @@ async function load(background = false) {
   loading.value = !retain; error.value = ''; if (!retain) post.value = null
   const valid = () => current === version && token === session.token && epoch === session.epoch && visible
   try {
-    if (!id.value) throw new Error('帖子链接不完整，请从学友圈重新进入')
+    if (!id.value) throw new Error('帖子链接不完整，请从帖子列表重新进入')
     const result = await api.circlePost(id.value)
     if (!valid()) return
     post.value = result
@@ -185,7 +185,7 @@ onShareTimeline(shareTimeline)
           class="btn-secondary"
           @tap="goHome"
         >
-          返回学友圈
+          返回帖子列表
         </button>
       </view>
       <template v-else>

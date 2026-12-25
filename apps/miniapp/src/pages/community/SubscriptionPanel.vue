@@ -29,6 +29,16 @@ const cycle=(m:number)=>m===12?'年付':m===3?'季付':m===1?'月付':'试用'
 const data=ref<Data>(),error=ref(''),notice=ref(''),busy=ref(false),expanded=ref('')
 const action=ref<Action>(),tier=ref(0),months=ref(1),extra=ref(0)
 const quote=computed(()=>data.value?.pending??data.value?.preview)
+const paymentHint=computed(()=>{
+  if (quote.value && !quote.value.months) return ''
+  const method=data.value?.pending ? data.value.pendingChannel
+    : quote.value && channels.value.includes(channel.value) ? channel.value
+    : channels.value.length===1 ? channels.value[0] : undefined
+  if(method==='bank') return '对公转账核款后生效。'
+  if(method==='manual' && !data.value?.pending) return '请联系平台人工办理。'
+  if(method==='wechat') return '请在订单中确认微信支付。'
+  return ''
+})
 const choosePlan=computed(()=>action.value==='buy'||action.value==='renew')
 const available=computed(()=>{
   const s=data.value,items:Action[]=[]
@@ -113,16 +123,30 @@ async function run(command:Input['command'],append=false) {
     if(alive) {appendFailed.value=append;error.value=errorMessage(e)+(change?'。请先刷新核对订单。':'')}
   } finally {busy.value=false}
 }
+// 在同步作用域捕获账号与社群，避免微信端将异步函数内的块级变量提升后遮蔽会话。
+function settlementContext(source:Data) {
+  const group=props.group, epoch=session.epoch
+  return {group,current:()=>alive && group===props.group && epoch===session.epoch && data.value===source}
+}
+function confirmSettlement(title:string,body:Input,late:boolean,refund:Data['refund']) {
+  const content=body.command==='restore'?'提交归档恢复审核，审核通过后仍需重新购买。':
+    body.command==='withdraw'?'撤回申请，原期限不顺延。':
+    body.command==='proof'?[(late?'补交凭证，订单保持关闭，请勿重复付款。':'提交凭证，等待平台核款。'),body.id,body.payer].join(' · '):
+    refund ? labels[refund.kind]+' · 可退 '+money(refund.total)+'。'+impact : ''
+  if (!content) return false
+  return new Promise<boolean>(resolve=>uni.showModal({title,content,success:r=>resolve(r.confirm),fail:()=>resolve(false)}))
+}
 async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
   if(!data.value || busy.value) return
-  const group=props.group, epoch=session.epoch, source=data.value
-  const current=()=>alive && group===props.group && epoch===session.epoch && data.value===source
+  const {group,current}=settlementContext(data.value)
+  const order=data.value.orders.find(o=>o.quote.id===id)
+  const late=order?.state==='closed'
+  const refund=data.value.refund
+  let result:Data
   const body:Input={command,id,kind,offset:0,limit:8,reason:reason.value||undefined}
   busy.value=true;error.value=notice.value='';appendFailed.value=false
   try {
     if(command==='refundPreview') extraReview.value=id
-    const order=data.value.orders.find(o=>o.quote.id===id)
-    const late=order?.state==='closed'
     if(command==='proof') {
       if(!order || order.channel!=='bank' || order.proof){error.value='请刷新并核对原订单';return}
       body.payer=(late?latePayers.value[order.quote.id]:payer.value)?.trim()
@@ -137,17 +161,14 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
       } finally { emit('picking',false) }
     }
     if(command==='restore' && !body.reason){error.value='请填写归属和恢复申请说明';return}
-    const quote=data.value.refund
     if(command==='request'||command==='supplement') {
-      body.disputed=disputed.value;body.fingerprint=quote?.fingerprint
+      if (!refund) {error.value='请先重新核算退订金额';return}
+      body.disputed=disputed.value;body.fingerprint=refund.fingerprint
     }
     if(!['refundPreview','query','pay'].includes(command)) {
-      const content=command==='restore'?'提交归档恢复审核，审核通过后仍需重新购买。':command==='withdraw'?'撤回申请，原期限不顺延。':
-        command==='proof'?[(late?'补交凭证，订单保持关闭，请勿重复付款。':'提交凭证，等待平台核款。'),id,body.payer].join(' · '):labels[quote!.kind]+' · 可退 '+money(quote!.total)+'。'+impact
-      const ok=await new Promise<boolean>(resolve=>uni.showModal({title:data.value!.name,content,success:r=>resolve(r.confirm),fail:()=>resolve(false)}))
-      if(!ok || !current() || (command==='proof' && !proofAccess.value)) return
+      if(!await confirmSettlement(data.value.name,body,late,refund) || !current() || (command==='proof' && !proofAccess.value)) return
     }
-    let result=await api.subscription(group,body)
+    result=await api.subscription(group,body)
     if(!current()) return
     if(result.payment) {
       await paySubscription(result.payment)
@@ -179,7 +200,7 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
         <view v-if="!data.until">剩余 {{Math.max(0,t.base+t.extra-data.used)}} 人</view>
       </view>
       <view v-for="msg in data.alerts" :key="msg" class="warn">{{msg}}</view>
-      <view class="note">提交申请不会自动扣费。对公转账核款后生效。</view>
+      <view class="note">提交申请不会自动扣费。{{ paymentHint }}</view>
       <view v-if="!quote" class="row">
         <button class="plan-btn" v-for="a in available" :key="a" :class="{primary:a===action}" :disabled="busy" @click="choose(a)">{{actions[a]}}</button>
       </view>

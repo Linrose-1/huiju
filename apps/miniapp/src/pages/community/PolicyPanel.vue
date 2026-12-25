@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { api, errorMessage } from '@/services/api'
+import { API_BASE_URL } from '@/services/api/environment'
 import type { Policy } from '@/services/api/types'
+import { useSessionStore } from '@/stores/session'
 const props = defineProps<{ group: string }>()
-const ask = (content: string) => new Promise<boolean>(resolve => uni.showModal({ title:'请确认',content,success:r=>resolve(r.confirm),fail:()=>resolve(false) }))
+const session = useSessionStore()
+const ask = (content: string, restore = false) => new Promise<boolean | undefined>(resolve => uni.showModal({
+  title:'请确认',content,confirmText:restore?'恢复':'确定',cancelText:restore?'放弃':'取消',
+  success:r=>resolve(r.confirm ? true : r.cancel ? false : undefined),fail:()=>resolve(undefined),
+}))
 const storage = { getItem: uni.getStorageSync, setItem: uni.setStorageSync, removeItem: uni.removeStorageSync }
 const emit = defineEmits<{ saved: [value:Policy] }>()
 const form = ref<Policy>(), busy = ref(false), error = ref(''), editing = ref(false)
@@ -18,7 +24,9 @@ const index = computed(() => ({
   invite:options.invite.findIndex(v=>v.value===form.value?.invite),
 }))
 let revision = 0, alive = true, base: Policy | undefined
-const key = () => 'office-policy:'+props.group+':'+base?.version
+let draftKey = ''
+const changed = (value:Policy) => base && (value.mode !== base.mode || value.join !== base.join ||
+  value.invite !== base.invite || value.circleName !== base.circleName)
 const preview = computed(() => {
   if (!form.value) return ''
   const open = form.value.mode === 'open'
@@ -28,27 +36,40 @@ const preview = computed(() => {
   return options.mode[index.value.mode].label + ' · ' + join + ' · ' + invite + '可邀请。' + change + '旧分享链接按当前权限访问。'
 })
 watch(form, value => {
-  if (editing.value && value && base && alive && JSON.stringify(base) !== JSON.stringify(value)) {
-    try { storage.setItem(key(), JSON.stringify(value)) } catch { error.value = '草稿未能保存' }
-  }
-}, {deep:true})
+  if (!editing.value || !value || !alive || !draftKey) return
+  try {
+    if (changed(value)) storage.setItem(draftKey, JSON.stringify(value))
+    else storage.removeItem(draftKey)
+  } catch { error.value = '本机草稿未能更新' }
+}, {deep:true,flush:'sync'})
 onUnmounted(()=>{ alive = false })
 async function load() {
   const id = ++revision
+  const owner = session.member?.id
+  draftKey = ''
   form.value = undefined
   busy.value = true
   error.value = ''
   editing.value = false
   try {
     const current = await api.policy(props.group)
-    if (!alive || id !== revision) return
+    if (!alive || id !== revision || owner !== session.member?.id) return
     base = current
     form.value = {...base}
+    if (owner && API_BASE_URL) draftKey = ['huiju:office-policy',API_BASE_URL,owner,props.group,current.version].join(':')
     let draft: Policy | null
-    try { draft = JSON.parse(storage.getItem(key()) || 'null') as Policy | null } catch { draft = null }
-    if (draft && options.mode.some(v=>v.value===draft?.mode) && options.invite.some(v=>v.value===draft?.invite)
-      && options.join.some(v=>v.value===draft?.join) && await ask('恢复上次未提交的运营设置？') && id === revision) form.value = {...draft,version:current.version}
-    if (id === revision) editing.value = true
+    try { draft = JSON.parse((draftKey && storage.getItem(draftKey)) || 'null') as Policy | null } catch { draft = null }
+    if (draft && draft.version === current.version && typeof draft.circleName === 'string' && changed(draft)
+      && options.mode.some(v=>v.value===draft?.mode) && options.invite.some(v=>v.value===draft?.invite)
+      && options.join.some(v=>v.value===draft?.join)) {
+      const restore = await ask('恢复上次未提交的运营设置？',true)
+      if (!alive || id !== revision || owner !== session.member?.id) return
+      if (restore) form.value = {...draft}
+      else if (restore === false) {
+        try { storage.removeItem(draftKey) } catch { error.value = '草稿未能清除' }
+      }
+    }
+    editing.value = true
   } catch (e) { if (id === revision) error.value = errorMessage(e) }
   finally { if (id === revision) busy.value = false }
 }
@@ -63,7 +84,7 @@ async function save() {
     const result = await api.savePolicy(group,input)
     if (!alive || id !== revision) return
     editing.value = false
-    try { storage.removeItem(key()) } catch { /* 版本已变化 */ }
+    try { if (draftKey) storage.removeItem(draftKey) } catch { /* 版本已变化 */ }
     base = result
     form.value = {...result}
     emit('saved',result)

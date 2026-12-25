@@ -1,6 +1,9 @@
 import type { OfficeTypes } from '@/services/api/types'
 
 type Section = OfficeTypes['WorkInput']['section']
+export type BoardSelection = Pick<OfficeTypes['BoardInput'], 'board' | 'period' | 'area'> & {
+  group:string; from:string; to:string; comparing:boolean
+}
 const workAreas = [
   { area:'会员', icon:'members' },
   { area:'活动', icon:'event' },

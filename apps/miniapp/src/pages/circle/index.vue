@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { activeSpace } from '@/services/space-context'
 import { useScopedMedia } from '@/services/scoped-media'
-import { refreshActiveSpace, usePlatformBrand } from '@/services/platform-brand'
+import { platformBrand, refreshActiveSpace, usePlatformBrand } from '@/services/platform-brand'
 import TabHeader from '@/components/base/TabHeader.vue'
 import HomeAdvertising from '@/components/business/HomeAdvertising.vue'
 import { spaceRole } from '@/components/business/space-icon'
@@ -130,7 +130,10 @@ onHide(() => { visible = false; feedRevision++; inboxVersion++; list.pause() })
 onUnload(() => { visible = false; feedRevision++; inboxVersion++; list.clear() })
 onReachBottom(() => list.load(true))
 onPullDownRefresh(() => { void refreshActiveSpace(); void list.load(); void loadInbox() })
-const { shareError, shareBusy, retryShare, shareMessage, shareTimeline } = usePageShare(() => ({path: routes.circle, title: '有聚点学友圈'}), true)
+const { shareError, shareBusy, retryShare, shareMessage, shareTimeline } = usePageShare(() => ({
+  path: routes.circle,
+  title: [platformBrand.value.visible && platformBrand.value.displayName, platformBrand.value.tabNames.circle].filter(Boolean).join(' · '),
+}), true)
 onShareAppMessage(shareMessage)
 onShareTimeline(shareTimeline)
 </script>

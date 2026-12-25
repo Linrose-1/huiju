@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { setImmediate } from 'node:timers/promises'
 import { URL } from 'node:url'
 import * as vue from 'vue'
 import ts from 'typescript'
@@ -44,12 +45,56 @@ function panel(name,variables,api,permissions=[],answers=[],initial={},hooks={})
     '@/services/wechat/subscribe':{choosePaymentProof:hooks.choose??(async()=> 'chosen-image')},
     vue:{...vue,inject:(key,fallback)=>hooks.provided?.[key]??fallback,onMounted:()=>{},onUnmounted:fn=>{dispose=fn}},
     '@/services/api':{api,errorMessage:e=>e.message},
+    '@/services/api/environment':{API_BASE_URL:hooks.environment??'https://one.invalid'},
   }
   const page={}
   new Function('exports','require','defineProps','defineEmits','uni',code)(page,key=>deps[key],()=>props,()=>hooks.emit??(()=>{}),
-    {pageScrollTo(){},showModal:async options=>{messages.push(options);if(hooks.modal) return hooks.modal(options);const result={confirm:answers.shift()};options.success?.(result);return result}})
+    {...hooks.storage,pageScrollTo:options=>hooks.scroll?.(options),showModal:async options=>{messages.push(options);if(hooks.modal) return hooks.modal(options);const result={confirm:answers.shift()};options.success?.(result);return result}})
   return {page,dispose,messages,props}
 }
+
+test('运营设置改回原值不再询问恢复，草稿按账号、环境、社群和版本区分',async()=>{
+  const drafts=new Map()
+  const storage={
+    getStorageSync:key=>drafts.get(key),
+    setStorageSync:(key,value)=>drafts.set(key,value),
+    removeStorageSync:key=>drafts.delete(key),
+  }
+  const original={version:1,mode:'private',join:'default',invite:'default',circleName:''}
+  const open=async({owner='owner',environment,group='group-a',version=1,modal}={})=>{
+    const screen=panel('PolicyPanel','load,form',{policy:async()=>({...original,version})},
+      [],[],{group},{session:{member:{id:owner}},environment,storage,modal})
+    await screen.page.load()
+    return screen
+  }
+  const first=await open()
+  first.page.form.value.join='review'
+  await vue.nextTick()
+  assert.equal(drafts.size,1)
+  first.page.form.value.join='default'
+  await vue.nextTick()
+  assert.equal(drafts.size,0)
+  first.page.form.value.circleName='共读会'
+  await vue.nextTick()
+  first.dispose()
+  for(const args of [{owner:'other'},{environment:'https://two.invalid'},{group:'group-b'},{version:2}]){
+    const screen=await open(args)
+    assert.equal(screen.messages.length,0)
+    screen.dispose()
+  }
+  const failed=await open({modal:options=>options.fail()})
+  assert.equal(failed.page.form.value.circleName,'')
+  failed.dispose()
+  assert.equal(drafts.size,1)
+  const restored=await open({modal:options=>options.success({confirm:true})})
+  assert.equal(restored.page.form.value.circleName,'共读会')
+  restored.dispose()
+  const discarded=await open({modal:options=>options.success({confirm:false,cancel:true})})
+  assert.equal(discarded.page.form.value.circleName,'')
+  assert.equal(drafts.size,0)
+  discarded.dispose()
+  assert.equal((await open()).messages.length,0)
+})
 
 test('identity changes keep the main title first, exclude disabled entries and require consent',async()=>{
   const calls=[]
@@ -62,7 +107,7 @@ test('identity changes keep the main title first, exclude disabled entries and r
     titleCatalog:async()=>({items:[{id:'b',name:'理事',active:true},{id:'c',name:'停用',active:false}],settings:{version:7},hasMore:false}),
     titleAssign:async (group,input)=>{calls.push([group,input])},
   },['members.title'],[],{mode:'edit',target:'m',name:'示例商会'})
-  await new Promise(resolve=>setImmediate(resolve))
+  await setImmediate()
   assert.deepEqual(page.options.value.map(row=>row.id),['b'])
   page.select(page.options.value[0],true)
   page.preview()
@@ -77,6 +122,22 @@ test('identity changes keep the main title first, exclude disabled entries and r
   await page.save()
   assert.deepEqual(calls,[['group-a',{version:7,ids:['b','a'],targets:[{memberId:'m',revision:'r8'}]}]])
   assert.equal(page.editing.value,false)
+})
+
+test('订阅提示匹配开放渠道、所选报价和未结订单，试用不提示转账',()=>{
+  const {page}=panel('SubscriptionPanel','data,channel,paymentHint',{})
+  page.data.value={catalog:{billing:{manual:true}}}
+  assert.match(page.paymentHint.value,/人工办理/)
+  page.data.value.catalog.billing.bank=true
+  assert.equal(page.paymentHint.value,'')
+  page.data.value.preview={months:1}
+  page.channel.value='bank'
+  assert.match(page.paymentHint.value,/对公转账/)
+  page.data.value.preview.months=0
+  assert.equal(page.paymentHint.value,'')
+  page.data.value.pending={months:1}
+  page.data.value.pendingChannel='wechat'
+  assert.match(page.paymentHint.value,/微信支付/)
 })
 
 test('closed bank orders resubmit only their own proof revision after confirmation',async()=>{
@@ -98,6 +159,39 @@ test('closed bank orders resubmit only their own proof revision after confirmati
   assert.equal(calls[0].payer,'已转账单位')
   assert.equal(calls[0].proof,'chosen-image')
   assert.equal(page.payer.value,'另一张订单')
+})
+
+test('退订核算展示本次报价，切换账号、社群或刷新订单后丢弃迟到结果',async()=>{
+  const session={epoch:1}, calls=[]
+  let finish
+  const {page,props,messages}=panel('SubscriptionPanel','data,settle,busy,error',{
+    subscription:(group,body)=>new Promise(resolve=>{calls.push({group,body});finish=resolve}),
+  },[],[],{},{session})
+  const result={orders:[],refund:{kind:'whole',total:12258,fingerprint:'december'}}
+  page.data.value={orders:[]}
+  const preview=page.settle('refundPreview',undefined,'whole')
+  assert.equal(page.busy.value,true)
+  await page.settle('refundPreview',undefined,'whole')
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].group,'group-a')
+  assert.equal(calls[0].body.kind,'whole')
+  assert.equal(calls[0].body.command,'refundPreview')
+  finish(result)
+  await preview
+  assert.equal(page.data.value.refund.total,12258)
+  assert.equal(page.busy.value,false)
+  for(const change of [()=>session.epoch++,()=>{props.group='group-b'},()=>{page.data.value={orders:[]}}]) {
+    page.data.value={orders:[]}
+    const late=page.settle('refundPreview',undefined,'whole')
+    change()
+    finish(result)
+    await late
+    assert.equal(page.data.value.refund,undefined)
+  }
+  await page.settle('request',undefined,'whole')
+  assert.match(page.error.value,/重新核算/)
+  assert.equal(calls.length,4)
+  assert.equal(messages.length,0)
 })
 
 test('zero refund still needs explicit shutdown confirmation and keeps the server fingerprint',async()=>{
@@ -181,6 +275,16 @@ async function editor(answers=[]) {
   page.edit(sample)
   return {page,messages,calls}
 }
+test('权限变更记录按北京时间显示至分钟，不展示接口原始 UTC 时间',()=>{
+  const file=readFileSync(new URL('../src/pages/community/DelegatePanel.vue',import.meta.url),'utf8')
+  assert.match(file,/import \{ dateTime \} from '@\/services\/presentation'/)
+  assert.match(file,/\{\{\s*dateTime\(event\.time\)\s*\}\} · 操作人/)
+  const source=readFileSync(new URL('../src/services/presentation.ts',import.meta.url),'utf8')
+  const presentation={}
+  new Function('exports',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(presentation)
+  assert.equal(presentation.dateTime('2026-12-25T03:20:32.640Z'),'2026.12.25 11:20')
+  assert.equal(presentation.dateTime('2026-12-31T16:02:59.999Z'),'2027.01.01 00:02')
+})
 test('operator defaults apply once, regular toggles preserve sensitive choices and switching to assistant resets',async()=>{
   const {page}=await editor()
   page.select('operator')
@@ -243,13 +347,14 @@ test('management shortcuts expose only actionable work and stay within the selec
 
 test('chair defaults to month, opens seven authorized topics, preserves period on analysis and resets on ops',async()=>{
   const calls=[]
+  const scrolls=[]
   const {page}=panel('BoardPanel','tabs,topics,period,area,move,load,main,switchBoard,changePeriod,range,alerts',{
     board:async (group,input)=>{
       calls.push({group,input})
       return {range:'2024-12-29 至 2025-01-04',current:[{label:'剩余名额',value:'0',area:'service'},
         {label:'请续费',value:'查看订阅',area:'service'}],metrics:[],charts:[],details:[]}
     }
-  },['board.entry','board.summary','board.tasks','members.stats','members.active','members.rank','activity.stats','circle.stats','fees.ledger'],[],{chair:true})
+  },['board.entry','board.summary','board.tasks','members.stats','members.active','members.rank','activity.stats','circle.stats','fees.ledger'],[],{chair:true},{scroll:options=>scrolls.push(options)})
   assert.equal(page.period.value,'month')
   assert.equal(page.main.value,true)
   assert.deepEqual(page.topics.value.map(t=>t.key),['growth','rank','active','activity','circle','fees','service'])
@@ -258,6 +363,7 @@ test('chair defaults to month, opens seven authorized topics, preserves period o
   assert.deepEqual(page.alerts.value.map(item=>item.label),['请续费'])
   page.changePeriod('last')
   page.move('active')
+  assert.equal(scrolls.at(-1)?.scrollTop,0)
   assert.equal(calls.at(-1).input.period,'last')
   assert.equal(calls.at(-1).input.area,'active')
   page.switchBoard('ops')
@@ -322,6 +428,75 @@ function office(api,options={},runtime={}) {
 }
 const officeSummary=(id,permissions=['board.entry','board.summary'])=>({
   communityId:id,name:'社群'+id,permissions,registered:false,joined:true,owner:false,role:'operator',revision:'a',operatingMode:'private',
+})
+test('看板审核返回仅恢复本页选择，按最新权限和原周期重新取数',async()=>{
+  const row={...officeSummary('A',['board.entry','board.summary','board.tasks','members.join','members.free','fees.review']),role:'chair'}
+  const calls=[],events=[]
+  const api={
+    offices:async()=>({items:[row],hasMore:false}),
+    board:async(group,input)=>{calls.push(input);return {updated:'2026-03-12 10:00',tasks:[{count:calls.length}]}},
+  }
+  const h=office(api,{panel:'board',group:'A'})
+  const mount=()=>panel('BoardPanel','switchBoard,move,handleTask,load,view,changePeriod,from,to,comparing',
+    api,row.permissions,[],{group:'A',chair:true},{provided:h.provided,emit:(...event)=>events.push(event)})
+  await h.lifecycle.show()
+  let screen=mount()
+  screen.page.switchBoard('ops')
+  for(const [key,area,period] of [['members.join','overview','week'],['members.free','tasks','custom'],['fees.review','overview','month']]){
+    if(area==='tasks'){
+      screen.page.move('tasks')
+      screen.page.changePeriod('custom')
+      screen.page.from.value='2026-03-01'
+      screen.page.to.value='2026-03-12'
+      await screen.page.load()
+    }
+    if(key==='fees.review'){screen.page.switchBoard('chair');screen.page.comparing.value=true}
+    screen.page.handleTask(key)
+    assert.deepEqual(events.at(-1),['review',key])
+    h.lifecycle.hide()
+    screen.dispose()
+    assert.equal(h.page.selected.value,undefined)
+    await h.lifecycle.show()
+    screen=mount()
+    assert.equal(screen.page.view.value,undefined)
+    await screen.page.load()
+    const params=calls.at(-1)
+    assert.deepEqual([params.board,params.area,params.period],[key==='fees.review'?'chair':'ops',area,period])
+    if(period==='custom') assert.deepEqual([params.from,params.to],['2026-03-01','2026-03-12'])
+    assert.equal(screen.page.comparing.value,key==='fees.review')
+    assert.equal(screen.page.view.value.tasks[0].count,calls.length)
+    assert.equal(h.provided.officeBoardReturn.value,undefined)
+  }
+  screen.dispose()
+  h.lifecycle.unload()
+})
+test('看板选择不跨账号、社群、角色或授权范围恢复',async()=>{
+  for(const change of ['account','group','role','revision','permissions','removed']){
+    const row={...officeSummary('A',['board.entry','board.summary','board.tasks','members.join']),role:'chair'}
+    const api={offices:async()=>({items:[row],hasMore:false}),board:async()=>({})}
+    const h=office(api,{panel:'board',group:'A'})
+    await h.lifecycle.show()
+    const screen=panel('BoardPanel','switchBoard,move,handleTask',api,row.permissions,[],{group:'A',chair:true},h)
+    screen.page.switchBoard('ops')
+    screen.page.move('tasks')
+    screen.page.handleTask('members.join')
+    assert.ok(h.provided.officeBoardReturn.value)
+    h.lifecycle.hide()
+    screen.dispose()
+    if(change==='account') h.session.epoch++
+    if(change==='role') row.role='operator'
+    if(change==='revision') row.revision='b'
+    if(change==='permissions') row.permissions=row.permissions.filter(p=>p!=='board.tasks')
+    if(change==='removed') api.offices=async()=>({items:[],hasMore:false})
+    await h.lifecycle.show()
+    if(change==='group'){
+      const other=panel('BoardPanel','board,period,area',api,row.permissions,[],{group:'B',chair:true},h)
+      assert.deepEqual([other.page.board.value,other.page.period.value,other.page.area.value],['chair','month','overview'])
+      other.dispose()
+    }
+    assert.equal(h.provided.officeBoardReturn.value,undefined,change)
+    h.lifecycle.unload()
+  }
 })
 test('从切换页返回按新社群重查权限，取消或过期选择不影响当前管理社群',async()=>{
   const a=officeSummary('A'), b=officeSummary('B',['members.title'])

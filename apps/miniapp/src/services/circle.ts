@@ -6,7 +6,7 @@ export const circleCategories = [{ key: 'park', label: '园区资源' }, { key: 
 export const circleSubtypes = [{ key: 'rent', label: '出租' }, { key: 'sale', label: '出售' }, { key: 'transfer', label: '转让' }, { key: 'seek_rent', label: '寻租' }, { key: 'buy', label: '购买' }] as const
 export function categoryLabel(key: string) { return circleCategories.find(x => x.key === key)?.label || '' }
 export function subtypeLabel(key: string | null) { return circleSubtypes.find(x => x.key === key)?.label || '' }
-export function stateLabel(state: string) { return ({ open: '公开中', ended: '已结束', removed: '已下架' } as Record<string, string>)[state] || '' }
+export function stateLabel(state: string) { return ({ open: '展示中', ended: '已结束', removed: '已下架' } as Record<string, string>)[state] || '' }
 export function circleTime(value: string) {
   const time = new Date(Date.parse(value) + 8 * 3600000)
   if (!Number.isFinite(time.getTime())) return ''

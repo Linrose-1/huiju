@@ -5,7 +5,7 @@ import { api, errorMessage } from '@/services/api'
 import type { OfficeList } from '@/services/api/types'
 import { navigate, requireProfile, routes } from '@/services/navigation'
 import { useSessionStore } from '@/stores/session'
-import { canOpenPanel, officeTitle, workMenu, memberMenu } from './work-menu'
+import { canOpenPanel, officeTitle, workMenu, memberMenu, type BoardSelection } from './work-menu'
 import OfficeHome from './OfficeHome.vue'
 import OfficeContent from './OfficeContent.vue'
 import ChairsPanel from './ChairsPanel.vue'
@@ -26,6 +26,10 @@ let rosterRequest = 0
 // true = foreground with access, null = waiting for the picker return, false = invalidated.
 const proofAccess = ref<boolean | null>(false)
 provide('officeProofAccess', proofAccess)
+// 仅当前看板页保留审核前的选择。返回仍需重新读取授权和看板数据。
+const boardReturn = ref<BoardSelection>()
+let boardScope = ''
+provide('officeBoardReturn', boardReturn)
 const password = ref(''), repeat = ref(''), editing = ref(false), saving = ref(false), notice = ref('')
 const menu = computed(() => workMenu(selected.value?.permissions ?? []))
 const hasBoard = computed(() => selected.value?.permissions.includes('board.entry'))
@@ -130,6 +134,11 @@ function clearOffice() {
   section.value = ''
 }
 function select(row: Row) {
+  if (panel.value === 'board') {
+    const next = JSON.stringify([session.epoch,session.member?.id,row.communityId,row.role,row.owner,row.revision,row.permissions])
+    if (next !== boardScope) boardReturn.value = undefined
+    boardScope = next
+  }
   selected.value = row
   last = row.communityId
   choosing.value = isSwitch.value
@@ -189,6 +198,7 @@ async function load(append = false) {
       }
       if (current) select(current)
       else if (panel.value && !isSwitch.value) {
+        boardReturn.value = undefined
         ready.value=false
         error.value='已无法管理该社群，请返回重新选择'
       }
@@ -314,6 +324,7 @@ watch(() => session.epoch, () => {
   epoch = -1
   last = changed.value = ''
   scope.value=target.value=initial.value=tab.value=''
+  boardReturn.value = undefined
   setFilters('','')
   needLogin.value = true
   error.value = '登录状态已变更，请重新登录'
@@ -343,7 +354,7 @@ onHide(() => {
   stopChecks()
   proofAccess.value = null
 })
-onUnload(() => { visible = false; releaseSwitch(); hide() })
+onUnload(() => { visible = false; boardReturn.value = undefined; releaseSwitch(); hide() })
 </script>
 <template>
   <view :class="personal?'office workspace':'scene'">
