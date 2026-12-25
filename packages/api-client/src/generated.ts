@@ -4369,13 +4369,25 @@ export interface components {
             /** @enum {string} */
             mode: "free" | "paid";
         };
+        MembershipRejectionDto: {
+            /** Format: uuid */
+            id: string;
+            communityId: string;
+            reason: string;
+        };
         PaidMembershipResultDto: {
             application: components["schemas"]["PaidMembershipApplicationDto"] | null;
+            rejection?: components["schemas"]["MembershipRejectionDto"];
         };
         MembershipApplicationInput: {
             /** @enum {string} */
             mimeType?: "image/png" | "image/jpeg";
             base64?: string;
+            /**
+             * Format: uuid
+             * @description 重新申请时填写上一轮未通过的申请编号
+             */
+            reapplyAfterId?: string;
         };
         PaidMembershipSubmittedDto: {
             application: components["schemas"]["PaidMembershipApplicationDto"];
@@ -5688,6 +5700,8 @@ export interface components {
         };
         PersonalTitle: {
             label: string;
+            /** @description 仅本人设置列表返回社群全名 */
+            fullName?: string;
             names: string[];
             communityId?: string;
             preferred?: boolean;
@@ -5740,6 +5754,7 @@ export interface components {
         };
         TitleMembersPage: {
             version: number;
+            shortName?: string;
             items: components["schemas"]["TitleMember"][];
             hasMore: boolean;
         };
@@ -5771,6 +5786,12 @@ export interface components {
             limit: number;
             /** @enum {string} */
             section: "members.stats" | "members.active" | "members.list" | "members.profile" | "members.rank" | "members.links" | "members.actions" | "members.free" | "members.register" | "members.revoke" | "members.remove" | "activity.stats" | "activity.list" | "activity.roster" | "activity.moderate" | "activity.feedback" | "reviews" | "circle.stats" | "circle.list" | "circle.review" | "circle.moderate" | "fees.follow" | "fees.review" | "fees.ledger" | "fees.settings" | "registrations";
+            /** @description 按本社群会员编号或姓名作字面匹配 */
+            search?: string;
+            /** @enum {string} */
+            qualification?: "registered" | "ordinary";
+            /** @description 会员相关名单传会员 ID，审核详情传申请 ID */
+            target?: string;
             activity?: string;
             download?: boolean;
             upcoming?: boolean;
@@ -5784,6 +5805,8 @@ export interface components {
         WorkRow: {
             id: string;
             cells: string[];
+            /** @description 本群可见职务，包含社群简称，主职在前 */
+            titles?: string[];
             /** @enum {string} */
             action?: "register" | "revoke" | "remove" | "free" | "paid" | "unpublish" | "restore" | "hideComment" | "hideReview" | "removePost" | "restorePost" | "open";
         };
@@ -5792,13 +5815,17 @@ export interface components {
             columns: string[];
             items: components["schemas"]["WorkRow"][];
             hasMore: boolean;
+            /** @description 资格筛选前匹配的会员总数，或本项审核的待处理总数 */
+            total?: number;
+            /** @description 资格筛选前匹配的正式在册人数 */
+            registered?: number;
             note?: string;
             qr?: string;
         };
         WorkAction: {
             target: string;
             /** @enum {string} */
-            action: "register" | "revoke" | "remove" | "free" | "paid" | "unpublish" | "restore" | "hideComment" | "hideReview" | "removePost" | "restorePost";
+            action: "register" | "revoke" | "remove" | "free" | "paid" | "unpublish" | "restore" | "hideComment" | "hideReview" | "removePost" | "restorePost" | "rejectFree" | "rejectPaid";
             reason?: string;
         };
         ProofInput: {
@@ -6052,6 +6079,8 @@ export interface components {
             registered: boolean;
             /** @description 本人在本群可展示的当前职务，主要在前 */
             titles: string[];
+            /** @description 群名旁展示的本人职务原名，主要在前 */
+            titleNames: string[];
             canViewRoster: boolean;
             canInvite: boolean;
             circleName: string;
@@ -6061,6 +6090,7 @@ export interface components {
         };
         SpaceListDto: {
             items: components["schemas"]["SpaceDto"][];
+            total: number;
             hasMore: boolean;
         };
         SpaceMemberDto: {
@@ -6128,6 +6158,7 @@ export interface components {
         JoinQueueDto: {
             items: components["schemas"]["JoinItem"][];
             hasMore: boolean;
+            total?: number;
         };
         JoinDecision: {
             id: string;
@@ -16836,6 +16867,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                memberId?: string;
             };
             header: {
                 authorization: string;
@@ -17760,6 +17792,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                /** @description 在本人已加入社群的名称中查找 */
+                q?: string;
             };
             header: {
                 authorization: string;
@@ -18003,6 +18037,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                /** @description 仅查询当前社群的指定待审入群申请 */
+                target?: string;
             };
             header: {
                 authorization: string;

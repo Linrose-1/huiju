@@ -91,23 +91,47 @@ export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[],v
       const action = s==='members.register'?'register':s==='members.remove'?'remove':s==='members.revoke'?'revoke':undefined
       const contact = !action && rights.includes('members.contact')
       const profile = s==='members.profile'
+      // Keep the three counts stable across qualification tabs. Search only community-visible fields.
+      const term = input.search?.trim()
+      const match = and(membership, term
+        ? sql`(LOCATE(${term}, ${cm.userNumber}) > 0 OR LOCATE(${term}, ${m.displayName}) > 0)`
+        : undefined)
+      const [counts] = s==='members.list' && !input.target && !input.download
+        ? await tx.select({total:count(),registered:sql`COALESCE(SUM(${cm.isRegistered}),0)`.mapWith(Number)})
+          .from(cm).innerJoin(m,eq(m.id,cm.memberId)).where(match)
+        : []
       const rows = await tx.select({id:m.id,name:m.displayName,number:cm.userNumber,registered:cm.isRegistered,
         ...(profile?{account:m.memberNumber,industry:m.industry}:{}),...(contact?{phone:m.boundPhone}:{})})
-        .from(cm).innerJoin(m,eq(m.id,cm.memberId)).where(and(membership,action?eq(cm.isRegistered,action==='revoke'):undefined))
+        .from(cm).innerJoin(m,eq(m.id,cm.memberId)).where(and(match,
+          input.target?eq(cm.memberId,input.target):undefined,
+          action?eq(cm.isRegistered,action==='revoke'):undefined,
+          input.qualification?eq(cm.isRegistered,input.qualification==='registered'):undefined))
         .orderBy(cm.sequenceNo).limit(limit+1).offset(offset)
-      const labels=action||input.download?new Map():await groupLabels(tx,viewer,rows.map(r=>r.id),[id])
-      return page(['会员编号','名称','资格',...labels.size?['身份（主要在前）']:[],...profile?['用户编号','行业']:[],...contact?['绑定电话']:[]],
-        rows.map(r=>item(r.id,[r.number,r.name,r.registered?'正式在册':'普通成员',...labels.size?[labels.get(id+'/'+r.id)?.join('、')]:[],...profile?[r.account,r.industry]:[],...contact?[r.phone]:[]],action)))
+      const showTitles = !action && !input.download
+      const labels = showTitles ? await groupLabels(tx,viewer,rows.map(r=>r.id),[id]) : new Map<string,string[]>()
+      const columns = ['会员编号','名称','资格',...labels.size?['身份（主要在前）']:[],...profile?['用户编号','行业']:[],...contact?['绑定电话']:[]]
+      const results = rows.map(r=>{
+        const titles = labels.get(id+'/'+r.id)
+        const row = item(r.id,[r.number,r.name,r.registered?'正式在册':'普通成员',...labels.size?[titles?.join('、')]:[],
+          ...profile?[r.account,r.industry]:[],...contact?[r.phone]:[]],action)
+        if (showTitles) row.titles = titles ?? []
+        return row
+      })
+      return {...page(columns,results),...counts}
     }
     case 'members.free': case 'fees.review': case 'fees.follow': case 'fees.ledger': {
       const free = s==='members.free', review = free || s==='fees.review', follow = s==='fees.follow'
+      const scope = and(eq(apps.communityId,id),eq(apps.mode,free?'free':'paid'),review || follow ? eq(apps.current,true):undefined,
+        review?eq(apps.status,'pending_review'):undefined)
+      const [counts] = review && !input.target ? await tx.select({total:count()}).from(apps).where(scope) : []
       const rows = await tx.select({id:apps.id,name:m.displayName,number:m.memberNumber,status:apps.status,at:apps.createdAt,
         ...follow?{}:{amount:apps.amountCents}}).from(apps).innerJoin(m,eq(m.id,apps.memberId))
-        .where(and(eq(apps.communityId,id),eq(apps.mode,free?'free':'paid'),review || follow ? eq(apps.current,true):undefined,
-          review?eq(apps.status,'pending_review'):undefined)).orderBy(desc(apps.createdAt),apps.id).limit(limit+1).offset(offset)
-      return page(['用户编号','名称','申请时间','状态',...follow?[]:['申请金额（元）']],rows.map(r=>item(r.id,
-        [r.number,r.name,r.at,r.status==='approved'?'已核准':'待核对',...follow?[]:[currency(r.amount!)]],review?free?'free':'paid':undefined)),
+        .where(and(scope,review && input.target?eq(apps.id,input.target):undefined))
+        .orderBy(desc(apps.createdAt),apps.id).limit(limit+1).offset(offset)
+      const result = page(['用户编号','名称','申请时间','状态',...follow?[]:['申请金额（元）']],rows.map(r=>item(r.id,
+        [r.number,r.name,r.at,r.status==='approved'?'已核准':r.status==='rejected'?'未通过':free?'待审核':'待核对',...follow?[]:[currency(r.amount!)]],review?free?'free':'paid':undefined)),
         follow?'仅含已有收费申请。到期及续费暂无记录来源':s==='fees.ledger'?'申请金额不代表实际到账':'')
+      return {...result,...counts}
     }
     case 'fees.settings': {
       const [fee] = await tx.select().from(fees).where(eq(fees.communityId,id))

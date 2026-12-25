@@ -43,7 +43,24 @@ export async function checkTitles(ctx) {
     const people=targets.map(who=>({memberId:who.id,revision:page.items.find(r=>r.memberId===who.id)?.revision||''}))
     return call(group+'/title-members',as,{version:page.version,targets:people,ids:keys},code)
   }
-  await batch([vice,secretary],[guest,applicant],left,guest,403)
+  // Both clients use the same members.title grant and optimistic versions.
+  await batch([vice,secretary],[guest,applicant],left,guest)
+  const assigned=await roster(left,guest)
+  const targets=assigned.items.filter(r=>r.memberId===guest.id || r.memberId===applicant.id)
+    .sort((a,b)=>a.memberId.localeCompare(b.memberId))
+    .map(({memberId,revision,titles})=>{
+      assert.deepEqual(titles.map(t=>t.id),[vice,secretary])
+      assert.ok(revision)
+      return {memberId,revision}
+    })
+  assert.equal(targets.length,2)
+  const one=await call(left+'/title-members?memberId='+guest.id,guest)
+  assert.deepEqual(one.items.map(r=>r.memberId),[guest.id])
+  const staleBatch={version:assigned.version,targets:[targets[0],{...targets[1],revision:''}],ids:[chair]}
+  await call(left+'/title-members',guest,staleBatch,409)
+  assert.deepEqual(await roster(left,guest),assigned)
+  await batch([],[guest],left,guest)
+  await batch([standard],[applicant],left,guest)
   await batch([partner],[guest],left,current,409)
   await batch([vice,vice],[guest],left,current,400)
   await batch([chair],[guest,other],left,current,409)

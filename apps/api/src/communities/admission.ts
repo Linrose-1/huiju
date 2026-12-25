@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, count, desc, eq, sql } from 'drizzle-orm'
 import { communities, communityMembers as cm, communityMembershipApplications as applications } from '../database/schema/communities.js'
 import { chairs, delegates, offices } from '../database/schema/community-office.js'
 import { invitations, joinRequests as requests, joinSources } from '../database/schema/community-admission.js'
@@ -14,7 +14,7 @@ import { OfficeAccount } from './account.js'
 import { record, type Tx } from './common.js'
 import { effective, mayInvite } from './policy.js'
 import { lockOffice } from './handover.js'
-import type { AdmissionDto, ConfirmAdmission, DiscoveryQuery, DiscoveryDto, InvitationDto, JoinDecision, JoinQueueDto, MyRequestsDto } from './admission-dto.js'
+import type { AdmissionDto, ConfirmAdmission, DiscoveryQuery, DiscoveryDto, InvitationDto, JoinDecision, JoinQueueDto, JoinQueueQuery, MyRequestsDto } from './admission-dto.js'
 
 import { available,guardService } from './subscription-state.js'
 const invalid = () => fail('GROUP_INVITATION_INVALID','社群入口或邀请已失效，请重新获取',404)
@@ -134,15 +134,17 @@ export class AdmissionService {
       .where(and(available(requests.communityId),eq(requests.memberId,memberId))).orderBy(desc(requests.createdAt),desc(requests.id)).limit(page.limit+1).offset(page.offset)
     return {hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(row=>({...row,createdAt:row.createdAt.toISOString()}))}
   }
-  async queue(id:string,page:PageQuery,header?:string):Promise<JoinQueueDto> {
+  async queue(id:string,page:JoinQueueQuery,header?:string):Promise<JoinQueueDto> {
     const actor = await this.account.actor(header)
     return this.database.db.transaction(async tx=>{
       await authority(tx,id,actor,'members.join')
+      const pending = and(eq(requests.communityId,id),eq(requests.state,'pending'))
+      const [counts] = page.target ? [] : await tx.select({total:count()}).from(requests).where(pending)
       const rows = await tx.select({id:requests.id,name:members.displayName,number:members.memberNumber,createdAt:requests.createdAt,
         source:requests.inviterId}).from(requests).innerJoin(members,eq(members.id,requests.memberId))
-        .where(and(eq(requests.communityId,id),eq(requests.state,'pending'))).orderBy(requests.createdAt,requests.id)
+        .where(and(pending,page.target ? eq(requests.id,page.target) : undefined)).orderBy(requests.createdAt,requests.id)
         .limit(page.limit+1).offset(page.offset)
-      return {hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(({source,...row})=>({...row,name:row.name || '会员',
+      return {...counts,hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(({source,...row})=>({...row,name:row.name || '会员',
         createdAt:row.createdAt.toISOString(),invited:!!source}))}
     })
   }

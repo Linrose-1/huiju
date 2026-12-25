@@ -167,7 +167,7 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
         <el-form-item :label="tab === 'personal' ? '用户编号' : '已绑定微信的后台账号'"><el-input v-model="username" autocomplete="username" maxlength="64" /></el-form-item>
         <el-form-item label="密码"><el-input v-model="password" type="password" autocomplete="current-password" show-password maxlength="128" /></el-form-item>
         <el-button type="primary" native-type="submit" :disabled="!username.trim() || !password" :loading="busy">登录社群管理</el-button>
-        <p class="muted">{{ tab === 'personal' ? '在小程序「我世界 → 社群管理或电脑登录」设置电脑密码' : '在平台后台的个人菜单中绑定微信后使用' }}</p>
+        <p class="muted">{{ tab === 'personal' ? '在小程序「我世界 → 我的社群 → 社群管理 → 电脑端管理」设置密码' : '在平台后台的个人菜单中绑定微信后使用' }}</p>
       </el-form>
     </section>
   </main>

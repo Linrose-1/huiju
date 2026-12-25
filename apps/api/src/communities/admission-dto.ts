@@ -38,9 +38,13 @@ export class JoinItem {
   @ApiProperty() createdAt!: string
   @ApiProperty() invited!: boolean
 }
+export class JoinQueueQuery extends PageQuery {
+  @ApiPropertyOptional({description:'仅查询当前社群的指定待审入群申请'}) @IsOptional() @IsUUID() target?: string
+}
 export class JoinQueueDto {
   @ApiProperty({type:[JoinItem]}) items!: JoinItem[]
   @ApiProperty() hasMore!: boolean
+  @ApiPropertyOptional() total?: number
 }
 export class JoinDecision {
   @ApiProperty() @IsUUID('4') id!: string

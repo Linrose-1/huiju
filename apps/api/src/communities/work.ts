@@ -23,6 +23,7 @@ import type { OfficeFeeInput, ProofInput, WorkInput, WorkAction } from './work-d
 
 const operationRights:Record<WorkAction['action'],string> = {
   register:'members.register',revoke:'members.revoke',remove:'members.remove',free:'members.free',paid:'fees.review',
+  rejectFree:'members.free',rejectPaid:'fees.review',
   unpublish:'activity.moderate',restore:'activity.moderate',hideComment:'activity.feedback',hideReview:'activity.feedback',
   removePost:'circle.moderate',restorePost:'circle.moderate',
 }
@@ -82,7 +83,8 @@ export class WorkService {
     })
   }
   act(id:string,input:WorkAction,header?:string) {
-    const {action,target,reason=''}=input
+    const {action,target}=input
+    const reason=input.reason?.trim() ?? ''
     return this.run(id,header,operationRights[action],true,async (tx,memberId)=>{
       if (action==='register' || action==='revoke' || action==='remove') {
         if (memberId===target) return denied()
@@ -92,6 +94,8 @@ export class WorkService {
           if (chair || grant) fail('OFFICE_APPOINTED','请先解除管理员任命',409)
         }
         await changeMembership(tx,id,target,memberId,action)
+      } else if (action==='rejectFree' || action==='rejectPaid') {
+        await this.membership.reject(tx,id,target,action==='rejectFree'?'free':'paid',memberId,reason)
       } else if (action==='paid' || action==='free') {
         const [row]=await tx.select({applicant:apps.memberId}).from(apps).where(and(eq(apps.communityId,id),eq(apps.id,target),
           eq(apps.current,true),eq(apps.status,'pending_review'),eq(apps.mode,action))).for('update')

@@ -400,6 +400,13 @@
       "when": 1797922501677,
       "tag": "0056_bank_proof_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "5",
+      "when": 1798105356502,
+      "tag": "0057_membership_rejection",
+      "breakpoints": true
     }
   ]
 }

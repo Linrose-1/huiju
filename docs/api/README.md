@@ -9,7 +9,10 @@
 | 社群开户 | 平台通过 `/admin/community-openings` 按权限控制入口、代开、审核与查询。分页前可组合名称 `q`、开通方式 `channel`、状态及有权访问的订阅队列 `billing`。只读状态权限仅按脱敏名称匹配，不返回负责人或财务资料。已开通社群展示现任负责人。小程序会员通过 `/community-openings` 申请及查看本人记录。自主审核通过只到待付费。 |
 | 社群登录 | 小程序通过 `/office/password` 设置电脑密码。电脑通过 `/office/login` 或 `/office/code` 和 `/office/poll` 获得社群专用令牌。扫码者通过 `/office/preview` 核对再 `/office/confirm`。旧账号关联使用 `/admin/office-binding`，需要近期平台登录、手机确认和原电脑会话复核。 |
 | 社群管理 | 两端通过 `/office/communities` 获取授权社群，按 `/{id}/chairs`、`/{id}/handovers`、`/{id}/policy` 操作。交接通知使用本人 `/office/handovers`，人工登记及复核使用 `/admin/handovers`。平台管理员写入必须使用平台会话及 CSRF 令牌。 |
-| 成员访问 | `/office/spaces` 只列已加入社群。公开发现使用 `/admissions/discover`，会员核对 `/admissions/preview/{ref}` 后显式提交 `/admissions/confirm/{ref}`，携带版本与本人确认。ref 为社群编号或邀请场景码。申请进度在 `/admissions/mine`，社群管理员通过 `/admissions/{id}/queue` 审核。 |
+| 会员管理 | `POST /office/communities/{id}/work` 支持本群名单分页前按 `search` 字面匹配姓名或会员编号、按 `qualification` 筛选在册或普通成员。`target` 在名单详情为会员 ID，在免费在册或缴费核对详情为申请 ID。入群待审详情使用 `GET /admissions/{id}/queue?target=申请ID`。服务端按当前操作和社群重新校验权限。 |
+| 调整职务 | `GET /office/communities/{id}/title-members` 可用 `memberId` 指定本群在册会员。小程序和电脑端在此路径提交 POST 时均需本群 `members.title` 权限，一次最多 100 人。逐人核验在册资格和版本，同批全部成功才生效。职务权限不附带完整名单或联系方式权限。 |
+| 成员访问 | `/office/spaces` 只列本人当前已加入且可用的社群。可按名称 `q` 搜索，最多 80 字，返回筛选后总数 `total` 及分页结果。列表和单群详情的 `titles` 保留简称前缀，`titleNames` 只含职务原名，均以主职务在前。公开发现使用 `/admissions/discover`，会员核对 `/admissions/preview/{ref}` 后显式提交 `/admissions/confirm/{ref}`，携带版本与本人确认。ref 为社群编号或邀请场景码。申请进度在 `/admissions/mine`，社群管理员通过 `/admissions/{id}/queue` 审核。 |
+| 身份展示设置 | `/member-titles/mine` 返回本人可选择的在册社群，附带全名 `fullName`，已指定的社群优先排列。`/member-titles/favorite` 可指定或传空字符串取消。查看他人名片时不返回全名字段、本人偏好和社群编号，共同社群及可见性规则不变。 |
 | 社群首页 | `/office/spaces` 和 `/office/spaces/{id}` 返回本群可见职务 `titles`、`canInvite` 和 `canViewRoster`。邀请与名单分别授权。`/office/spaces/{id}/roster` 分页要求当前已加入且有本群名单权限，返回群内编号、姓名、在册标记和允许展示的职务，不包含联系方式。 |
 | 工作台 | 会长看板的实时概况含名额上限、剩余名额、服务状态及到期日。运营看板沿用既有授权，不带出会长专属服务资料。开通列表和订阅详情按同一服务状态规则计算。 |
 | 邀请与退出 | `/admissions/{id}/invite` 生成可分享邀请码，`/code` 后缀用于微信出码，`/leave` 用于普通成员主动退出。社群邀请场景码与微信登录码分开处理，不将社群码当作平台邀请人。 |
@@ -49,7 +52,7 @@
 
 ## YJD-1 会员申请入口与组织说明
 
-两个入口共用以下只读接口，路径前缀为 `/api/v1`。使用小程序 Bearer 会话，静默识别后即可阅读本人已关联且尚未在册的社群说明。跨社群公开招募范围待确认。
+社群详情、选择组织和活动报名提示共用以下只读接口，路径前缀为 `/api/v1`。使用小程序 Bearer 会话，静默识别后即可阅读本人已关联且尚未在册的社群说明。跨社群公开招募范围待确认。
 
 - 没有目标时，读取 `GET /membership-application/organizations?offset=0&limit=20`，返回 `{ items: [{ communityId, communityName }], hasMore }`，按社群 ID 稳定排序。空列表表示在上述范围内没有候选。
 - 已知目标或选定后，读取 `GET /membership-application/organizations/:communityId`，在「申请成为在册会员」页用返回的 `communityName` 展示申请组织。该组织不存在、不在本人范围内或本人已在册均返回 404 `APPLICATION_ORGANIZATION_UNAVAILABLE`。无有效会话返回 401 `SESSION_REQUIRED`。
@@ -61,6 +64,8 @@
 
 - 小程序以 Bearer 会话访问 `GET /membership-application/organizations/:communityId/application`。响应为 `{ application: null | { id, communityId, communityName, mode, status, amountCents } }`。模式为 `free` 或 `paid`，状态为 `pending_review` 或 `approved`。GET 和 POST 均返回本轮申请提交时的应缴金额（分，免费为 0）。已获批且仍在册可恢复该次申请。撤销在册后旧申请归档，GET 返回 `application: null`，可按当前设置重新申请。旧申请不再出现在待处理名单，凭证读取和审批返回 404。
 - 同路径 `POST` 以组织已保存的模式为准。免费提交空对象 `{}`，收费提交 `{ mimeType, base64 }`，仅一张可解码的 PNG/JPG，最多 2 MB。组织未配置入会费用时返回 409 `MEMBERSHIP_FEE_NOT_CONFIGURED`。新申请要求资料完整、与目标组织关联且尚未在册。成功响应 200，`application` 始终存在。本人对同一组织重试返回已有申请，保留首次模式、金额和凭证。
+- 自用版小程序在原 `POST /office/communities/:id/act` 中以 `target` 指定申请编号。`rejectFree` 要求 `members.free`，`rejectPaid` 要求 `fees.review`。只能处理本社群相应模式下本人以外的当期待审记录，`reason` 去除首尾空白后须有 1 至 500 字。拒绝处理时不改在册资格或款项。
+- 当期未通过时，申请人本人查询返回 `{ application: null, rejection: { id, communityId, reason } }`。重提须在正常提交内容上增加 `reapplyAfterId`，值取本次 `rejection.id`。旧提交或错误轮次不能代替会员发起下一轮，状态不符时返回 409 `MEMBERSHIP_APPLICATION_CHANGED`。重提成功后原申请及凭证归档。会费看板应收只累计待审或已通过的有效收费申请，实收只累计已通过记录。
 - `GET /admin/membership-applications/access` 返回当前后台会话在审核入口的 `canReview`。超管可审核所有组织，普通管理员仅可审核被明确授予申请审核权限的组织。`GET /admin/membership-applications/organizations` 按授权筛选后再分页，按 `GET /admin/membership-applications/organizations/:communityId` 取待处理名单。两个列表均支持 `offset`、`limit` 和 `mode`，省略模式默认 `paid`。免费申请金额为 0，收费凭证通过同组织路径的 `/:applicationId/proof` 读取。
 - 同组织路径下的 `POST /:applicationId/approve` 校验后台会话、组织审核权限、来源及 CSRF。确认后在同一事务中记录审核人和时间，并置为本组织在册。重试保留首次审核信息。待处理名单、凭证和审核均按当前组织复核权限。
 - 超管通过 `PUT /admin/communities/:communityId/membership/managers/:adminId` 分别设置 `canManageMembership` 和 `canReviewMembershipApplications`，只更新请求中提交的权限。`GET /admin/communities/:communityId/membership/managers?includeReview=true` 列出该组织拥有任一项权限的账号，省略参数时仍只列会费配置账号。新审核权限默认关闭。

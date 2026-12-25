@@ -60,7 +60,8 @@ export const communityMembershipApplications = mysqlTable('community_membership_
   mode: mysqlEnum('mode', ['free', 'paid']).notNull().default('paid'),
   proofMimeType: mysqlEnum('proof_mime_type', ['image/png', 'image/jpeg']),
   proof: mediumBlob('proof'),
-  status: mysqlEnum('status', ['pending_review', 'approved']).notNull().default('pending_review'),
+  status: mysqlEnum('status', ['pending_review', 'approved', 'rejected']).notNull().default('pending_review'),
+  rejectionReason: varchar('rejection_reason', { length: 500 }),
   // Archived applications use NULL so the unique key admits multiple historical rows.
   current: boolean('is_current').default(true),
   createdAt: datetime('created_at', { mode: 'date', fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),

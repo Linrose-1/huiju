@@ -56,7 +56,7 @@ export async function totals(tx:Tx,id:string,span:Span,area:Area,can:Allowed) {
       FROM interactions e`))
   }
   if(needs('fees','fees.ledger')) {
-    Object.assign(data,await numbers(tx,sql`SELECT coalesce(sum(if(created_at>=${start} AND created_at<${end},amount_cents,0)),0) due,
+    Object.assign(data,await numbers(tx,sql`SELECT coalesce(sum(if(status IN ('pending_review','approved') AND created_at>=${start} AND created_at<${end},amount_cents,0)),0) due,
         coalesce(sum(if(status='approved' AND approved_at>=${start} AND approved_at<${end},amount_cents,0)),0) received
         FROM ${paid(id)}`))
   }

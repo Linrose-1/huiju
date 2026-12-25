@@ -21,6 +21,7 @@ class CardTitlesQuery extends PageQuery {
 }
 class PersonalTitle {
   @ApiProperty() label!:string
+  @ApiPropertyOptional({description:'仅本人设置列表返回社群全名'}) fullName?:string
   @ApiProperty({type:[String]}) names!:string[]
   @ApiPropertyOptional() communityId?:string
   @ApiPropertyOptional() preferred?:boolean
@@ -45,9 +46,9 @@ export class PersonalTitlesController {
     return this.list(viewer.id,id,page,false)
   }
   private async list(viewer:string,id:string,page:PageQuery,mine:boolean) {
-    const data=await this.db.db.transaction(tx=>identityLines(tx,viewer,[id],undefined,page))
+    const data=await this.db.db.transaction(tx=>identityLines(tx,viewer,[id],undefined,page,mine))
     return {items:data.items.filter(r=>mine||r.names.length).map(r=>({label:r.label,names:r.names,
-      ...mine?{communityId:r.group,preferred:r.preferred}:{}})),hasMore:data.hasMore}
+      ...mine?{communityId:r.group,preferred:r.preferred,fullName:r.fullName}:{}})),hasMore:data.hasMore}
   }
   @Post('favorite') @HttpCode(200) @ApiOkResponse({type:OkDto})
   async favorite(@Body() input:FavoriteInput,@Headers('authorization') header?:string) {

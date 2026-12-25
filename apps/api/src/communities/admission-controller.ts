@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger'
 import { PageQuery } from '../flow/pagination.js'
 import { OkDto } from '../flow/dto.js'
 import { AdmissionService } from './admission.js'
-import { AdmissionDto, ConfirmAdmission, DiscoveryDto, DiscoveryQuery, InvitationDto, JoinDecision, JoinQueueDto, MyRequestsDto } from './admission-dto.js'
+import { AdmissionDto, ConfirmAdmission, DiscoveryDto, DiscoveryQuery, InvitationDto, JoinDecision, JoinQueueDto, JoinQueueQuery, MyRequestsDto } from './admission-dto.js'
 
 @ApiTags('admissions')
 @Controller('admissions')
@@ -24,7 +24,7 @@ export class AdmissionController {
   @Post(':id/leave') @ApiBearerAuth() @HttpCode(200) @ApiOkResponse({type:OkDto})
   leave(@Param('id') id:string,@Body() input:ConfirmAdmission,@Headers('authorization') header?:string) { return this.service.leave(id,input,header) }
   @Get(':id/queue') @ApiBearerAuth() @Header('Cache-Control','no-store') @ApiOkResponse({type:JoinQueueDto})
-  queue(@Param('id') id:string,@Query() page:PageQuery,@Headers('authorization') header?:string) { return this.service.queue(id,page,header) }
+  queue(@Param('id') id:string,@Query() page:JoinQueueQuery,@Headers('authorization') header?:string) { return this.service.queue(id,page,header) }
   @Post(':id/queue') @ApiBearerAuth() @HttpCode(200) @ApiOkResponse({type:OkDto})
   decide(@Param('id') id:string,@Body() input:JoinDecision,@Headers('authorization') header?:string) { return this.service.decide(id,input,header) }
 }

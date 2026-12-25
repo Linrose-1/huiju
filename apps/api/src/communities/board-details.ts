@@ -77,7 +77,7 @@ export function detailTables(id:string,input:BoardInput,span:Span,can:Allowed) {
       add(key,{label,right:'fees.ledger',download:'fees.export',columns:['用户编号','名称','金额（元）','统计时间'],query:sql`
         SELECT m.member_number a,m.display_name b,f.amount_cents/100 c,${col} d FROM community_membership_applications f
         JOIN members m ON m.id=f.member_id WHERE f.community_id=${id} AND f.mode='paid' AND ${col}>=${start} AND ${col}<${end}
-        ${key==='received'?sql`AND f.status='approved'`:sql``} ORDER BY d DESC,f.id`})
+        ${key==='received'?sql`AND f.status='approved'`:sql`AND f.status IN ('pending_review','approved')`} ORDER BY d DESC,f.id`})
     }
   }
   return tables

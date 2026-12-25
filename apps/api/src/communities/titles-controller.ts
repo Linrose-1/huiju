@@ -4,7 +4,7 @@ import { PageQuery } from '../flow/pagination.js'
 import { OkDto } from '../flow/dto.js'
 
 import { TitlesService } from './titles.js'
-import { TitlePage, TitleEdit, TitleSettings, TitleMembersPage, Appointment, TitleHistoryPage } from './titles-dto.js'
+import { TitlePage, TitleEdit, TitleSettings, TitleMembersPage, TitleMembersQuery, Appointment, TitleHistoryPage } from './titles-dto.js'
 
 @ApiTags('office') @ApiBearerAuth()
 @Controller('office/communities/:id')
@@ -23,7 +23,7 @@ export class TitlesController {
     return this.service.settings(id,input,header)
   }
   @Get('title-members') @Header('Cache-Control','no-store') @ApiOkResponse({ type:TitleMembersPage })
-  roster(@Param('id') id:string, @Query() input:PageQuery, @Headers('authorization') header?:string) {
+  roster(@Param('id') id:string, @Query() input:TitleMembersQuery, @Headers('authorization') header?:string) {
     return this.service.roster(id,input,header)
   }
   @Post('title-members') @HttpCode(200) @ApiOkResponse({ type:OkDto })

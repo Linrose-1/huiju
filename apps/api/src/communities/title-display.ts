@@ -9,14 +9,14 @@ import type { Tx } from './common.js'
 import type { PageQuery } from '../flow/pagination.js'
 
 export type IdentityLine = {
-  memberId:string; group:string; label:string; names:string[]; common:boolean; preferred:boolean; circle:boolean
+  memberId:string; group:string; label:string; fullName?:string; names:string[]; common:boolean; preferred:boolean; circle:boolean
 }
 const viewerMembership=alias(cm,'viewer_membership')
 const vc=viewerMembership
 const shared=or(eq(vc.isRegistered,true),isNotNull(vc.joinConfirmedAt))
 
 // Never accept an arbitrary list of subjects from clients. Only enrich rows the underlying endpoint authorized.
-export async function identityLines(tx:Tx,viewer:string|undefined,subjects:string[],groups?:string[],page?:PageQuery) {
+export async function identityLines(tx:Tx,viewer:string|undefined,subjects:string[],groups?:string[],page?:PageQuery,preferMine=false) {
   const ids=[...new Set(subjects)]
   if (!ids.length || (groups && !groups.length)) return {items:[] as IdentityLine[],hasMore:false}
   const self=viewer && ids.length===1 && viewer===ids[0]
@@ -36,7 +36,8 @@ export async function identityLines(tx:Tx,viewer:string|undefined,subjects:strin
     .leftJoin(delegates,and(eq(delegates.communityId,cm.communityId),eq(delegates.memberId,viewer??'')))
     .where(and(available(cm.communityId),inArray(cm.memberId,ids),eq(cm.isRegistered,true),groups?inArray(cm.communityId,groups):undefined,
       page && self ? undefined : sql`JSON_LENGTH(${a.ids})>0`,allowed))
-    .orderBy(cm.memberId,sql`COALESCE(${joinSources.firstJoinedAt},${cm.joinConfirmedAt},${cm.joinedAt})`,cm.communityId)
+    .orderBy(cm.memberId,...(preferMine && self ? [sql`${fav.communityId} IS NULL`] : []),
+      sql`COALESCE(${joinSources.firstJoinedAt},${cm.joinConfirmedAt},${cm.joinedAt})`,cm.communityId)
   const result=page?await query.limit(page.limit+1).offset(page.offset):await query
   const rows=page?result.slice(0,page.limit):result
   const keys=[...new Set(rows.flatMap(row=>row.ids??[]))]
@@ -44,7 +45,7 @@ export async function identityLines(tx:Tx,viewer:string|undefined,subjects:strin
     .where(and(inArray(titles.id,keys),eq(titles.active,true))):[]
   const names=new Map(defs.map(d=>[d.group+'/'+d.id,d.name]))
   return {hasMore:!!page && result.length>page.limit,items:rows.map(row=>({
-    memberId:row.memberId,group:row.group,label:row.short||row.full,common:!!(row.registered||row.confirmed),
+    memberId:row.memberId,group:row.group,label:row.short||row.full,...(preferMine && self ? {fullName:row.full} : {}),common:!!(row.registered||row.confirmed),
     preferred:!!row.preferred,circle:row.circle,
     names:(row.ids??[]).map(key=>names.get(row.group+'/'+key)).filter((name):name is string=>!!name),
   }))}

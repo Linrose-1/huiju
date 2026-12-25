@@ -12,7 +12,7 @@ import { lockOffice } from './handover.js'
 import { authority,denied } from './rights.js'
 import { record,type Tx } from './common.js'
 import { changed,definitions,writeAssignment } from './title-state.js'
-import type { Appointment,TitleEdit,TitleHistoryPage,TitleMembersPage,TitlePage,TitleSettings } from './titles-dto.js'
+import type { Appointment,TitleEdit,TitleHistoryPage,TitleMembersPage,TitleMembersQuery,TitlePage,TitleSettings } from './titles-dto.js'
 
 type Rule=typeof rules.$inferSelect
 const actions:Record<string,string>={'title.enroll':'入会','title.revoke':'撤销在册','title.assign':'调整身份'}
@@ -82,20 +82,20 @@ export class TitlesService {
       return {ok:true}
     })
   }
-  roster(id:string,page:PageQuery,header?:string):Promise<TitleMembersPage> {
+  roster(id:string,page:TitleMembersQuery,header?:string):Promise<TitleMembersPage> {
     return this.run(id,header,false,undefined,async (tx,_actor,rule)=>{
       const rows=await tx.select({memberId:cm.memberId,number:cm.userNumber,name:m.displayName,ids:a.ids,revision:a.revision})
         .from(cm).innerJoin(m,eq(m.id,cm.memberId)).leftJoin(a,and(eq(a.memberId,cm.memberId),eq(a.communityId,cm.communityId)))
-        .where(and(eq(cm.communityId,id),eq(cm.isRegistered,true))).orderBy(cm.sequenceNo).limit(page.limit+1).offset(page.offset)
+        .where(and(eq(cm.communityId,id),eq(cm.isRegistered,true),page.memberId?eq(cm.memberId,page.memberId):undefined))
+        .orderBy(cm.sequenceNo).limit(page.limit+1).offset(page.offset)
       const names=await definitions(tx,id,rows.flatMap(r=>r.ids??[]))
-      return {version:rule.version,hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(r=>({
+      return {version:rule.version,shortName:rule.shortName,hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(r=>({
         memberId:r.memberId,number:r.number,name:r.name||'会员',revision:r.revision||'',
         titles:(r.ids??[]).map(key=>({id:key,name:names.get(key)!})),
       }))}
     })
   }
   assign(id:string,input:Appointment,header?:string) {
-    if (input.targets.length>1 && !deskToken(header)) return denied()
     return this.run(id,header,false,input.version,async (tx,actor)=>{
       const targets=new Map(input.targets.map(row=>[row.memberId,row.revision]))
       if (targets.size!==input.targets.length) return changed()
@@ -105,11 +105,11 @@ export class TitlesService {
       if (enrolled.length!==keys.length) return changed()
       const current=await tx.select().from(a).where(and(eq(a.communityId,id),inArray(a.memberId,keys))).for('update')
       const states=new Map(current.map(row=>[row.memberId,row]))
+      if (keys.some(key=>(states.get(key)?.revision??'')!==targets.get(key))) return changed()
       const names=await definitions(tx,id,[...input.ids,...current.flatMap(row=>row.ids)])
       if (input.ids.some(key=>!names.has(key))) return changed()
       for (const {memberId} of enrolled) {
         const old=states.get(memberId)
-        if ((old?.revision??'')!==targets.get(memberId)) return changed()
         await writeAssignment(tx,id,memberId,{memberId:actor},'title.assign',input.ids,old?.ids??[],names)
       }
       return {ok:true}
