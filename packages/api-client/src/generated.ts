@@ -5732,6 +5732,31 @@ export interface components {
         TitleItem: {
             id: string;
             name: string;
+            /** @description 现有会员正在使用此职务，仅电脑端会长管理员可见 */
+            inUse?: boolean;
+            sort: number;
+            active: boolean;
+        };
+        TitleCatalogSettings: {
+            version: number;
+            shortName?: string;
+            automatic?: boolean;
+            defaultId?: string;
+            /** @enum {string} */
+            scope?: "public" | "platform" | "registered" | "private";
+            circle?: boolean;
+        };
+        TitlePage: {
+            total?: number;
+            items: components["schemas"]["TitleItem"][];
+            hasMore: boolean;
+            settings: components["schemas"]["TitleCatalogSettings"];
+            defaultName?: string;
+        };
+        TitleEdit: {
+            version: number;
+            id: string;
+            name: string;
             sort: number;
             active: boolean;
         };
@@ -5743,19 +5768,6 @@ export interface components {
             /** @enum {string} */
             scope: "public" | "platform" | "registered" | "private";
             circle: boolean;
-        };
-        TitlePage: {
-            items: components["schemas"]["TitleItem"][];
-            hasMore: boolean;
-            settings: components["schemas"]["TitleSettings"];
-            defaultName: string;
-        };
-        TitleEdit: {
-            version: number;
-            id: string;
-            name: string;
-            sort: number;
-            active: boolean;
         };
         TitleName: {
             id: string;
@@ -5770,6 +5782,7 @@ export interface components {
         };
         TitleMembersPage: {
             version: number;
+            total?: number;
             shortName?: string;
             items: components["schemas"]["TitleMember"][];
             hasMore: boolean;
@@ -5786,12 +5799,16 @@ export interface components {
         TitleEvent: {
             id: string;
             name: string;
+            /** @description 本群会员编号 */
+            number?: string;
+            displayName?: string;
             action: string;
             before: string;
             after: string;
             time: string;
         };
         TitleHistoryPage: {
+            total?: number;
             items: components["schemas"]["TitleEvent"][];
             hasMore: boolean;
         };
@@ -5819,10 +5836,22 @@ export interface components {
             expected?: string[];
         };
         WorkRow: {
+            /** @description 在册申请由当前审核人本人发起，不可自审 */
+            ownApplication?: boolean;
             id: string;
             cells: string[];
             /** @description 本群可见职务，包含社群简称，主职在前 */
             titles?: string[];
+            /** @description 本群可见职务原名，主职在前 */
+            titleNames?: string[];
+            /** @description 指定会员有待审在册申请，办理资格变更前须先处理 */
+            pending?: boolean;
+            /** @description 本人有权审核的待审在册申请 ID */
+            pendingId?: string;
+            /** @enum {string} */
+            pendingSection?: "members.free" | "fees.review";
+            /** @description 待审申请人已经在册，本次核准不重复占用名额或改动现任职务 */
+            alreadyRegistered?: boolean;
             /** @enum {string} */
             action?: "register" | "revoke" | "remove" | "free" | "paid" | "unpublish" | "restore" | "hideComment" | "hideReview" | "removePost" | "restorePost" | "open";
         };
@@ -5835,6 +5864,10 @@ export interface components {
             total?: number;
             /** @description 资格筛选前匹配的正式在册人数 */
             registered?: number;
+            /** @description 在册审核时的名额已满提示，审批时重新核验 */
+            seatFull?: boolean;
+            /** @description 在册审核通过后自动设置的职务原名，空串表示不自动设置 */
+            defaultTitle?: string;
             note?: string;
             qr?: string;
         };
@@ -6020,6 +6053,8 @@ export interface components {
             registered: boolean;
         };
         OfficeListDto: {
+            /** @description 当前电脑端操作者的会员 ID，用于隔离本地草稿 */
+            actorId?: string;
             items: components["schemas"]["OfficeSummaryDto"][];
             hasMore: boolean;
         };
@@ -6174,6 +6209,8 @@ export interface components {
             image?: string;
         };
         JoinItem: {
+            /** @description 申请由当前审核人本人发起，不可自审 */
+            ownApplication?: boolean;
             id: string;
             number: string;
             name: string;
@@ -16892,6 +16929,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                /** @description 本群会员编号或姓名的字面匹配 */
+                search?: string;
                 memberId?: string;
             };
             header: {
@@ -18090,6 +18129,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                /** @description 传 newest 按申请时间倒序，默认先到先审 */
+                order?: "newest";
                 /** @description 仅查询当前社群的指定待审入群申请 */
                 target?: string;
             };

@@ -56,6 +56,8 @@ export async function guardService(tx:Tx,id:string,mode:'read'|'write'|'publish'
   const s=await periods(tx,id)
   if(s.status==='已归档' || (mode!=='read' && s.until)) fail('PLAN_EXPIRED','社群服务已暂停，请联系负责人',409)
   if(mode==='publish' && s.paused) fail('PLAN_REVIEW','退订审核期间暂停新增业务',409)
+  // Reuse this read for the approval preview. Writes still enforce capacity in checkEnrollment.
+  if(s.current) return {seatFull:s.used>=capacity(s.current)}
 }
 
 // Use the same per-office mutex as the management API before taking application or member locks.

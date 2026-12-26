@@ -17506,6 +17506,16 @@
             }
           },
           {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "本群会员编号或姓名的字面匹配",
+            "schema": {
+              "maxLength": 60,
+              "type": "string"
+            }
+          },
+          {
             "name": "memberId",
             "required": false,
             "in": "query",
@@ -19973,6 +19983,18 @@
               "maximum": 100,
               "default": 20,
               "type": "number"
+            }
+          },
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "description": "传 newest 按申请时间倒序，默认先到先审",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest"
+              ]
             }
           },
           {
@@ -28806,6 +28828,10 @@
           "name": {
             "type": "string"
           },
+          "inUse": {
+            "type": "boolean",
+            "description": "现有会员正在使用此职务，仅电脑端会长管理员可见"
+          },
           "sort": {
             "type": "number"
           },
@@ -28814,6 +28840,93 @@
           }
         },
         "required": [
+          "id",
+          "name",
+          "sort",
+          "active"
+        ]
+      },
+      "TitleCatalogSettings": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "shortName": {
+            "type": "string"
+          },
+          "automatic": {
+            "type": "boolean"
+          },
+          "defaultId": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "public",
+              "platform",
+              "registered",
+              "private"
+            ]
+          },
+          "circle": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "TitlePage": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TitleItem"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/TitleCatalogSettings"
+          },
+          "defaultName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "hasMore",
+          "settings"
+        ]
+      },
+      "TitleEdit": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sort": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "version",
           "id",
           "name",
           "sort",
@@ -28855,59 +28968,6 @@
           "defaultId",
           "scope",
           "circle"
-        ]
-      },
-      "TitlePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TitleItem"
-            }
-          },
-          "hasMore": {
-            "type": "boolean"
-          },
-          "settings": {
-            "$ref": "#/components/schemas/TitleSettings"
-          },
-          "defaultName": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "items",
-          "hasMore",
-          "settings",
-          "defaultName"
-        ]
-      },
-      "TitleEdit": {
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "number"
-          },
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "sort": {
-            "type": "number"
-          },
-          "active": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "version",
-          "id",
-          "name",
-          "sort",
-          "active"
         ]
       },
       "TitleName": {
@@ -28959,6 +29019,9 @@
         "type": "object",
         "properties": {
           "version": {
+            "type": "number"
+          },
+          "total": {
             "type": "number"
           },
           "shortName": {
@@ -29029,6 +29092,13 @@
           "name": {
             "type": "string"
           },
+          "number": {
+            "type": "string",
+            "description": "本群会员编号"
+          },
+          "displayName": {
+            "type": "string"
+          },
           "action": {
             "type": "string"
           },
@@ -29054,6 +29124,9 @@
       "TitleHistoryPage": {
         "type": "object",
         "properties": {
+          "total": {
+            "type": "number"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -29175,6 +29248,10 @@
       "WorkRow": {
         "type": "object",
         "properties": {
+          "ownApplication": {
+            "type": "boolean",
+            "description": "在册申请由当前审核人本人发起，不可自审"
+          },
           "id": {
             "type": "string"
           },
@@ -29190,6 +29267,32 @@
             "items": {
               "type": "string"
             }
+          },
+          "titleNames": {
+            "description": "本群可见职务原名，主职在前",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "指定会员有待审在册申请，办理资格变更前须先处理"
+          },
+          "pendingId": {
+            "type": "string",
+            "description": "本人有权审核的待审在册申请 ID"
+          },
+          "pendingSection": {
+            "type": "string",
+            "enum": [
+              "members.free",
+              "fees.review"
+            ]
+          },
+          "alreadyRegistered": {
+            "type": "boolean",
+            "description": "待审申请人已经在册，本次核准不重复占用名额或改动现任职务"
           },
           "action": {
             "type": "string",
@@ -29242,6 +29345,14 @@
           "registered": {
             "type": "number",
             "description": "资格筛选前匹配的正式在册人数"
+          },
+          "seatFull": {
+            "type": "boolean",
+            "description": "在册审核时的名额已满提示，审批时重新核验"
+          },
+          "defaultTitle": {
+            "type": "string",
+            "description": "在册审核通过后自动设置的职务原名，空串表示不自动设置"
           },
           "note": {
             "type": "string"
@@ -29994,6 +30105,10 @@
       "OfficeListDto": {
         "type": "object",
         "properties": {
+          "actorId": {
+            "type": "string",
+            "description": "当前电脑端操作者的会员 ID，用于隔离本地草稿"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -30628,6 +30743,10 @@
       "JoinItem": {
         "type": "object",
         "properties": {
+          "ownApplication": {
+            "type": "boolean",
+            "description": "申请由当前审核人本人发起，不可自审"
+          },
           "id": {
             "type": "string"
           },

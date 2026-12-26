@@ -2,12 +2,12 @@ import { client, options, session, unwrap } from './admin'
 import type { components } from '../../../../packages/api-client/src/generated'
 export type OfficeTypes = components['schemas']
 export class OfficeError extends Error {
-  constructor(public status: number, message: string) { super(message) }
+  constructor(public status: number, message: string, public code?:string) { super(message) }
 }
 export function readOffice<T>(result: { data?: T; response: { status: number }; error?: unknown }): T {
   if (result.data !== undefined) return result.data
-  const message = (result.error as { message?: unknown })?.message
-  throw new OfficeError(result.response.status, typeof message === 'string' ? message : '操作失败，请稍后重试')
+  const { message,code } = (result.error ?? {}) as { message?:unknown;code?:unknown }
+  throw new OfficeError(result.response.status, typeof message === 'string' ? message : '操作失败，请稍后重试', typeof code==='string'?code:undefined)
 }
 export function officeError(err: unknown) {
   return err instanceof OfficeError ? err.message : '网络异常，请重试'
@@ -46,15 +46,15 @@ export function officeApi(token:string) {
     async officeAct(id:string,body:OfficeTypes['WorkAction']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/act',{params:params(id),body})) },
     async officeProof(id:string,body:OfficeTypes['ProofInput']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/proof',{params:params(id),body})) },
     async officeFee(id:string,body:OfficeTypes['OfficeFeeInput']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/fee',{params:params(id),body})) },
-    async titleCatalog(id:string,offset:number) { return readOffice(await client.GET('/api/v1/office/communities/{id}/titles',{params:{...params(id),query:{offset}}})) },
-    async titleRoster(id:string,offset:number) { return readOffice(await client.GET('/api/v1/office/communities/{id}/title-members',{params:{...params(id),query:{offset}}})) },
+    async titleCatalog(id:string,offset:number,limit?:number) { return readOffice(await client.GET('/api/v1/office/communities/{id}/titles',{params:{...params(id),query:{offset,limit}}})) },
+    async titleRoster(id:string,offset:number,limit?:number,memberId?:string,search?:string) { return readOffice(await client.GET('/api/v1/office/communities/{id}/title-members',{params:{...params(id),query:{offset,limit,memberId,search}}})) },
     async titleAssign(id:string,body:OfficeTypes['Appointment']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/title-members',{params:params(id),body})) },
     async titleEdit(id:string,body:OfficeTypes['TitleEdit']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/titles',{params:params(id),body})) },
     async titleSettings(id:string,body:OfficeTypes['TitleSettings']) { return readOffice(await client.POST('/api/v1/office/communities/{id}/title-settings',{params:params(id),body})) },
-    async titleHistory(id:string,offset:number) { return readOffice(await client.GET('/api/v1/office/communities/{id}/title-history',{params:{...params(id),query:{offset}}})) },
+    async titleHistory(id:string,offset:number,limit?:number) { return readOffice(await client.GET('/api/v1/office/communities/{id}/title-history',{params:{...params(id),query:{offset,limit}}})) },
     async logout() { return readOffice(await client.POST('/api/v1/office/logout',{params:{header}})) },
     async groups(offset:number) { return readOffice(await client.GET('/api/v1/office/communities',{params:{header,query:{offset,limit:20}}})) },
-    async joinQueue(id:string,offset:number) { return readOffice(await client.GET('/api/v1/admissions/{id}/queue',{params:{...params(id),query:{offset}}})) },
+    async joinQueue(id:string,offset:number,limit?:number,target?:string) { return readOffice(await client.GET('/api/v1/admissions/{id}/queue',{params:{...params(id),query:{offset,limit,target,order:'newest'}}})) },
     async decideJoin(group:string,id:string,approve:boolean) { return readOffice(await client.POST('/api/v1/admissions/{id}/queue',{params:params(group),body:{id,approve}})) },
     async chairs(id: string, offset: number) { return readOffice(await client.GET('/api/v1/office/communities/{id}/chairs', { params: { path: { id }, header, query:{ offset } } })) },
     async handovers(offset: number) { return readOffice(await client.GET('/api/v1/office/handovers', { params: { header, query:{ offset } } })) },

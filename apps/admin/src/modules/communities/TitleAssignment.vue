@@ -1,151 +1,130 @@
 <script setup lang="ts">
-import { ref, computed, onUnmounted } from 'vue'
-import { ElMessageBox } from 'element-plus'
-import { officeApi, officeError as message, type OfficeTypes } from '../../services/office'
-const props = defineProps<{group:string;token:string}>()
-const client = officeApi(props.token)
-async function confirmAction(title:string,content:string) {
-  return ElMessageBox.confirm(content,title,{type:'warning',confirmButtonText:'确认',cancelButtonText:'取消'}).then(()=>true,()=>false)
-}
-type Person=OfficeTypes['TitleMember']
-type Title=OfficeTypes['TitleName']
-const rows=ref<Person[]>([]),catalog=ref<OfficeTypes['TitleItem'][]>([]),picked=ref<Person[]>([]),selected=ref<Title[]>([])
-const open=ref(false),editing=ref(false),busy=ref(false),saving=ref(false),more=ref(false)
-const error=ref(''),notice=ref(''),version=ref(0),loaded=ref(false)
-const options=computed(()=>catalog.value.filter(t=>t.active))
-const selectedIds=computed(()=>selected.value.map(t=>t.id))
-const summary=computed(()=>selected.value.map((t,i)=>(i?'兼任 ':'主要 ')+t.name).join('、')||'清空所选会员的全部当前身份')
-let active=true
-onUnmounted(()=>{active=false})
-async function load(append=false) {
-  if (busy.value || saving.value || (append && !more.value)) return
-  busy.value=true;error.value=''
-  if (!append) {
-    loaded.value=more.value=false
-    if (editing.value) catalog.value=[]
-    else {rows.value=[];picked.value=[];version.value=0}
-  }
-  try {
-    if (editing.value) {
-      const page=await client.titleCatalog(props.group,catalog.value.length)
-      if (!active) return
-      if (version.value!==page.settings.version) {error.value='职务名称已变更，请返回刷新名单';return}
-      catalog.value.push(...page.items)
-      more.value=page.hasMore
-    } else {
-      const page=await client.titleRoster(props.group,rows.value.length)
-      if (!active) return
-      if (append && version.value!==page.version) {error.value='职务名称已变更，请刷新名单';return}
-      version.value=page.version
-      rows.value.push(...page.items.filter(row=>!rows.value.some(r=>r.memberId===row.memberId)))
-      more.value=page.hasMore
-    }
-    loaded.value=true
-  } catch(e) { if (active) error.value=message(e) }
-  finally { busy.value=false }
-}
-function show() {
-  if (busy.value || saving.value) return
-  open.value=!open.value
-  notice.value=''
-  if (open.value) void load()
-}
-function check(row:Person) {
-  if (picked.value.includes(row)) picked.value=picked.value.filter(r=>r.memberId!==row.memberId)
-  else if (picked.value.length<100) picked.value.push(row)
-  else error.value='每批最多选择 100 人'
-}
-function start(row?:Person) {
-  if (busy.value || saving.value) return
-  if (row) picked.value=[row]
-  if (!picked.value.length) return
-  selected.value=picked.value.length===1 ? [...picked.value[0].titles] : []
-  editing.value=true;notice.value=''
-  void load()
-}
-function select(title:Title,primary=false) {
-  const old=selected.value
-  const rest=old.filter(t=>t.id!==title.id)
-  if (primary) selected.value=[title,...rest]
-  else if (rest.length!==old.length) selected.value=rest
-  else selected.value=[...rest,title]
-}
-function back() {
-  editing.value=false;selected.value=[];catalog.value=[]
-  void load()
-}
-async function save() {
-  if (saving.value || busy.value || !loaded.value || !picked.value.length) return
-  saving.value=true;error.value=''
-  try {
-    const who=picked.value.length===1?picked.value[0].name+'（'+picked.value[0].number+'）':'已选 '+picked.value.length+' 人'
-    if (!await confirmAction('确认替换当前身份',who+' · '+summary.value+'。不改变管理权限和在册资格。') || !active) return
-    await client.titleAssign(props.group,{version:version.value,ids:selected.value.map(t=>t.id),
-      targets:picked.value.map(({memberId,revision})=>({memberId,revision}))})
-    if (!active) return
-    notice.value='已更新 '+picked.value.length+' 人的身份'
-  } catch(e) { if (active) error.value=message(e); return }
-  finally {saving.value=false}
-  back()
-}
+import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { officeApi } from '../../services/office'
+import { assignmentLimit, pageSize, toggleTarget, useTitlePages, type Person, type TitleScope } from './title-tools'
+import DeskIcon from './DeskIcon.vue'
+import TitlePager from './TitlePager.vue'
+import TitleEditor from './TitleEditor.vue'
 
+const props = defineProps<TitleScope>()
+const emit = defineEmits<{denied:[status:number];busy:[value:boolean]}>()
+const client = officeApi(props.token)
+const picked = ref<Person[]>([]), editing = ref<Person[]>([])
+const notice = ref(''), search = ref(''), saving = ref(false)
+const term = ref('')
+const {data,page,busy,error,load,retry}=useTitlePages(
+  (offset,query)=>client.titleRoster(props.group,offset,pageSize,undefined,query || undefined),
+  status=>emit('denied',status)
+)
+const waiting=computed(()=>busy.value || term.value!==search.value.trim())
+watch(()=>busy.value||saving.value,value=>emit('busy',value))
+let lastVersion:number|undefined
+watch(data,next=>{
+  if (!next) return
+  const changed=next.items.some(r=>picked.value.some(p=>p.memberId===r.memberId && p.revision!==r.revision))
+  if (picked.value.length && (next.version!==lastVersion || changed)) {
+    picked.value=[]
+    notice.value='职务已变更，请重新选择。'
+  }
+  lastVersion=next.version
+})
+let delay:number|undefined
+function find() {
+  globalThis.clearTimeout(delay)
+  delay=undefined
+  notice.value=''
+  term.value=search.value.trim()
+  void load(1,term.value)
+}
+watch(search,()=>{
+  globalThis.clearTimeout(delay)
+  delay=globalThis.setTimeout(find,300)
+})
+onScopeDispose(()=>globalThis.clearTimeout(delay))
+function selected(row:Person) {
+  return picked.value.some(person=>person.memberId===row.memberId)
+}
+function choose(row:Person) {
+  if (!waiting.value) picked.value=toggleTarget(picked.value,row)
+}
+function start(people:Person[]) {
+  if (waiting.value || !people.length || saving.value) return
+  globalThis.clearTimeout(delay)
+  notice.value=''
+  editing.value=[...people]
+}
+function saved() {
+  notice.value='已更新 '+editing.value.length+' 人的职务'
+  editing.value=[]
+  picked.value=[]
+  data.value=undefined
+  void load(page.value)
+}
+onMounted(()=>load())
 </script>
+
 <template>
-  <div class="sheet">
-    <div class="bar">
-      <div class="title">会员身份</div>
-      <button v-if="!editing" :disabled="busy" @click="show">{{ open?'收起':'设置会员身份' }}</button>
+  <div class="td-bar">
+    <div class="td-meta">
+      <h2>正式在册会员</h2>
+      <span>已选 {{ picked.length }} / {{ assignmentLimit }} 人</span>
+      <button v-if="picked.length" class="desk-link" @click="picked=[]">取消选择</button>
     </div>
-    <template v-if="open">
-      <div v-if="notice" class="desc">{{ notice }}</div>
-      <template v-if="editing">
-        <div v-for="row in picked" :key="row.memberId" class="desc">{{ row.name }} · {{ row.number }}</div>
-        <div class="desc">首项为主要身份。选为主要后，原主要身份转为兼任。移除主要身份后，下一项自动成为主要身份。</div>
-        <div class="chosen">
-          <div v-for="(title,index) in selected" :key="title.id" class="bar">
-            <span>{{ index?'兼任':'主要' }} · {{ title.name }}</span>
-            <button v-if="index" :disabled="saving" @click="select(title,true)">设为主要</button>
-            <button class="danger" :disabled="saving" @click="select(title)">移除</button>
-          </div>
-          <div v-if="!selected.length">未选职务。保存将清空当前身份。</div>
-        </div>
-        <div class="bar">
-          <button class="primary" :disabled="busy || saving || !loaded" @click="save">保存身份</button>
-          <button :disabled="busy || saving" @click="back">返回名单</button>
-        </div>
-        <div class="desc">本社群职务</div>
-        <div class="bar">
-          <button v-for="option in options" :key="option.id" :disabled="busy || saving"
-            :class="{primary:selectedIds.includes(option.id)}" @click="select(option)">{{ selectedIds.includes(option.id)?'✓ ':'' }}{{ option.name }}</button>
-        </div>
-      </template>
-      <template v-else>
-        <div class="bar">
-          <button :disabled="busy" @click="load()">刷新名单</button>
-          <button class="primary" :disabled="busy || !picked.length" @click="start()">批量设置（{{ picked.length }}）</button>
-        </div>
-        <div v-for="person in rows" :key="person.memberId" class="entry">
-          <div class="bar">
-            <input type="checkbox" :aria-label="'选择'+person.name" :disabled="busy || (picked.length>=100 && !picked.includes(person))" :checked="picked.includes(person)" @change="check(person)" />
-            <span>{{ person.name }} · {{ person.number }}</span>
-            <button :disabled="busy" @click="start(person)">调整身份</button>
-          </div>
-          <span v-if="!person.titles.length" class="desc">未设置身份</span>
-          <span v-for="(title,index) in person.titles" :key="title.id" class="tag">{{ index?'兼任':'主要' }} · {{ title.name }}</span>
-        </div>
-      </template>
-      <div v-if="error" class="note">{{ error }}</div>
-      <div v-if="busy || saving" class="desc">{{ busy?'正在加载…':'正在保存…' }}</div>
-      <button v-else-if="more || !loaded" @click="load(more)">{{error?'重试':'加载更多'}}</button>
-      <div v-else class="desc">{{ (editing?options.length:rows.length)?'已显示全部':editing?'没有可用的职务':'暂无在册会员' }}</div>
-    </template>
+    <div class="td-meta td-tools">
+      <label class="td-search">
+        <DeskIcon name="search" />
+        <input v-model="search" aria-label="搜索姓名或会员编号" type="search" maxlength="60" placeholder="搜索姓名或会员编号" @keydown.enter.prevent="find">
+      </label>
+      <button class="td-btn primary" :disabled="waiting || !picked.length" @click="start(picked)">
+        批量设置{{ picked.length?'（'+picked.length+'）':'' }}
+      </button>
+    </div>
   </div>
+  <div v-if="notice" role="status" class="td-result">{{ notice }}</div>
+  <div v-if="error" role="alert" class="td-error">{{ error }} <button class="desk-link" @click="retry">重试</button></div>
+  <div v-if="busy && !data" class="td-empty" role="status">正在加载…</div>
+  <template v-if="data">
+    <div class="td-scroll">
+      <table class="td-table td-roster" aria-label="正式在册会员" :aria-busy="busy">
+        <thead>
+          <tr><th>选择</th><th>姓名</th><th>会员编号</th><th>主职务</th><th>兼任职务</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="person in data.items" :key="person.memberId" :class="{picked:selected(person)}" @click="choose(person)">
+            <td>
+              <input type="checkbox" :aria-label="'选择'+person.name+' '+person.number" :checked="selected(person)"
+                :disabled="waiting || (picked.length>=assignmentLimit && !selected(person))" @click.stop @change="choose(person)">
+            </td>
+            <td><div class="td-person"><span class="td-avatar">{{ Array.from(person.name)[0] }}</span><b>{{ person.name }}</b></div></td>
+            <td>{{ person.number }}</td>
+            <td>{{ person.titles[0]?.name || '未设置' }}</td>
+            <td>{{ person.titles.slice(1).map(t=>t.name).join('、') || '—' }}</td>
+            <td><button :disabled="waiting" class="desk-link" @click.stop="start([person])">设置职务</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div v-if="!data.items.length" class="td-empty">
+      {{ search.trim()?'没有匹配的会员':'暂无正式在册会员' }}
+      <button v-if="search.trim()" class="desk-link" @click="search=''">清空搜索</button>
+    </div>
+    <TitlePager :page="page" :busy="waiting" :total="data.total" :more="data.hasMore" unit="人" @change="load($event)" />
+    <el-drawer v-if="editing.length" :model-value="true" :with-header="false" title="设置职务" size="min(580px,100vw)"
+      class="td-drawer" modal-class="td-overlay" :close-on-click-modal="false" :close-on-press-escape="!saving" @close="editing=[]">
+      <TitleEditor :group="group" :token="token" :name="name" :actor="actor" :members="editing" :version="data.version"
+        @cancel="editing=[]" @busy="saving=$event" @saved="saved" @denied="emit('denied',$event)" />
+    </el-drawer>
+  </template>
 </template>
+
 <style scoped>
-.sheet{border-top:1px solid #e1ebe5;padding:20px 0}.title{font-size:18px;font-weight:600}.desc,.note{font-size:14px;color:#597168;margin:10px 0}.note{color:#a54a21}input,textarea{padding:9px;border:1px solid #cddbd5;border-radius:6px;width:240px;max-width:100%;box-sizing:border-box}
-.sheet{overflow-wrap:anywhere;line-height:1.6}.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
-.entry{border-top:1px solid #e4ede7;padding:12px 0}.sheet button{cursor:pointer;margin:0;padding:6px 12px;font-size:14px;line-height:1.65;background:#f0f6f3;border:0;border-radius:8px;color:#186849}
-.sheet button::after{border:0}.sheet button.primary{background:#14684a;color:white}.sheet button.danger{background:#fff2ef;color:#9f3424}
-.sheet button[disabled]{opacity:.5}.sheet button:hover{filter:brightness(.96)}
-.chosen{background:#f4f8f5;border-radius:10px;padding:12px}.tag{display:inline-block;background:#eef6f1;color:#245c45;padding:4px 10px;margin:4px;border-radius:6px;font-size:14px}.bar input{width:auto}.bar button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.td-search {display:flex;align-items:center;gap:9px;padding:0 12px;height:41px;border:1px solid #cddfd8;border-radius:7px;max-width:100%}
+.td-search:focus-within {outline:2px solid var(--pine)}
+.td-search input {border:none;outline:none;font:inherit;width:clamp(150px,16vw,250px);min-width:0;font-size:15px;color:var(--ink)}
+.td-roster th:first-child,.td-roster td:first-child {width:70px;padding-inline:14px 8px;text-align:center}
+.td-roster th:nth-child(3){width:21%}
+.td-roster th:last-child {width:134px}
+.td-roster td{height:54px}
+.td-roster .picked {background:var(--mint);box-shadow:inset 4px 0 var(--pine)}
+.td-person {display:flex;align-items:center;gap:10px}
 </style>

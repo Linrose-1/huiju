@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed,ref, onUnmounted } from 'vue'
 import { officeApi, officeError, OfficeError, type OfficeTypes } from '../../services/office'
-import TitleAssignment from './TitleAssignment.vue'
-import TitleSettingsPanel from './TitleSettingsPanel.vue'
+import TitleDesk from './TitleDesk.vue'
+import MemberDesk from './MemberDesk.vue'
 import BoardPanel from './BoardPanel.vue'
 import WorkPanel from './WorkPanel.vue'
 import DelegatePanel from './DelegatePanel.vue'
-import AdmissionPanel from './AdmissionPanel.vue'
 import PolicyPanel from './PolicyPanel.vue'
 import ChairsPanel from './ChairsPanel.vue'
 import OfficeLogin from './OfficeLogin.vue'
@@ -17,7 +16,8 @@ import DeskIcon from './DeskIcon.vue'
 import SubscriptionPanel from './SubscriptionPanel.vue'
 import { officeMenu, officeRole, type OfficePage } from './office-menu'
 
-const titleRevision=ref(0)
+const actorId=ref(''), viaBoard=ref(false)
+const boardPanel=ref<InstanceType<typeof BoardPanel>>()
 type Row = OfficeTypes['OfficeSummaryDto']
 const actor = ref<OfficeTypes['OfficeLoginDto']>(), selected = ref<Row>(), rows = ref<Row[]>([])
 const error = ref(''), busy = ref(false), more = ref(false)
@@ -27,6 +27,7 @@ const current = computed(() => {
   const entries = menu.value.flatMap(g=>g.items)
   return entries.find(i=>i.key===active.value) ?? entries[0]
 })
+const highlighted=computed(()=>viaBoard.value?'members':current.value?.key)
 const role = computed(() => selected.value ? officeRole(selected.value) : '')
 const groupsOpen = ref(false), notifications = ref(false)
 // Only the first sign-in may pick a default. Keep the intended ID through failed refreshes.
@@ -38,6 +39,7 @@ async function select(row:Row) {
   const id = ++generation
   busy.value = true
   groupTarget = row.communityId
+  viaBoard.value=false
   active.value = undefined
   selected.value = undefined
   error.value = ''
@@ -63,6 +65,8 @@ async function select(row:Row) {
   } finally { if (id === generation) busy.value = false }
 }
 function navigate(key:OfficePage) {
+  if (viaBoard.value && key===current.value?.key) void boardPanel.value?.back()
+  viaBoard.value=false
   active.value = key
   globalThis.window.scrollTo({ top:0 })
 }
@@ -82,6 +86,8 @@ function openPlatform() {
   globalThis.window.open('/login','_blank','noopener')
 }
 function reset() {
+  actorId.value=''
+  viaBoard.value=false
   changed.value=''
   groupTarget=undefined
   nextGroupOffset=0
@@ -106,6 +112,7 @@ async function load(append = false) {
   busy.value = true
   const previous = selected.value?.communityId ?? groupTarget
   if (!append) {
+    viaBoard.value=false
     groupTarget=previous
     groupsOpen.value=false
     selected.value=undefined; rows.value=[]; more.value=false; nextGroupOffset=0
@@ -119,6 +126,7 @@ async function load(append = false) {
     do {
       const result=await api.groups(offset)
       if (id !== generation) return
+      if (!append && !offset) actorId.value=result.actorId??''
       for (const row of result.items) options.set(row.communityId,row)
       offset+=result.items.length
       hasMore=result.hasMore
@@ -194,8 +202,8 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
       <span v-if="!menu.length" class="no-functions">暂无可用功能</span>
       <div v-for="group in menu" :key="group.label" class="desk-group">
         <span>{{ group.label }}</span>
-        <button v-for="item in group.items" :key="item.key" type="button" class="desk-nav" :class="{active:current?.key===item.key}"
-          :aria-current="current?.key===item.key?'page':undefined" @click="navigate(item.key)">
+        <button v-for="item in group.items" :key="item.key" type="button" class="desk-nav" :class="{active:highlighted===item.key}"
+          :aria-current="highlighted===item.key?'page':undefined" @click="navigate(item.key)">
           <DeskIcon :name="item.key" />{{ item.label }}
         </button>
       </div>
@@ -213,16 +221,17 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
           <el-button @click="groupsOpen=true"><DeskIcon name="exchange" />切换社群</el-button>
         </div>
       </section>
-      <BoardPanel v-else-if="current.key==='chair' || current.key==='ops'" :key="current.key" :group="selected.communityId"
-        :token="actor.token" :permissions="selected.permissions" :chair="current.key==='chair'" @navigate="navigate" @denied="onDenied" />
+      <BoardPanel v-else-if="current.key==='chair' || current.key==='ops'" ref="boardPanel" :key="current.key" :group="selected.communityId"
+        :actor="actorId" :name="selected.name" :token="actor.token" :permissions="selected.permissions" :chair="current.key==='chair'"
+        @navigate="navigate" @denied="onDenied" @people="viaBoard=$event" />
+      <MemberDesk v-else-if="current.key==='members'" :group="selected.communityId" :name="selected.name" :actor="actorId"
+        :permissions="selected.permissions" :token="actor.token" @denied="onDenied" />
+      <TitleDesk v-else-if="current.key==='titles'" :group="selected.communityId" :name="selected.name" :actor="actorId"
+        :permissions="selected.permissions" :token="actor.token" :chair="selected.role==='chair'" @denied="onDenied" />
       <section v-else :key="current.key" class="desk-card work">
         <h1>{{ current.label }}</h1>
-        <WorkPanel v-if="current.area" initial="first" :area="current.area" :permissions="selected.permissions" :group="selected.communityId" :token="actor.token" />
-        <AdmissionPanel v-if="current.key==='members' && selected.permissions.includes('members.join')" :group="selected.communityId" :token="actor.token" />
-        <template v-if="current.key==='titles'">
-          <TitleSettingsPanel v-if="selected.role==='chair'" :group="selected.communityId" :token="actor.token" @changed="titleRevision++" />
-          <TitleAssignment v-if="selected.permissions.includes('members.title')" :key="titleRevision" :group="selected.communityId" :token="actor.token" />
-        </template>
+        <WorkPanel v-if="current.area" initial="first" :area="current.area" :permissions="selected.permissions" :group="selected.communityId"
+          :token="actor.token" :name="selected.name" :actor="actorId" @denied="onDenied" />
         <PolicyPanel v-if="current.key==='settings' && selected.owner" :group="selected.communityId" :token="actor.token" @saved="load()" />
         <template v-if="current.key==='admins' && selected.role==='chair'">
           <DelegatePanel :token="actor.token" :group="selected.communityId" />

@@ -53,6 +53,7 @@ export class OfficeSummaryDto extends OfficeRightsDto {
   @ApiProperty() registered!: boolean
 }
 export class OfficeListDto {
+  @ApiPropertyOptional({description:'当前电脑端操作者的会员 ID，用于隔离本地草稿'}) actorId?: string
   @ApiProperty({ type: [OfficeSummaryDto] }) items!: OfficeSummaryDto[]
   @ApiProperty() hasMore!: boolean
 }

@@ -4,7 +4,7 @@ import type { SQL } from 'drizzle-orm'
 import { MySqlDialect } from 'drizzle-orm/mysql-core'
 import { expect, it, vi } from 'vitest'
 import type { FlowDatabase } from '../src/flow/common.js'
-import type { OfficeAccount } from '../src/communities/account.js'
+import { OfficeAccount } from '../src/communities/account.js'
 import { AdmissionService } from '../src/communities/admission.js'
 import { JoinQueueQuery } from '../src/communities/admission-dto.js'
 import { TitlesService } from '../src/communities/titles.js'
@@ -19,6 +19,7 @@ const page = { limit: 1, offset: 0 }
 const office = [{ communityId: group }]
 const grant = (...permissions: string[]) => [[], office, [], [{ permissions }]]
 const stale = { status: 409, response: { code: 'TITLE_CHANGED' } }
+const desktop = 'Bearer desk.' + '5'.repeat(64)
 
 // Script the reads in order and inspect the actual Drizzle predicates. No database or sessions are opened.
 function fixture(results: unknown[][]) {
@@ -33,13 +34,15 @@ function fixture(results: unknown[][]) {
     return Promise.resolve(rows).then(resolve)
   }
   const insert = vi.fn(() => ({ onDuplicateKeyUpdate: vi.fn() }))
-  const tx = { select: () => query, insert: () => ({ values: insert }) }
-  const database = { db: { transaction: (fn: (arg: typeof tx) => unknown) => fn(tx) } } as unknown as FlowDatabase
-  const account = { actor: async () => actor } as unknown as OfficeAccount
+  const select = vi.fn<(fields?:Record<string,SQL>)=>typeof query>(() => query)
+  const tx = { select, insert: () => ({ values: insert }) }
+  const database = { db: { ...tx, transaction: (fn: (arg: typeof tx) => unknown) => fn(tx) } } as unknown as FlowDatabase
+  const account = new OfficeAccount(database, {} as never, {} as never, {} as never)
+  vi.spyOn(account,'actor').mockResolvedValue(actor)
   const work = new WorkService(database, account, {} as never, {} as never, {} as never, {} as never)
   const admission = new AdmissionService(database, account, {} as never)
   const titles = new TitlesService(database, account)
-  return { conditions, insert, work, admission, titles }
+  return { conditions, select, insert, account, work, admission, titles }
 }
 
 it('validates literal search, qualification, scoped detail ids and the batch size', async () => {
@@ -52,6 +55,9 @@ it('validates literal search, qualification, scoped detail ids and the batch siz
   }
   await expect(pipe.transform({ target: 'bad' }, { type: 'query', metatype: JoinQueueQuery })).rejects.toMatchObject({ status: 400 })
   await expect(pipe.transform({ memberId: 'bad' }, { type: 'query', metatype: TitleMembersQuery })).rejects.toMatchObject({ status: 400 })
+  await expect(pipe.transform({ search:'字'.repeat(61) }, { type:'query',metatype:TitleMembersQuery })).rejects.toMatchObject({ status:400 })
+  await expect(pipe.transform({ order:'newest' }, { type:'query',metatype:JoinQueueQuery })).resolves.toMatchObject({order:'newest'})
+  await expect(pipe.transform({ order:'desc' }, { type:'query',metatype:JoinQueueQuery })).rejects.toMatchObject({status:400})
   const many = { ids: [], targets: Array(101).fill({ memberId: target, revision: '' }), version: 1 }
   await expect(pipe.transform(many, { type: 'body', metatype: Appointment })).rejects.toMatchObject({ status: 400 })
 })
@@ -63,7 +69,7 @@ it('uses the same community and literal search before pagination and applies qua
     [{ id: 'b', group, name: '理事' }, { id: 'a', group, name: '秘书长' }]])
   const result = await f.work.page(group, { ...page, section: 'members.list', search: '  %_ ', qualification: 'registered' })
   expect(result).toMatchObject({ total: 5, registered: 3, hasMore: true, items: [
-    { id: target, titles: ['南湾·秘书长','南湾·理事'], cells: ['A%_10','陈晓','正式在册','南湾·秘书长、南湾·理事'] },
+    { id: target, titleNames:['秘书长','理事'], titles: ['南湾·秘书长','南湾·理事'], cells: ['A%_10','陈晓','正式在册','南湾·秘书长、南湾·理事'] },
   ] })
   const count = f.conditions[4]!, rows = f.conditions[5]!
   expect(count.sql).toContain('LOCATE(')
@@ -84,14 +90,112 @@ it('keeps member targeting within the granted section without leaking titles int
   expect(f.conditions[4]!.params.at(-1)).toBe(target)
   const restricted = fixture(grant('members.list'))
   await expect(restricted.work.page(group, { ...page, section: 'members.profile', target })).rejects.toMatchObject({ status: 403 })
-  const register = fixture([...grant('members.register'), [item]])
+  const register = fixture([...grant('members.register'), [item], []])
   const action = await register.work.page(group, { ...page, section: 'members.register', target })
   expect(action.items[0]?.titles).toBeUndefined()
+  expect(action.items[0]?.titleNames).toBeUndefined()
+  expect(action.items[0]?.pending).toBe(false)
   expect(register.conditions[4]!.params.slice(-2)).toEqual([target, false])
   const exported = fixture([...grant('members.list', 'members.export'), [item]])
   const table = await exported.work.page(group, { ...page, section: 'members.list', download: true })
   expect(table.items[0]?.titles).toBeUndefined()
+  expect(table.items[0]?.titleNames).toBeUndefined()
   expect(table.total).toBeUndefined()
+})
+
+it('identifies the authenticated desktop member even with no visible groups, keeping the mobile response unchanged',async()=>{
+  const f=fixture([[],[]])
+  await expect(f.account.list(page,desktop)).resolves.toEqual({actorId:actor,items:[],hasMore:false})
+  await expect(f.account.list(page)).resolves.toEqual({items:[],hasMore:false})
+})
+
+it.each(['members.profile','members.register','members.remove','members.revoke'] as const)(
+  'limits %s totals to the same permitted population as its list',async section=>{
+    const f=fixture([...grant(section),[{total:2,registered:section==='members.revoke'?2:0}],[]])
+    const result=await f.work.page(group,{...page,section,search:' %_ '})
+    expect(result.total).toBe(2)
+    const scope=f.conditions[4]!
+    expect(scope.params).toContain(group)
+    expect(scope.params.slice(-3)).toContain('%_')
+    if (section!=='members.profile') expect(scope.params.at(-1)).toBe(section==='members.revoke')
+    expect(f.conditions[5]?.params).toEqual(scope.params)
+  })
+
+it('links only to an authorized current in-community application on a single-member request',async()=>{
+  const item={id:target,registered:false}
+  const paid={id:other,mode:'paid'}
+  const lookup={...page,section:'members.list' as const,target}
+  const limited=fixture([...grant('members.list','members.remove','members.free'),[item],[],[paid]])
+  const blocked=(await limited.work.page(group,lookup)).items[0]!
+  expect(blocked.pending).toBe(true)
+  expect(blocked.pendingSection).toBeUndefined()
+  expect(blocked.pendingId).toBeUndefined()
+  expect(limited.conditions.at(-1)?.params).toEqual([group,target,true,'pending_review'])
+  const wrongType=fixture([...grant('members.list','members.free'),[item],[],[paid]])
+  expect((await wrongType.work.page(group,lookup)).items[0]?.pending).toBeUndefined()
+  const reviewer=fixture([...grant('members.list','fees.review'),[item],[],[paid]])
+  expect((await reviewer.work.page(group,lookup)).items[0]).toMatchObject({pending:true,pendingId:other,pendingSection:'fees.review'})
+  const otherCommunity=fixture([...grant('members.list','fees.review'),[]])
+  expect((await otherCommunity.work.page(group,lookup)).items).toEqual([])
+})
+
+it('exposes only the admission preview, distinguishing capacity, missing subscription, and automatic title disabled',async()=>{
+  const term={id:'term',start:'2000-01-01',end:'2099-12-31',months:1,base:10,extra:1}
+  const input={...page,section:'members.free' as const,target}
+  const request={id:target,amount:0}
+  for(const used of [10,11,12]){
+    const f=fixture([[{id:term.id}],[{used}],[term],[],office,[],[{permissions:[input.section]}],[request],[{automatic:true,name:'理事'}]])
+    const result=await f.work.page(group,input)
+    expect(result).toMatchObject({seatFull:used>=11,defaultTitle:'理事'})
+    expect(result).not.toHaveProperty('current')
+    expect(result).not.toHaveProperty('used')
+  }
+  const legacy=fixture([...grant(input.section),[request],[{automatic:false,name:'理事'}]])
+  const result=await legacy.work.page(group,input)
+  expect(result.seatFull).toBeUndefined()
+  expect(result.defaultTitle).toBe('')
+  const existing=fixture([...grant(input.section),[{...request,registered:true}],[{automatic:true,name:'会员'}]])
+  expect((await existing.work.page(group,input)).items[0]?.alreadyRegistered).toBe(true)
+})
+
+it('shows only the catalog revision to assignment clients and reserves settings for desktop chairs',async()=>{
+  const rule={version:6,shortName:'南湾',automatic:true,defaultId:other,scope:'private',circle:false}
+  const row={id:target,name:'秘书长',sort:60,active:true}
+  const chair=[{appointedAt:new Date(0)}]
+  const result=[[rule],[{total:1}],[row]]
+  const delegate=fixture([...grant('members.title'),...result])
+  const mobileChair=fixture([[],office,chair,...result])
+  const expected={items:[row],hasMore:false,total:1,settings:{version:6}}
+  await expect(delegate.titles.catalog(group,page,desktop)).resolves.toStrictEqual(expected)
+  await expect(mobileChair.titles.catalog(group,page)).resolves.toStrictEqual(expected)
+  expect(mobileChair.conditions.at(-1)?.params).toEqual([group,true])
+  const manager=fixture([[],office,chair,...result,[{id:other,name:'会员'}]])
+  await expect(manager.titles.catalog(group,page,desktop)).resolves.toMatchObject({settings:rule,defaultName:'会员'})
+})
+
+it('scopes title counts, literal search, and usage flags to the authorized community and role',async()=>{
+  const rule={version:3}
+  const assignment=fixture([...grant('members.title'),[rule],[{total:4}],[]])
+  expect(await assignment.titles.roster(group,{...page,search:' %_ '})).toMatchObject({total:4,items:[]})
+  expect(assignment.conditions[5]?.params).toEqual([group,true,'%_','%_'])
+  expect(assignment.conditions[6]?.params).toEqual(assignment.conditions[5]?.params)
+  const delegate=fixture([...grant('members.title'),[rule],[{total:4}],[]])
+  expect((await delegate.titles.catalog(group,page,desktop)).total).toBe(4)
+  expect(delegate.conditions[5]?.params).toEqual([group,true])
+  expect(delegate.select.mock.calls.at(-1)?.[0]).not.toHaveProperty('inUse')
+  const chair=[{appointedAt:new Date(0)}]
+  const directory=fixture([[],office,chair,[rule],[{total:5}],[]])
+  expect((await directory.titles.catalog(group,page,desktop)).total).toBe(5)
+  expect(directory.conditions[4]?.params).toEqual([group])
+  const inUse=directory.select.mock.calls.at(-1)![0]!.inUse!
+  expect(new MySqlDialect().sqlToQuery(inUse).params).toEqual([group])
+  const denied=fixture([...grant('members.title'),[],[]])
+  await expect(denied.titles.history(group,page,desktop)).rejects.toMatchObject({status:403})
+  const history=fixture([[],office,chair,[],office,[rule],[{total:1}],
+    [{id:'event',name:'张华',number:'U100',localNumber:'A20',action:'title.assign',details:{},time:new Date(0)}]])
+  const result=await history.titles.history(group,page,desktop)
+  expect(result).toMatchObject({total:1,items:[{name:'张华 U100',displayName:'张华',number:'A20',action:'调整身份'}]})
+  expect(history.conditions.at(-1)?.params).toEqual([group,'title.enroll','title.revoke','title.assign'])
 })
 
 it.each([['members.free','free'],['fees.review','paid']] as const)('restricts counts and ids to active pending %s applications', async (section,mode) => {
@@ -105,6 +209,18 @@ it.each([['members.free','free'],['fees.review','paid']] as const)('restricts co
   expect(one.conditions[4]?.params).toEqual([...expected,target])
   const denied = fixture(grant(mode === 'free' ? 'fees.review' : 'members.free'))
   await expect(denied.work.page(group, { ...page,section,target })).rejects.toMatchObject({ status: 403 })
+})
+
+it('flags own applications for review without disclosing the internal applicant id',async()=>{
+  const request={id:target,applicant:actor,createdAt:new Date(0),amount:50}
+  const join=fixture([...grant('members.join'),[request]])
+  const item=(await join.admission.queue(group,{...page,target})).items[0]!
+  expect(item.ownApplication).toBe(true)
+  expect(item).not.toHaveProperty('applicant')
+  const fee=fixture([...grant('fees.review'),[request],[]])
+  const row=(await fee.work.page(group,{...page,section:'fees.review',target})).items[0]!
+  expect(row.ownApplication).toBe(true)
+  expect(row).not.toHaveProperty('applicant')
 })
 
 it('distinguishes pending join applications from registration and limits a title lookup to enrolled people', async () => {

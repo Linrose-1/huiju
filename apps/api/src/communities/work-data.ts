@@ -1,5 +1,5 @@
 import { displayTime } from './board-period.js'
-import { groupLabels } from './title-display.js'
+import { groupLabels, identityLines } from './title-display.js'
 import { and, count, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { activities as a, registrationQuestions as questions } from '../database/schema/activities.js'
@@ -9,6 +9,7 @@ import { activityComments, activityReviews } from '../database/schema/feedback.j
 import { members as m } from '../database/schema/members.js'
 import { communityMembers as cm, communityMembershipApplications as apps, communityMembershipFees as fees } from '../database/schema/communities.js'
 import { joinSources as sources } from '../database/schema/community-admission.js'
+import { titleRules, titles } from '../database/schema/titles.js'
 import { currentCommunityMember } from '../flow/community-scope.js'
 import { readPaymentQr } from '../flow/community-payment-qr.js'
 import { stale } from '../flow/office-membership.js'
@@ -63,7 +64,22 @@ async function engagement(tx:Tx,id:string,input:WorkInput):Promise<WorkPage> {
     items:rows.slice(0,input.limit).map(r=>item(r.id,[r.number,r.name,r.total,r.last]))}
 }
 
-export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[],viewer:string):Promise<WorkPage> {
+async function includePending(tx:Tx,id:string,row:WorkRow,registered:boolean,rights:string[]) {
+  const mayChange=registered ? rights.includes('members.revoke') : rights.includes('members.register') || rights.includes('members.remove')
+  if (!mayChange && !rights.includes('members.free') && !rights.includes('fees.review')) return
+  const [request]=await tx.select({id:apps.id,mode:apps.mode}).from(apps).where(and(
+    eq(apps.communityId,id),eq(apps.memberId,row.id),eq(apps.current,true),eq(apps.status,'pending_review'))).limit(1)
+  if (mayChange) row.pending=!!request
+  if (!request) return
+  const section=request.mode==='free'?'members.free':'fees.review'
+  if (rights.includes(section)) {
+    row.pending=true
+    row.pendingId=request.id
+    row.pendingSection=section
+  }
+}
+
+export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[],viewer:string,seatFull?:boolean):Promise<WorkPage> {
   const {section:s,offset,limit} = input
   const page = (columns:string[],rows:WorkRow[],note?:string)=>({columns,items:rows.slice(0,limit),hasMore:rows.length>limit,note})
   const activity = and(eq(a.communityId,id),ne(a.lifecycle,'draft'))
@@ -96,27 +112,34 @@ export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[],v
       const match = and(membership, term
         ? sql`(LOCATE(${term}, ${cm.userNumber}) > 0 OR LOCATE(${term}, ${m.displayName}) > 0)`
         : undefined)
-      const [counts] = s==='members.list' && !input.target && !input.download
+      const permitted = action?eq(cm.isRegistered,action==='revoke'):undefined
+      const [counts] = !input.target && !input.download
         ? await tx.select({total:count(),registered:sql`COALESCE(SUM(${cm.isRegistered}),0)`.mapWith(Number)})
-          .from(cm).innerJoin(m,eq(m.id,cm.memberId)).where(match)
+          .from(cm).innerJoin(m,eq(m.id,cm.memberId)).where(and(match,permitted))
         : []
       const rows = await tx.select({id:m.id,name:m.displayName,number:cm.userNumber,registered:cm.isRegistered,
         ...(profile?{account:m.memberNumber,industry:m.industry}:{}),...(contact?{phone:m.boundPhone}:{})})
         .from(cm).innerJoin(m,eq(m.id,cm.memberId)).where(and(match,
           input.target?eq(cm.memberId,input.target):undefined,
-          action?eq(cm.isRegistered,action==='revoke'):undefined,
+          permitted,
           input.qualification?eq(cm.isRegistered,input.qualification==='registered'):undefined))
         .orderBy(cm.sequenceNo).limit(limit+1).offset(offset)
       const showTitles = !action && !input.download
-      const labels = showTitles ? await groupLabels(tx,viewer,rows.map(r=>r.id),[id]) : new Map<string,string[]>()
+      const lines = showTitles ? (await identityLines(tx,viewer,rows.map(r=>r.id),[id])).items : []
+      const labels = new Map(lines.map(line=>[line.memberId,line]))
       const columns = ['会员编号','名称','资格',...labels.size?['身份（主要在前）']:[],...profile?['用户编号','行业']:[],...contact?['绑定电话']:[]]
       const results = rows.map(r=>{
-        const titles = labels.get(id+'/'+r.id)
-        const row = item(r.id,[r.number,r.name,r.registered?'正式在册':'普通成员',...labels.size?[titles?.join('、')]:[],
+        const line = labels.get(r.id)
+        const full = line?.names.map(name=>line.label+'·'+name)
+        const row = item(r.id,[r.number,r.name,r.registered?'正式在册':'普通成员',...labels.size?[full?.join('、')]:[],
           ...profile?[r.account,r.industry]:[],...contact?[r.phone]:[]],action)
-        if (showTitles) row.titles = titles ?? []
+        if (showTitles) {
+          row.titles = full ?? []
+          row.titleNames = line?.names ?? []
+        }
         return row
       })
+      if (input.target && !input.download && results[0]) await includePending(tx,id,results[0],rows[0]!.registered,rights)
       return {...page(columns,results),...counts}
     }
     case 'members.free': case 'fees.review': case 'fees.follow': case 'fees.ledger': {
@@ -124,14 +147,26 @@ export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[],v
       const scope = and(eq(apps.communityId,id),eq(apps.mode,free?'free':'paid'),review || follow ? eq(apps.current,true):undefined,
         review?eq(apps.status,'pending_review'):undefined)
       const [counts] = review && !input.target ? await tx.select({total:count()}).from(apps).where(scope) : []
-      const rows = await tx.select({id:apps.id,name:m.displayName,number:m.memberNumber,status:apps.status,at:apps.createdAt,
-        ...follow?{}:{amount:apps.amountCents}}).from(apps).innerJoin(m,eq(m.id,apps.memberId))
+      const query = tx.select({id:apps.id,name:m.displayName,number:m.memberNumber,status:apps.status,at:apps.createdAt,
+        ...review?{registered:cm.isRegistered,applicant:apps.memberId}:{},...follow?{}:{amount:apps.amountCents}}).from(apps).innerJoin(m,eq(m.id,apps.memberId))
+      // A legacy roster manager may already have enrolled the applicant while the request was pending.
+      const rows = await (review?query.leftJoin(cm,and(eq(cm.communityId,apps.communityId),eq(cm.memberId,apps.memberId))):query)
         .where(and(scope,review && input.target?eq(apps.id,input.target):undefined))
         .orderBy(desc(apps.createdAt),apps.id).limit(limit+1).offset(offset)
-      const result = page(['用户编号','名称','申请时间','状态',...follow?[]:['申请金额（元）']],rows.map(r=>item(r.id,
-        [r.number,r.name,r.at,r.status==='approved'?'已核准':r.status==='rejected'?'未通过':free?'待审核':'待核对',...follow?[]:[currency(r.amount!)]],review?free?'free':'paid':undefined)),
+      const result = page(['用户编号','名称','申请时间','状态',...follow?[]:['申请金额（元）']],rows.map(r=>{
+        const row=item(r.id,[r.number,r.name,r.at,r.status==='approved'?'已核准':r.status==='rejected'?'未通过':free?'待审核':'待核对',
+          ...follow?[]:[currency(r.amount!)]],review?free?'free':'paid':undefined)
+        if (review && r.registered) row.alreadyRegistered=true
+        if (review && r.applicant===viewer) row.ownApplication=true
+        return row
+      }),
         follow?'仅含已有收费申请。到期及续费暂无记录来源':s==='fees.ledger'?'申请金额不代表实际到账':'')
-      return {...result,...counts}
+      if (!review || !rows.length) return {...result,...counts}
+      const [rule]=await tx.select({automatic:titleRules.automatic,name:titles.name}).from(titleRules)
+        .leftJoin(titles,and(eq(titles.communityId,titleRules.communityId),eq(titles.id,titleRules.defaultId),eq(titles.active,true)))
+        .where(eq(titleRules.communityId,id))
+      const defaultTitle=rule?.automatic===false?'':rule?.name??undefined
+      return {...result,...counts,seatFull,defaultTitle}
     }
     case 'fees.settings': {
       const [fee] = await tx.select().from(fees).where(eq(fees.communityId,id))

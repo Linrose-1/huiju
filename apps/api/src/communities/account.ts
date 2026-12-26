@@ -78,7 +78,7 @@ export class OfficeAccount {
       .orderBy(desc(sql`${chairs.memberId} IS NOT NULL OR JSON_LENGTH(${delegates.permissions}) > 0`),
         desc(chairs.appointedAt),desc(delegates.appointedAt),offices.communityId)
       .limit(query.limit + 1).offset(query.offset)
-    return { items: rows.slice(0, query.limit).map(({ ownerId, confirmed, registered, chairAt, role, revision, permissions, ...item }) =>
+    return { ...(deskToken(header) ? {actorId:memberId} : {}), items: rows.slice(0, query.limit).map(({ ownerId, confirmed, registered, chairAt, role, revision, permissions, ...item }) =>
       ({ ...item, role:role ?? 'chair', revision:revision ?? chairAt!.toISOString(), permissions:permissions ?? permissionKeys, owner: ownerId === memberId, joined: Boolean(registered || confirmed), registered: !!registered })), hasMore: rows.length > query.limit }
   }
 

@@ -36,25 +36,25 @@ export class WorkService {
   constructor(private readonly database:FlowDatabase,private readonly accounts:OfficeAccount,private readonly membership:PaidMembershipService,
     private readonly circle:CircleService,private readonly activity:ActivityModerationService,private readonly feedback:FeedbackService) {}
   private async run<T>(id:string,header:string|undefined,need:string,write:boolean,
-    fn:(tx:Tx,actor:string,rights:string[])=>Promise<T>) {
+    fn:(tx:Tx,actor:string,rights:string[],seatFull?:boolean)=>Promise<T>) {
     const actor=await this.accounts.actor(header)
     return this.database.db.transaction(async tx=>{
       if (write) await lockOffice(tx,id)
       const grant=await authority(tx,id,actor,need)
-      return fn(tx,actor,grant.permissions)
+      return fn(tx,actor,grant.permissions,grant.seatFull)
     })
   }
   page(id:string,input:WorkInput,header?:string) {
     const {section,download}=input
     const need=section==='registrations'?'activity.roster':section==='reviews'?'activity.feedback':section
-    return this.run(id,header,need,false,async (tx,memberId,rights)=>{
+    return this.run(id,header,need,false,async (tx,memberId,rights,seatFull)=>{
       if (input.format && (!download || !deskToken(header))) return denied()
       if (download) {
         const extra=downloadRights[section]
         if (!extra || !rights.includes(extra)) return denied()
         await record(tx,{memberId},'data.export',{section,offset:input.offset,activity:input.activity},id)
       }
-      if(!input.format) return workData(tx,id,input,rights,memberId)
+      if(!input.format) return workData(tx,id,input,rights,memberId,seatFull)
       const page=await workData(tx,id,{...input,offset:0,limit:10000},rights,memberId)
       if(page.hasMore) return fail('BOARD_EXPORT_SIZE','超过一万条，请缩小导出范围')
       if(input.expected && JSON.stringify(page.columns)!==JSON.stringify(input.expected)) return stale()

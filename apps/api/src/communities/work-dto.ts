@@ -27,9 +27,15 @@ export class WorkAction extends ProofInput {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) reason?:string
 }
 export class WorkRow {
+  @ApiPropertyOptional({description:'在册申请由当前审核人本人发起，不可自审'}) ownApplication?:boolean
   @ApiProperty() id!:string
   @ApiProperty({type:[String]}) cells!:string[]
   @ApiPropertyOptional({type:[String],description:'本群可见职务，包含社群简称，主职在前'}) titles?:string[]
+  @ApiPropertyOptional({type:[String],description:'本群可见职务原名，主职在前'}) titleNames?:string[]
+  @ApiPropertyOptional({description:'指定会员有待审在册申请，办理资格变更前须先处理'}) pending?:boolean
+  @ApiPropertyOptional({description:'本人有权审核的待审在册申请 ID'}) pendingId?:string
+  @ApiPropertyOptional({enum:['members.free','fees.review']}) pendingSection?:'members.free'|'fees.review'
+  @ApiPropertyOptional({description:'待审申请人已经在册，本次核准不重复占用名额或改动现任职务'}) alreadyRegistered?:boolean
   @ApiPropertyOptional({enum:[...operations,'open']}) action?:typeof operations[number]|'open'
 }
 export class WorkPage {
@@ -39,6 +45,8 @@ export class WorkPage {
   @ApiProperty() hasMore!:boolean
   @ApiPropertyOptional({description:'资格筛选前匹配的会员总数，或本项审核的待处理总数'}) total?:number
   @ApiPropertyOptional({description:'资格筛选前匹配的正式在册人数'}) registered?:number
+  @ApiPropertyOptional({description:'在册审核时的名额已满提示，审批时重新核验'}) seatFull?:boolean
+  @ApiPropertyOptional({description:'在册审核通过后自动设置的职务原名，空串表示不自动设置'}) defaultTitle?:string
   @ApiPropertyOptional() note?:string
   @ApiPropertyOptional() qr?:string
 }

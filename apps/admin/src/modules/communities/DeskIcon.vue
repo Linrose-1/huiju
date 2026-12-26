@@ -1,5 +1,7 @@
 <script setup lang="ts">
 const paths = {
+  close:'M5 5l14 14M5 19 19 5',
+  download:'M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5',
   office: 'M2 8l10-6 10 6H2Zm1 11h18M2 22h20M5 11v5m5-5v5m5-5v5m4-5v5',
   bolt: 'M14 2 4 14h7l-1 8 10-13h-7Z',
   badge: 'M7 3h10q3 0 3 3v12q0 3-3 3H7q-3 0-3-3V6q0-3 3-3Zm1 5h8m-8 4h8m-8 4h4',

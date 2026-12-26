@@ -1,0 +1,483 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>有聚点 · 社群管理后台｜第二批交互线框</title><style>*{box-sizing:border-box}body{margin:0;color:#192e32;background:#e7eeeb;font-family:"Segoe UI","Microsoft YaHei",sans-serif;font-size:16px;--g:#155945;--e:#d8e3df;--m:#576b70;--p:#e9f3ef;--i:#192e32;--red:#974434}button,input,select,textarea{font:inherit;color:inherit}button,select,[data-go]{cursor:pointer}button{border:0;background:none;padding:0}button:disabled{cursor:default;color:#98a6a5}button:focus-visible,[data-go]:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #76a995;outline-offset:2px}input[type=checkbox],input[type=radio]{accent-color:var(--g);height:17px;width:17px;margin:0;cursor:pointer}h1,h2,h3,p{margin:0}h1{font-size:29px;letter-spacing:-.6px}h2{font-size:20px}h3{font-size:17px}small,.sub{color:var(--m);font-size:14px;line-height:1.65}b,strong{font-weight:600}p{line-height:1.75}svg{display:block;flex-shrink:0}#board{position:relative;width:1440px;height:900px;overflow:hidden;background:#f5f8f7;transform-origin:top left}#box{margin:auto;overflow:hidden;box-shadow:0 4px 25px #12372b10}#review{max-width:1488px;margin:auto;padding:18px 24px 22px}#bar,#bar nav,.row,.split,.head,.title,.bar,.btn,.linkbtn,.face,.chip,.item,.person,.pager,.tools,.tabs,.seg,.tag,.label,.filter,.tick,.tip{display:flex;align-items:center;gap:12px}#bar{flex-wrap:wrap;margin:0 0 16px;gap:9px}#bar>strong{margin-right:auto;font-size:17px}#bar nav{gap:3px;flex-wrap:wrap}#bar button,#bar select{padding:9px 13px;border-radius:6px;font-size:14px}#bar .on{color:white;background:var(--g)}#bar select{max-width:100%;background:white;border:1px solid var(--e)}#help{display:flex;align-items:baseline;gap:15px;padding:15px 1px 4px;line-height:1.6;flex-wrap:wrap;font-size:15px}#help span{color:#38524b}#help small{margin-left:auto}#board .screen{position:absolute;inset:0}#board .link:hover text{fill:#10815a;text-decoration:underline}#board .link:focus{outline:none}#board .link:focus-visible text{text-decoration:underline}main{position:absolute;left:264px;top:92px;right:32px;bottom:28px}main>.head{height:42px;justify-content:space-between}.head>div,.head>.row{gap:18px}.tabs{height:55px;border-bottom:1px solid var(--e);gap:36px;margin-top:8px}.tabs button{display:flex;gap:8px;align-items:center;height:100%;position:relative;font-size:17px;color:#4f636a}.tabs .on{font-weight:650;color:var(--g)}.tabs .on:after{content:'';position:absolute;bottom:-1px;height:3px;border-radius:2px;left:0;right:0;background:var(--g)}.dot{border-radius:10px;display:inline-flex;align-items:center;justify-content:center;background:#e2ede8;color:#165944;min-width:23px;height:21px;font-size:14px;font-weight:600;padding:0 6px}.tabs button:hover,.linkbtn:hover,.text:hover{color:#298766}.btn,.linkbtn,.person,.face,.item,.tick,.split,.seg,.pager,.tools{flex-shrink:0}.btn,.linkbtn{gap:8px;white-space:nowrap;font-weight:500;justify-content:center}.btn{border:1px solid #c9d9d4;color:var(--g);background:white;padding:0 18px;height:40px;border-radius:6px;font-size:15px}.btn:hover:not(:disabled){background:var(--p);border-color:#85ab9d}.btn.primary{background:var(--g);border-color:var(--g);color:white}.btn.primary:hover:not(:disabled){background:#0f4938}.btn:disabled{background:#f2f5f4;border-color:#dce4e1;color:#859693}.linkbtn,.text{color:var(--g);font-size:15px}.danger{color:var(--red)}.btn.danger{border-color:#e3cbc5}.btn.stop{background:var(--red);border-color:var(--red);color:white}.btn.stop:hover:not(:disabled){background:#803629}.split{justify-content:space-between}.card{background:#fff;border:1px solid var(--e);border-radius:10px;overflow:hidden}.body{margin-top:21px;height:654px}.bar{justify-content:space-between;padding:0 22px;height:83px}.seg{gap:0}.seg button{font-weight:500;padding:10px 17px;color:#475e61;font-size:15px;border:1px solid #cedbd7;margin-right:-1px;line-height:18px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}.seg button.on{z-index:1;background:var(--p);color:var(--g);border-color:#7aa291;font-weight:650}.seg button:hover{background:#f3f8f6}.seg b{margin-left:9px;font-size:16px}.filter,input:not([type=checkbox]):not([type=radio]),textarea,select{height:40px;border:1px solid #cddad6;border-radius:6px;background:white;padding:0 13px;color:var(--i);font-size:15px}input::placeholder,textarea::placeholder{color:#718487}.filter{gap:8px;padding-right:5px;width:290px}.filter:focus-within{border-color:#69a48f}.filter input:not([type=checkbox]):not([type=radio]){background:none;border:0;outline:0;width:100%;height:36px;padding:0}.tools{gap:10px}.grid{display:grid;align-items:center;padding:0 24px;gap:10px;border-top:1px solid #e4ece9;font-variant-numeric:tabular-nums}.grid.th{background:#f5f8f7;color:#53676b;font-size:14px;font-weight:500;height:46px;border-top:1px solid var(--e)}.grid.tr{height:57px;font-size:15px;width:100%;text-align:left}.grid.tr[data-go]:hover,.grid.tr.act,.item.chosen,.item:hover{background:#eef6f2}.grid.tr.act,.item.chosen{box-shadow:inset 3px 0 var(--g)}.tr b{font-size:16px}.face{width:34px;height:34px;border-radius:50%;background:#ebf2ef;border:1px solid #dce8e2;color:#2e5e4e;justify-content:center;font-weight:600}.large{height:56px;width:56px;font-size:23px}.tag,.chip{font-size:14px;display:inline-flex;gap:6px;line-height:24px;padding:1px 10px;background:var(--p);color:var(--g);border-radius:5px;justify-self:start;max-width:100%}.grey{color:#57696e;background:#eff2f2}.chip{border:1px solid var(--e);background:#fff;color:#354e50}.tag.off{color:#805339;background:#f8f1eb}.pager{justify-content:flex-end;gap:8px;height:66px;padding:0 22px;border-top:1px solid var(--e);font-size:14px;color:var(--m)}.pager button{border:1px solid var(--e);min-width:32px;height:32px;border-radius:5px;padding:0 6px}.pager button.on{background:var(--p);color:var(--g);border-color:#7ca998}.pager>span{margin-right:auto}.pager button:hover:not(:disabled){border-color:var(--g)}.filler{min-height:454px}.empty{color:var(--m);display:grid;place-content:center;height:290px;text-align:center;justify-items:center;gap:18px}.muted{color:var(--m)}.text{display:inline-flex;align-items:center;gap:7px}.tip{align-items:flex-start;gap:11px;line-height:1.65;color:#335b50;font-size:15px;background:#f0f6f3;padding:14px 17px;border-radius:7px}.tip svg{margin-top:3px}.tip.warn{color:#764734;background:#f9f2ec}.label{font-size:14px;color:var(--m);line-height:1.65}.title{font-weight:650;font-size:20px}.fields{display:grid;grid-template-columns:122px 1fr;gap:17px 12px;font-size:16px}.fields>span{color:var(--m);font-size:15px}.fields>div{min-width:0;overflow-wrap:anywhere}.panel{padding:24px}.pophead{padding:0 28px;height:76px;border-bottom:1px solid var(--e)}.mask{position:absolute;inset:0;background:#162e292b;z-index:5}.drawer{position:absolute;z-index:7;width:555px;right:0;top:0;bottom:0;background:white;box-shadow:-8px 0 30px #0a291611;display:flex;flex-direction:column}.content{padding:0 30px;flex:1;overflow:auto}.content section{padding:25px 0 28px;border-bottom:1px solid var(--e)}.content section:last-child{border:none}.content h3{margin-bottom:19px}.foot{height:80px;display:flex;align-items:center;justify-content:flex-end;padding:0 28px;gap:12px;border-top:1px solid var(--e)}.name{font-size:23px;font-weight:650}.modal{position:absolute;width:536px;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:12px;box-shadow:0 18px 60px #102e2921;background:white;z-index:12;overflow:hidden}.modal .pophead{height:68px}.modal .inner{display:grid;gap:20px;padding:24px 28px 27px}.modal .foot{height:74px}.modal textarea{display:block;padding:12px 14px;width:100%;height:106px;resize:none;line-height:1.7}.tick{cursor:pointer}.tick input{flex-shrink:0}.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.opts .tick{border:1px solid var(--e);border-radius:6px;font-size:15px;padding:12px}.opts .tick.chosen{color:var(--g);border-color:#9ebfb2;background:#f0f7f4}.chosenlist{margin:15px 0 0}.assigned{height:51px;border-bottom:1px solid #e2ece8;display:flex;gap:14px;align-items:center}.assigned strong{margin-right:auto}.scroll{overflow:auto;min-height:0}.queue{display:grid;grid-template-columns:400px 1fr;gap:19px;height:574px}.queue article{display:flex;flex-direction:column}.sectionbar{padding:0 24px;height:65px;border-bottom:1px solid var(--e);flex-shrink:0}.item{gap:12px;width:100%;text-align:left;padding:20px 23px;border-bottom:1px solid var(--e)}.item p{margin-top:4px;color:var(--m);font-size:14px;line-height:1.5}.item>.face{width:40px;height:40px}.item .sub{margin-left:auto}.item.chosen b{color:var(--g)}.application{padding:22px 26px;flex:1;display:flex;flex-direction:column;gap:23px}.application .fields{gap:15px 13px}.application .footnote{margin-top:auto}.proof{height:92px;display:flex;align-items:center;padding:12px 15px;border:1px solid var(--e);border-radius:7px;gap:14px}.proof .linkbtn{margin-left:auto}.sig{display:flex;align-items:center;justify-content:center;background:#edf3f1;color:#487366;border-radius:5px;width:60px;height:66px}.stat{flex:1;border-right:1px solid var(--e);padding:3px 25px}.stat:last-child{border:none}.stat b{font-size:28px;display:block;margin-top:8px}.linkbox{display:grid;gap:14px}.toast{position:absolute;top:82px;z-index:20;background:#163d31;border-radius:7px;left:50%;transform:translateX(-50%);color:white;padding:13px 24px;box-shadow:0 5px 15px #13352512}.toast:empty{display:none}#board .nudge{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:#fff;padding:14px 17px;border-radius:7px;border:1px solid var(--e);box-shadow:0 4px 26px #17382b11}.stack{display:grid;gap:17px}.formfield{display:flex;flex-direction:column;gap:9px;font-weight:500;font-size:15px}.formfield select{width:100%}.divider{height:1px;background:var(--e)}.callout{border:1px solid var(--e);border-radius:8px;overflow:hidden}.callout>.split,.callout>.row{padding:14px 17px}.callout p{background:#f5f8f7;padding:15px 17px;line-height:1.65;color:#405b56;font-size:15px}.append{margin-left:auto}.green{color:var(--g)}.x{width:32px;height:32px;display:grid;place-items:center;border-radius:6px;color:var(--m)}.x:hover{background:#f1f5f3}.nowrap{white-space:nowrap}@media(max-width:820px){#review{padding:12px 8px}#bar{gap:5px}#bar nav{order:4;width:100%}#bar button,#bar select{font-size:13px;padding:7px 9px}#help small{margin:0}#help{gap:6px}}@media print{#review{padding:0}#bar,#help{display:none}#box{box-shadow:none}}
+</style></head><body><div id="review"><div id="bar"><strong>有聚点　/　社群后台　·　第二批线框</strong><nav></nav><select aria-label="补充场景" id="scenes"></select><button data-go="ops">从看板进入</button><button data-go="preset.members">重置演示</button></div><div id="box"><div id="board"></div></div><div id="help"></div></div><script>(()=>{const logo="<title>有聚点 横版标志</title><g transform=\"translate(20 15) scale(.86)\"><g fill=\"#15533F\"><path d=\"M86 139 C76 130 78 105 83 86 C96 36 143 12 200 12 C257 12 304 36 317 86 C322 105 324 130 314 139 C301 150 280 149 272 132 C259 103 234 92 200 92 C166 92 141 103 128 132 C120 149 99 150 86 139 Z\"/><path d=\"M78 171 C94 160 112 162 118 178 C125 195 113 213 109 230 C103 257 113 282 138 293 C154 300 174 297 181 315 C190 337 175 358 154 367 C116 383 70 369 39 340 C7 310 -3 267 7 228 C15 201 44 181 78 171 Z\"/><path d=\"M78 171 C94 160 112 162 118 178 C125 195 113 213 109 230 C103 257 113 282 138 293 C154 300 174 297 181 315 C190 337 175 358 154 367 C116 383 70 369 39 340 C7 310 -3 267 7 228 C15 201 44 181 78 171 Z\" transform=\"translate(400 0) scale(-1 1)\"/><circle cx=\"200\" cy=\"204\" r=\"44\"/></g></g><g transform=\"translate(400 72)\"><path fill=\"#15533F\" fill-rule=\"evenodd\" d=\"M671.600,7.700 L671.600,7.700 Q673.000,7.000 674.565,7.000 L689.435,7.000 Q691.000,7.000 692.400,7.700 L693.600,8.300 Q695.000,9.000 695.700,10.400 L696.300,11.600 Q697.000,13.000 697.000,14.565 L697.000,33.000 Q697.000,36.000 700.000,36.000 L784.250,36.000 Q786.000,36.000 787.400,37.050 L788.600,37.950 Q790.000,39.000 790.109,40.747 L790.860,52.763 Q791.000,55.000 789.250,56.400 L787.750,57.600 Q786.000,59.000 783.759,59.000 L700.000,59.000 Q697.000,59.000 697.000,62.000 L697.000,78.000 Q697.000,81.000 700.000,81.000 L766.000,81.000 Q769.000,81.000 771.622,82.457 L775.378,84.543 Q778.000,86.000 779.025,88.819 L780.975,94.181 Q782.000,97.000 782.000,100.000 L782.000,152.114 Q782.000,155.000 781.300,157.800 L780.663,160.348 Q780.000,163.000 778.250,165.100 L776.207,167.552 Q775.000,169.000 773.250,169.700 L771.750,170.300 Q770.000,171.000 768.115,171.000 L610.000,171.000 Q607.000,171.000 604.542,169.280 L598.773,165.241 Q597.000,164.000 596.475,161.900 L596.025,160.100 Q595.500,158.000 595.500,155.835 L595.500,94.000 Q595.500,91.000 597.353,88.641 L599.353,86.096 Q601.000,84.000 603.450,82.950 L605.550,82.050 Q608.000,81.000 610.666,81.000 L664.000,81.000 Q667.000,81.000 667.000,78.000 L667.000,14.565 Q667.000,13.000 667.700,11.600 L668.300,10.400 Q669.000,9.000 670.400,8.300 Z M91.818,12.757 L91.818,12.757 Q93.000,10.000 96.000,10.000 L110.959,10.000 Q113.000,10.000 114.750,11.050 L116.470,12.082 Q118.000,13.000 118.350,14.750 L118.650,16.250 Q119.000,18.000 118.275,19.631 L111.256,35.423 Q111.000,36.000 111.350,36.525 L111.650,36.975 Q112.000,37.500 112.631,37.500 L233.000,37.500 Q236.000,37.500 238.359,39.353 L240.641,41.147 Q243.000,43.000 243.000,46.000 L243.000,51.130 Q243.000,54.000 241.250,56.275 L239.750,58.225 Q238.000,60.500 235.130,60.500 L104.000,60.500 Q101.000,60.500 99.636,63.172 L89.239,83.532 Q89.000,84.000 89.000,84.525 L89.000,84.975 Q89.000,85.500 89.525,85.500 L203.494,85.500 Q206.000,85.500 208.450,86.025 L210.580,86.481 Q213.000,87.000 214.750,88.750 L216.250,90.250 Q218.000,92.000 218.783,94.348 L220.051,98.154 Q221.000,101.000 221.000,104.000 L221.000,212.000 Q221.000,215.000 220.051,217.846 L215.949,230.154 Q215.000,233.000 212.504,234.664 L205.496,239.336 Q203.000,241.000 200.071,241.651 L196.929,242.349 Q194.000,243.000 191.000,243.000 L169.000,243.000 Q166.000,243.000 163.154,242.051 L159.227,240.742 Q157.000,240.000 155.950,237.900 L155.050,236.100 Q154.000,234.000 154.000,231.652 L154.000,223.485 Q154.000,222.000 155.050,220.950 L155.950,220.050 Q157.000,219.000 158.485,219.000 L184.107,219.000 Q186.000,219.000 187.575,217.950 L188.925,217.050 Q190.500,216.000 190.500,214.107 L190.500,198.000 Q190.500,195.000 187.500,195.000 L84.500,195.000 Q81.500,195.000 81.500,198.000 L81.500,236.620 Q81.500,239.000 79.575,240.400 L77.925,241.600 Q76.000,243.000 73.623,242.875 L59.238,242.118 Q57.000,242.000 55.600,240.250 L54.400,238.750 Q53.000,237.000 53.000,234.759 L53.000,132.000 Q53.000,129.000 50.879,131.121 L44.121,137.879 Q42.000,140.000 39.568,141.756 L26.432,151.244 Q24.000,153.000 21.018,152.669 L17.982,152.331 Q15.000,152.000 12.982,149.780 L6.714,142.885 Q5.000,141.000 5.700,138.550 L6.300,136.450 Q7.000,134.000 9.066,132.508 L22.568,122.756 Q25.000,121.000 27.074,118.832 L44.926,100.168 Q47.000,98.000 48.597,95.460 L68.534,63.741 Q69.000,63.000 69.000,62.125 L69.000,61.375 Q69.000,60.500 68.125,60.500 L18.107,60.500 Q16.000,60.500 14.600,58.925 L13.400,57.575 Q12.000,56.000 12.140,53.897 L12.884,42.746 Q13.000,41.000 14.400,39.950 L15.600,39.050 Q17.000,38.000 18.750,38.000 L78.000,38.000 Q81.000,38.000 82.182,35.243 Z M301.600,18.400 L301.600,18.400 Q303.000,17.000 304.980,17.000 L407.250,17.000 Q409.000,17.000 410.400,18.050 L411.600,18.950 Q413.000,20.000 413.000,21.750 L413.000,30.515 Q413.000,32.000 411.950,33.050 L411.050,33.950 Q410.000,35.000 408.515,35.000 L404.800,35.000 Q402.000,35.000 402.000,37.800 L402.000,92.178 Q402.000,95.000 404.800,95.350 L407.200,95.650 Q410.000,96.000 410.464,98.783 L411.712,106.274 Q412.000,108.000 410.950,109.400 L410.050,110.600 Q409.000,112.000 407.268,112.247 L404.450,112.650 Q402.000,113.000 402.000,115.475 L402.000,119.515 Q402.000,121.000 400.950,122.050 L400.050,122.950 Q399.000,124.000 397.515,124.000 L383.000,124.000 Q380.000,124.000 379.138,121.127 L377.862,116.873 Q377.000,114.000 374.009,114.227 L313.991,118.773 Q311.000,119.000 308.048,118.463 L301.854,117.337 Q300.000,117.000 299.300,115.250 L298.700,113.750 Q298.000,112.000 298.188,110.125 L298.797,104.031 Q299.000,102.000 300.750,100.950 L302.250,100.050 Q304.000,99.000 306.041,99.000 L311.000,99.000 Q314.000,99.000 314.000,96.000 L314.000,38.000 Q314.000,35.000 311.000,35.000 L304.750,35.000 Q303.000,35.000 301.600,33.950 L300.400,33.050 Q299.000,32.000 299.000,30.250 L299.000,22.980 Q299.000,21.000 300.400,19.600 Z M424.600,23.400 L424.600,23.400 Q426.000,22.000 427.980,22.000 L502.000,22.000 Q505.000,22.000 507.531,23.611 L513.565,27.450 Q516.000,29.000 516.700,31.800 L517.300,34.200 Q518.000,37.000 516.964,39.694 L514.077,47.200 Q513.000,50.000 511.497,52.596 L503.503,66.404 Q502.000,69.000 499.965,71.204 L492.035,79.796 Q490.000,82.000 492.436,83.751 L519.726,103.366 Q522.000,105.000 522.000,107.800 L522.000,110.200 Q522.000,113.000 520.020,114.980 L514.980,120.020 Q513.000,122.000 510.200,122.000 L507.800,122.000 Q505.000,122.000 502.760,120.320 L475.400,99.800 Q473.000,98.000 470.412,99.517 L446.588,113.483 Q444.000,115.000 441.215,116.114 L436.785,117.886 Q434.000,119.000 431.015,118.701 L426.985,118.299 Q424.000,118.000 422.457,115.428 L418.900,109.501 Q418.000,108.000 418.000,106.250 L418.000,104.750 Q418.000,103.000 419.367,101.907 L421.250,100.400 Q423.000,99.000 425.103,98.225 L439.185,93.037 Q442.000,92.000 444.426,90.235 L450.574,85.765 Q453.000,84.000 450.428,82.457 L424.082,66.649 Q423.000,66.000 422.300,64.950 L421.700,64.050 Q421.000,63.000 421.306,61.776 L422.400,57.401 Q423.000,55.000 424.750,53.250 L426.250,51.750 Q428.000,50.000 430.450,49.650 L432.550,49.350 Q435.000,49.000 437.122,50.273 L467.428,68.457 Q470.000,70.000 472.007,67.770 L476.993,62.230 Q479.000,60.000 480.488,57.395 L486.219,47.367 Q487.000,46.000 487.000,44.425 L487.000,43.075 Q487.000,41.500 485.425,41.500 L426.613,41.500 Q425.000,41.500 423.950,40.275 L423.050,39.225 Q422.000,38.000 422.000,36.387 L422.000,27.980 Q422.000,26.000 423.400,24.600 Z M342.000,35.000 L342.000,35.000 Q339.000,35.000 338.716,37.986 L338.284,42.514 Q338.000,45.500 341.000,45.500 L375.000,45.500 Q378.000,45.500 378.000,42.500 L378.000,38.000 Q378.000,35.000 375.000,35.000 Z M342.000,59.000 L342.000,59.000 Q339.000,59.000 338.740,61.989 L338.260,67.511 Q338.000,70.500 341.000,70.500 L375.000,70.500 Q378.000,70.500 377.740,67.511 L377.260,61.989 Q377.000,59.000 374.000,59.000 Z M342.000,84.000 L342.000,84.000 Q339.000,84.000 338.786,86.992 L338.214,95.008 Q338.000,98.000 340.996,97.850 L375.004,96.150 Q378.000,96.000 377.751,93.010 L377.249,86.990 Q377.000,84.000 374.000,84.000 Z M629.262,103.000 L629.262,103.000 Q628.000,103.000 626.950,103.700 L626.050,104.300 Q625.000,105.000 625.000,106.262 L625.000,144.010 Q625.000,145.000 625.700,145.700 L626.300,146.300 Q627.000,147.000 627.990,147.000 L747.515,147.000 Q749.000,147.000 750.050,145.950 L750.950,145.050 Q752.000,144.000 752.000,142.515 L752.000,107.262 Q752.000,106.000 751.300,104.950 L750.700,104.050 Q750.000,103.000 748.738,103.000 Z M87.262,107.000 L87.262,107.000 Q86.000,107.000 84.950,107.700 L84.050,108.300 Q83.000,109.000 83.000,110.262 L83.000,128.000 Q83.000,131.000 86.000,131.000 L188.000,131.000 Q191.000,131.000 191.000,128.000 L191.000,109.990 Q191.000,109.000 190.300,108.300 L189.700,107.700 Q189.000,107.000 188.010,107.000 Z M475.890,124.281 L475.890,124.281 Q478.000,124.000 480.100,124.350 L481.900,124.650 Q484.000,125.000 485.330,126.662 L486.600,128.250 Q488.000,130.000 488.223,132.230 L488.826,138.259 Q489.000,140.000 487.950,141.400 L487.050,142.600 Q486.000,144.000 484.288,144.361 L469.936,147.382 Q467.000,148.000 464.013,148.278 L424.779,151.928 Q424.000,152.000 423.650,152.700 L423.350,153.300 Q423.000,154.000 423.423,154.658 L430.378,165.476 Q432.000,168.000 434.121,170.121 L442.879,178.879 Q445.000,181.000 447.683,179.658 L464.317,171.342 Q467.000,170.000 469.448,168.266 L488.980,154.431 Q491.000,153.000 493.450,153.350 L495.781,153.683 Q498.000,154.000 499.750,155.400 L501.250,156.600 Q503.000,158.000 504.585,159.585 L506.268,161.268 Q508.000,163.000 508.000,165.450 L508.000,169.010 Q508.000,170.000 507.300,170.700 L506.700,171.300 Q506.000,172.000 505.132,172.475 L466.631,193.559 Q464.000,195.000 466.706,196.294 L484.294,204.706 Q487.000,206.000 489.905,206.750 L515.095,213.250 Q518.000,214.000 518.651,216.929 L519.349,220.071 Q520.000,223.000 518.488,225.591 L513.789,233.648 Q513.000,235.000 511.600,235.700 L510.400,236.300 Q509.000,237.000 507.435,237.000 L505.100,237.000 Q503.000,237.000 500.997,236.368 L486.861,231.903 Q484.000,231.000 481.295,229.702 L461.705,220.298 Q459.000,219.000 456.568,217.244 L443.432,207.756 Q441.000,206.000 438.909,203.849 L425.591,190.151 Q423.500,188.000 423.500,191.000 L423.500,237.620 Q423.500,240.000 421.575,241.400 L419.925,242.600 Q418.000,244.000 415.620,244.000 L402.565,244.000 Q401.000,244.000 399.600,243.300 L398.400,242.700 Q397.000,242.000 396.550,240.501 L396.025,238.750 Q395.500,237.000 395.500,235.173 L395.500,158.500 Q395.500,155.500 392.500,155.500 L323.064,155.500 Q322.000,155.500 320.950,155.325 L320.050,155.175 Q319.000,155.000 318.452,154.087 L317.050,151.750 Q316.000,150.000 316.000,147.959 L316.000,143.475 Q316.000,141.000 317.750,139.250 L319.250,137.750 Q321.000,136.000 323.474,135.940 L400.001,134.073 Q403.000,134.000 405.974,133.604 Z M86.500,151.000 L86.500,151.000 Q83.500,151.000 83.500,154.000 L83.500,172.763 Q83.500,174.000 84.725,174.175 L85.775,174.325 Q87.000,174.500 88.237,174.500 L188.000,174.500 Q191.000,174.500 191.000,171.500 L191.000,152.783 Q191.000,152.000 190.300,151.650 L189.700,151.350 Q189.000,151.000 188.217,151.000 Z M360.690,161.815 L360.690,161.815 Q363.000,161.000 365.450,161.000 L368.515,161.000 Q370.000,161.000 371.050,162.050 L371.950,162.950 Q373.000,164.000 373.664,165.328 L375.217,168.435 Q376.000,170.000 376.000,171.750 L376.000,173.250 Q376.000,175.000 374.950,176.400 L374.050,177.600 Q373.000,179.000 371.360,179.609 L340.812,190.955 Q338.000,192.000 335.103,192.780 L314.460,198.338 Q312.000,199.000 309.550,198.300 L306.683,197.481 Q305.000,197.000 303.950,195.600 L303.050,194.400 Q302.000,193.000 301.687,191.278 L300.313,183.722 Q300.000,182.000 301.050,180.600 L301.950,179.400 Q303.000,178.000 304.719,177.670 L326.054,173.567 Q329.000,173.000 331.829,172.002 Z M594.900,189.400 L594.900,189.400 Q597.000,188.000 599.524,188.000 L604.000,188.000 Q607.000,188.000 609.873,188.862 L614.127,190.138 Q617.000,191.000 617.651,193.929 L618.349,197.071 Q619.000,200.000 617.775,202.738 L603.031,235.696 Q602.000,238.000 599.900,239.400 L598.100,240.600 Q596.000,242.000 593.476,242.000 L585.000,242.000 Q582.000,242.000 579.456,240.410 L576.161,238.350 Q574.000,237.000 573.300,234.550 L572.700,232.450 Q572.000,230.000 573.140,227.721 L589.871,194.257 Q591.000,192.000 593.100,190.600 Z M766.181,189.025 L766.181,189.025 Q769.000,188.000 772.000,188.000 L777.266,188.000 Q780.000,188.000 782.100,189.750 L783.900,191.250 Q786.000,193.000 787.250,195.431 L803.200,226.444 Q804.000,228.000 804.000,229.750 L804.000,231.250 Q804.000,233.000 802.861,234.329 L799.227,238.569 Q798.000,240.000 796.250,240.700 L794.750,241.300 Q793.000,242.000 791.115,242.000 L782.524,242.000 Q780.000,242.000 777.900,240.600 L776.100,239.400 Q774.000,238.000 772.946,235.707 L758.253,203.726 Q757.000,201.000 757.331,198.018 L757.669,194.982 Q758.000,192.000 760.819,190.975 Z M375.696,191.088 L375.696,191.088 Q378.000,190.000 380.450,190.700 L382.573,191.307 Q385.000,192.000 386.400,194.100 L387.600,195.900 Q389.000,198.000 389.313,200.504 L389.754,204.035 Q390.000,206.000 388.600,207.400 L387.400,208.600 Q386.000,210.000 384.229,210.885 L358.683,223.658 Q356.000,225.000 353.181,226.025 L313.645,240.402 Q312.000,241.000 310.250,241.000 L308.750,241.000 Q307.000,241.000 305.656,239.880 L302.804,237.503 Q301.000,236.000 299.950,233.900 L299.050,232.100 Q298.000,230.000 298.000,227.652 L298.000,223.485 Q298.000,222.000 299.050,220.950 L299.950,220.050 Q301.000,219.000 302.425,218.583 L339.121,207.843 Q342.000,207.000 344.713,205.719 Z M648.559,191.744 L648.559,191.744 Q651.000,190.000 654.000,190.000 L663.435,190.000 Q665.000,190.000 666.400,190.700 L667.600,191.300 Q669.000,192.000 669.805,193.342 L670.950,195.250 Q672.000,197.000 672.450,198.991 L678.378,225.248 Q679.000,228.000 678.650,230.800 L678.307,233.544 Q678.000,236.000 676.250,237.750 L674.750,239.250 Q673.000,241.000 670.529,241.137 L657.965,241.835 Q655.000,242.000 652.900,239.900 L651.100,238.100 Q649.000,236.000 648.537,233.066 L643.173,199.093 Q643.000,198.000 643.350,196.950 L643.650,196.050 Q644.000,195.000 644.901,194.357 Z M705.559,191.744 L705.559,191.744 Q708.000,190.000 711.000,190.000 L719.476,190.000 Q722.000,190.000 724.100,191.400 L725.900,192.600 Q728.000,194.000 728.820,196.387 L738.025,223.163 Q739.000,226.000 739.000,229.000 L739.000,232.759 Q739.000,235.000 737.600,236.750 L736.177,238.528 Q735.000,240.000 733.250,240.700 L731.750,241.300 Q730.000,242.000 728.115,242.000 L718.734,242.000 Q716.000,242.000 713.900,240.250 L712.100,238.750 Q710.000,237.000 709.249,234.372 L700.680,204.380 Q700.000,202.000 700.350,199.550 L700.650,197.450 Q701.000,195.000 703.014,193.562 Z\"/></g>",icons={"office":"M2 8l10-6 10 6H2Zm1 11h18M2 22h20M5 11v5m5-5v5m5-5v5m4-5v5","bolt":"M14 2 4 14h7l-1 8 10-13h-7Z","badge":"M7 3h10q3 0 3 3v12q0 3-3 3H7q-3 0-3-3V6q0-3 3-3Zm1 5h8m-8 4h8m-8 4h4","announce":"M3 10v5h6l11 4V5L9 10H3Zm6 0v5m-4 0 2 6h4l-2-6","join":"M18 14v8m-4-4h8","schedule":"M7 3v4m10-4v4M5 5h14","bell":"M3 18h18l-2-4V9a7 7 0 0 0-14 0v5l-2 4Zm7 3q2 2 4 0","logout":"M10 3H4v18h6M9 12h12m-5-5 5 5-5 5","external":"M11 4H4v16h16v-7M10 14 21 3m-7 0h7v7","check":"M4 13l5 5L20 6","lock":"M4 10h16v12H4ZM7 10V7a5 5 0 1 1 10 0v3m-5 5v2","book":"M12 5Q7 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1v15","leaf":"M3 21 17 7m-11 11C-2 6 11 3 21 3c0 13-4 21-15 15Z","exchange":"M4 8h16l-4-4M20 16H4l4 4","chair":"M3 3v17h18M8 15v-4m5 4V5m5 10V8","ops":"M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z","members":"M13 7.5a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1ZM16 4a4 4 0 0 1 0 7m2 3c2.5.8 4 2.4 4 5v1","activity":"M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 10h18M7 3v4m10-4v4M9 15l2 2 4-4","circle":"M14 14a6 6 0 1 1 0-.1ZM22 8a6 6 0 1 1 0-.1Z","fees":"M19 8V4L5 7a2 2 0 0 0-2 2v9q0 2 2 2h16V8H5m16 4h-5a2 2 0 0 0 0 4h5","titles":"M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM11 10a2.4 2.4 0 1 1 0-.1ZM5 16q3-5 7 0m3-7h4m-4 5h3","admins":"M12 2l9 4v6q-1 6-9 10-8-4-9-10V6ZM8 12l3 3 5-6","settings":"M3 5h3m4 0h11M3 12h11m4 0h3M3 19h4m4 0h10M10 5a2 2 0 1 1 0-.1ZM18 12a2 2 0 1 1 0-.1ZM11 19a2 2 0 1 1 0-.1Z","service":"M12 2l9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5","user":"M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 20q0-7 8-7t8 7Z","computer":"M3 4h18v13H3Zm9 13v4m-4 0h8","refresh":"M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5","search":"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6","gift":"M12 8C1 8 5-4 12 8c7-12 11 0 0 0Z","coins":"M21 6a9 3.5 0 1 1-18 0 9 3.5 0 1 1 18 0ZM3 6v6a9 3.5 0 0 0 18 0V6M3 12v5a9 3.5 0 0 0 18 0v-5","info":"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v5m0-9v.5","right":"M9 5l7 7-7 7","down":"M5 9l7 7 7-7","plus":"M12 4v16M4 12h16"};
+Object.assign(icons,{
+ check:'m4 12 5 5 11-11',close:'M5 5l14 14M5 19 19 5',enter:'M3 12h17m-7-7 7 7-7 7',external:'M14 4h6v6M10 14 20 4M18 14v6H4V6h6',bell:'M5 16h14l-2-3V9a5 5 0 0 0-10 0v4zM10 20h4M12 2v2',out:'M11 3H4v18h7m-2-9h12l-4-4m4 4-4 4',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2',eye:'M2 12q10-15 20 0-10 15-20 0Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',book:'M12 6Q6 3 2 5v14q4-2 10 1 6-3 10-1V5q-4-2-10 1v14',bank:'M2 8l10-5 10 5H2zm4 3v7m4-7v7m4-7v7m4-7v7M2 21h20',cube:'m12 2 10 5v10l-10 5-10-5V7zM2 7l10 5 10-5M12 12v10M7 4.5l10 5',leaf:'M4 20 16 8M6 18C-2 7 11 4 21 3c-1 11-4 21-15 15Z',lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 15v2',download:'M12 2v13m-5-5 5 5 5-5M3 16v5h18v-5',back:'M20 12H4m7-7-7 7 7 7'
+})
+const ink='#192e32',g='#155945',mut='#5a6c71',pale='#e9f3ef',p='#f5f8f7',w='#fff',edge='#d5dedc',lt='#ecf0ef'
+function R(x,y,b,h,r=0,c=w,s='none',sw=1){return '<rect x="'+x+'" y="'+y+'" width="'+b+'" height="'+h+'" rx="'+r+'" fill="'+c+'" stroke="'+s+'" stroke-width="'+sw+'"/>'}
+function L(x,y,x2,y2,s=edge,width=1,dash=''){return '<line x1="'+x+'" y1="'+y+'" x2="'+x2+'" y2="'+y2+'" stroke="'+s+'" stroke-width="'+width+'" stroke-dasharray="'+dash+'"/>'}
+function T(x,y,str,size=16,weight=400,c=ink,align='start'){return '<text x="'+x+'" y="'+y+'" text-anchor="'+align+'" font-size="'+size+'" font-weight="'+weight+'" fill="'+c+'">'+str+'</text>'}
+const M=(x,y,s,z=16,b=400,c=ink)=>T(x,y,s,z,b,c,'middle'), E=(x,y,s,z=16,b=400,c=ink)=>T(x,y,s,z,b,c,'end')
+function I(k,x,y,sz=20,c=ink){if(!icons[k])throw Error(k);return '<svg x="'+x+'" y="'+y+'" width="'+sz+'" height="'+sz+'" viewBox="0 0 24 24" fill="none" stroke="'+c+'" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="'+icons[k]+'"/></svg>'}
+function C(x,y,r,c=g,s='none',sw=1){return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'" stroke="'+s+'" stroke-width="'+sw+'"/>'}
+const G=(data,x=0,y=0)=>'<g transform="translate('+x+' '+y+')">'+data+'</g>'
+const go=(dest,html,label)=>dest?'<g class="link" tabindex="0" role="button" aria-label="'+(label||html.replace(/<[^>]*>/g,'').trim()||dest)+'" data-go="'+dest+'">'+html+'</g>':html
+const Btn=(x,y,b,h,label,dest,fill=false,ic='')=>go(dest,R(x,y,b,h,6,fill?g:w,fill?g:edge)+(ic?I(ic,x+14,y+h/2-9,18,fill?w:g):'')+M(x+b/2+(ic?12:0),y+h/2+5.7,label,16,fill?600:500,fill?w:ink))
+const link=(x,y,s,d,arrow='right')=>go(d,E(x-21,y,s,15,500,g)+I(arrow,x-16,y-13,16,g))
+const tag=(x,y,label,fg=g,bg=pale)=>R(x,y,label.length*14+20,26,5,bg)+T(x+10,y+18,label,14,500,fg)
+const wrap=(s)=>'<svg class="screen" viewBox="0 0 1440 900" xmlns="http://www.w3.org/2000/svg" width="1440" height="900" font-family="Segoe UI, Microsoft YaHei, sans-serif">'+R(0,0,1440,900,0,p)+s+'</svg>'
+const card=(x,y,b,h)=>R(x,y,b,h,10,w,edge)
+const groupNames=['南湾企业家商会','同创创业交流会','滨江读书会','湖畔创享会'],gc=['bank','cube','book','leaf'],roles=['负责人 · 会长管理员','运营管理员','助理管理员','助理管理员']
+const brand=()=>'<svg x="26" y="17" width="111" height="34" viewBox="0 0 1240 370">'+logo+'</svg>'+L(150,23,150,45)+T(166,40,'社群后台',17,600)
+const labelMap={chair:'会长看板',ops:'运营看板',members:'会员管理',activity:'活动管理',circle:'商友圈管理',fees:'会费管理',titles:'职务管理',admins:'管理员与权限',settings:'社群设置',service:'套餐与订阅'}
+const cap=['数据看板','日常管理','社群管理']
+function frame(which,idx=0){
+ let s=R(0,0,1440,68)+brand()+L(0,67.5,1440,67.5)+R(0,68,232,832)+L(232,68,232,900)
+ const x=296+groupNames[idx===3?0:idx].length*19
+ s+=I(gc[idx===3?0:idx],263,23,22,g)+T(295,41,groupNames[idx===3?0:idx],19,600)+tag(x+14,21,idx!==1?'独立私域':'开放运营',mut,lt)+go('switch',I('exchange',x+116,25,18,g)+T(x+142,40,'切换社群',15,500,g))
+ s+=E(1268,40,roles[idx],15,400,mut)+L(1286,23,1286,45)+go('account',C(1321,34,17,pale)+M(1321,40,'林',16,600,g)+T(1348,40,'林知远',16,600)+I('down',1401,26,16))
+ const sets=[[['chair','ops'],['members','activity','circle','fees'],['titles','admins','settings','service']],[['ops'],['members','activity','circle'],[]],[[],['activity'],[]],[[],[],['titles']]][idx]
+ let y=104
+ sets.forEach((list,i)=>{if(!list.length)return
+  s+=T(29,y,cap[i],14,500,mut);y+=14
+  for(const key of list){
+   const picked=which===key,fg=picked?g:ink, to=key==='ops'&&idx===1?'operator':key==='activity'&&idx===2?'assistant': ['chair','ops'].includes(key)?key:'note.'+key
+   s+=go(to,R(14,y,204,46,7,picked?pale:w)+(picked?R(14,y+10,3,26,1.5,g):'')+I(key,32,y+13,21,fg)+T(69,y+29,labelMap[key],16,picked?650:400,fg))
+   y+=51
+  }
+  y+=34
+ })
+
+ return s+L(25,828,205,828)+go('account',I('computer',32,853,21)+T(69,870,'个人账号')+I('right',185,855,16))
+}
+const tabs=['经营总览','会员发展','会员发展贡献榜','会员活跃','活动运营','商友圈运营','会费分析','社群服务概况'],oTabs=['运营总览','工作待办','会员发展','会员活跃','活动运营','商友圈运营','会费跟进']
+function head(type,idx=0,section=0){
+ const chair=type==='chair',period=chair?'本月':'近 7 天'
+ let s=frame(type,idx)+T(264,125,labelMap[type],29,680)+T(407,123,'12 月 25 日 10:30 更新 · 北京时间',14,400,mut)
+ const drop=(x,width,text)=>go('note.period',R(x,93,width,39,6,w,edge)+T(x+14,118,text,15)+I('down',x+width-30,105,16))
+ if(chair)s+=drop(851,132,'对比 · 环比')
+ s+=drop(996,108,period)+drop(1117,175,chair?'12/01  –  12/25':'12/19  –  12/25')+Btn(1305,93,103,39,'刷新','note.fresh',false,'refresh')+L(264,196,1408,196)
+ let x=266
+ const tt=chair?tabs:idx===1?oTabs.slice(0,-1):oTabs
+ tt.forEach((v,i)=>{
+  const a=section===i,b=v.length*16,loc=i===0?(chair?'chair':idx===1?'operator':'ops'):chair&&i===3?'trend':!chair&&i===1?'tasks':v==='社群服务概况'?'note.service':'note.'+v
+  s+=go(loc,T(x,178,v,16,a?650:400,a?g:mut)+(a?R(x,194,b,3,1,g):''));x+=b+36
+ })
+ return s
+}
+function graph(x,y,width,height,vals,max,idxs,days){
+ const a=x+38,b=y+height-26,ww=width-59,hh=height-40;let s=''
+ for(let i=0;i<=4;i++){
+  const h=b-hh*i/4
+  s+=E(a-13,h+5,max*i/4,13,400,mut)+L(a,h,a+ww,h,edge,1,i?'4 4':'')
+ }
+ const pts=vals.map((z,i)=>[a+ww*i/(vals.length-1),b-hh*z/max])
+ const d=pts.map(q=>q.join(',')).join(' ')
+ s+='<polygon points="'+a+','+b+' '+d+' '+(a+ww)+','+b+'" fill="#d7e9e1" fill-opacity=".48"/><polyline points="'+d+'" stroke="'+g+'" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" fill="none"/>'
+ idxs.forEach(i=>{
+   const [u,v]=pts[i]
+   s+=C(u,v,3.6,w,g,1.8)+M(u,b+24,'12/'+String(i+days).padStart(2,'0'),13,400,mut)
+ })
+ return s
+}
+const series=[31,37,34,40,50,44,42,54,38,42,45,57,53,66,55,47,49,41,45,60,48,62,54,67,39]
+const tasks=[['普通入群申请',3,'去审核','members'],['免费在册申请',2,'去审核','gift'],['缴费凭证核对',1,'去核对','coins'],['24 小时内开始',2,'看场次','activity'],['商友圈内容','', '去核查','circle']]
+function taskRow(y,ids,idx=0){
+ let s='',wide=1096/ids.length
+ ids.forEach((i,n)=>{
+  const x=288+n*wide,v=tasks[i],count=idx===1?[1,4,0,1][i]:v[1]
+  if(n)s+=L(x,y+3,x,y+73)
+  const x0=x+(n?21:0)
+  s+=go('queue.'+i,R(x+1,y,wide-2,76,0,'transparent')+I(v[3],x0,y+3,19,mut)+T(x0+28,y+19,v[0],16,500)+(i===4?T(x0,y+60,'已发布',15,400,mut):T(x0,y+64,count,30,650)+T(x0+28,y+63,i===3?'场':'件',14,400,mut))+E(x+wide-(n===ids.length-1?19:35),y+62,v[2],15,500,g)+I('right',x+wide-(n===ids.length-1?16:32),y+49,16,g))
+ })
+ return s
+}
+function chairman(){
+ let s=head('chair')+card(264,218,1144,140)
+ ;[['社群成员','248','普通成员 62 人'],['正式在册','186','剩余名额 14 人'],['活跃会员','126','环比 +12.5%'],['发布场次','8','环比 +2 场'],['会费实收','¥12,600','环比 +5.0%']].forEach(([key,num,hint],i)=>{
+   const x=264+229*i
+   if(i)s+=L(x,241,x,335)
+   s+=go(['note.members','note.members','trend','note.活动运营','note.会费分析'][i],T(x+23,254,key,16,500)+(i<2?tag(x+100,235,'当前'):I('right',x+187,240,17,mut))+T(x+22,302,num,35,660)+T(x+23,334,hint,14,400,i<2?mut:g))
+ })
+ s+=card(264,377,721,302)+T(288,417,'每日活跃人数',19,650)+link(961,416,'查看活跃分析','trend')
+ s+=graph(288,443,670,204,series,80,[0,4,8,12,16,20,24],1)
+ s+=card(1004,377,404,302)+T(1028,417,'社群服务概况',19,650)+tag(1162,397,'当前')+link(1384,416,'额度详情','note.service')
+ s+=T(1028,466,'正式会员名额',16,400,mut)+E(1383,467,'186 / 200',23,650)+R(1028,485,356,9,4,lt)+R(1028,485,331,9,4,g)+T(1028,523,'还可新增 14 名正式会员',15,500,g)
+ s+=L(1028,544,1384,544)+T(1028,574,'服务状态',15,400,mut)+E(1384,574,'付费使用中',16,600)+T(1028,609,'服务到期日',15,400,mut)+E(1384,609,'2027-01-15',16,600)+link(1384,651,'查看套餐及续费','note.service')
+ s+=card(264,698,1144,176)+T(288,737,'待处理事项',19,650)+tag(404,717,'当前')+link(1384,736,'进入运营看板','ops')+L(288,754,1384,754)+taskRow(772,[0,1,2])
+ return s
+}
+function operations(idx=0){
+ const basic=idx===1
+ let s=head('ops',idx)+card(264,218,1144,173)+T(288,255,'工作待办',19,650)+tag(383,236,'当前')+link(1384,254,'查看全部待办','tasks')+L(288,273,1384,273)+taskRow(292,basic?[0,1,3]:[0,1,2,3,4],idx)
+ s+=T(265,438,'运营数据',20,650)+T(364,437,'近 7 天 · 含今天',15,400,mut)
+ const data=basic?[['首次加入','8'],['首次在册','5'],['活跃会员','54'],['发布场次','2'],['成功报名人数','17'],['综合到场率','80%'],['有效发帖','8']]:[['首次加入','16'],['首次在册','9'],['活跃会员','96'],['发布场次','3'],['成功报名人数','42'],['综合到场率','87.5%'],['有效发帖','18'],['会费实收','¥2,700']]
+ const diffs=basic?['+2 人','+1 人','+8%','持平','+2 人','+5 个百分点','+2 篇']:['+4 人','+2 人','+20%','+1 场','+7 人','+2.5 个百分点','+6 篇','+¥600']
+ s+=card(264,458,578,413)+T(288,498,'每日活跃人数',18,650)+link(818,497,'活跃分析','note.会员活跃')
+ s+=graph(288,525,525,236,basic?[22,29,24,33,28,39,20]:series.slice(18),basic?40:80,[0,1,2,3,4,5,6],19)
+ s+=L(288,785,818,785)+T(288,832,'当前成员',15,400,mut)+T(369,833,basic?'118':'248',22,650)+L(452,811,452,838)+T(482,832,'正式在册',15,400,mut)+T(563,833,basic?'65':'186',22,650)+link(818,831,'会员名单','note.members')
+ s+=card(860,458,548,413)+T(885,498,'关键指标',18,650)+E(1180,498,'本期',15,500,mut)+E(1359,498,'环比',15,500,mut)
+ data.forEach(([k,v],i)=>{
+  const y=518+i*43
+  s+=L(884,y,1384,y)+go('note.'+['会员发展','会员发展','会员活跃','活动运营','活动运营','活动运营','商友圈运营','会费跟进'][i],R(884,y+1,500,42,0,'transparent')+T(886,y+28,k,15)+E(1180,y+28,v,18,600)+E(1359,y+28,diffs[i],15,400,mut)+I('right',1372,y+15,15,mut))
+ })
+ if(basic)s+=L(884,819,1384,819)+T(885,848,'仅显示已获授权的数据',14,400,mut)
+ return s
+}
+
+
+const $=q=>document.querySelector(q),board=$('#board')
+const mainKeys=['members','detail','review','catalog']
+const pages={
+members:['01','会员管理','按姓名或本群会员编号找人。点一整行就能看详情，关闭后保留筛选和页码。'],
+detail:['02','会员详情','在名单右侧查看陈若宁的资料、资格和主兼职务。点「设置职务」原地修改。'],
+review:['03','入群与在册审核','先选申请类型，再点左侧申请人。普通入群只增加普通成员，在册通过才占正式名额。'],
+catalog:['04','职务管理','在这里维护本群称谓、顺序、分配和展示规则。调整职务不会改变管理权限。'],
+edit:['A','调整主职与兼任','已找到陈若宁，直接调整。把秘书长设为主职，副会长将保留为兼任。'],
+confirmJobs:['B','保存前核对','核对姓名、人数和调整前后的主次。确认后回到原详情，名单同步更新。'],
+ordinary:['C','普通成员详情','无待审申请时，有权限者可直接认定。普通成员不分配职务，移出另行确认。'],
+revoke:['D','撤销在册资格','仅针对本社群。说明名额、职务历史与退费影响，避免将撤销资格误解为移出。'],
+free:['E','免费在册申请','授权审核人确认资格。通过后新增一位在册会员，按当前默认规则分配职务。'],
+paid:['F','收费在册申请','会费管理与看板使用同一条申请。打开凭证后另行核对实际到账，再确认通过。'],
+reject:['G','在册未通过','退回免费或收费在册申请须写明原因，会员可在小程序查看原因并重新申请。'],
+full:['H','正式会员名额已满','保留待审申请和原凭证，暂停新增在册资格。可返回其他队列继续办理普通入群。'],
+bulk:['I','批量分配职务','仅选择本群正式会员，最多 100 人。点「批量设置」查看整组替换前的确认。'],
+newJob:['J','新增或修改职务','会长管理员自定义本群称谓与排序。被使用或设为默认的职务不可直接停用。'],
+settings:['K','简称与展示设置','简称、可见范围、商友圈开关各自设置。调整默认职务只影响以后新在册或重新入会的人。'],
+history:['L','身份历史','保留入会、调整及撤销当时的职务快照。再次入会不会自动恢复之前的职务。'],
+stats:['M','会员统计与人脉','复用会员发展、活跃、邀请贡献、邀请链路和活跃明细。仅显示本群获授权的数据。'],
+only:['N','仅获职务分配权','这位助理只能在职务管理中选择正式会员。看不到完整会员资料、职务目录设置或其他管理菜单。'],
+ops:['入口','运营看板','点普通入群、免费在册或缴费凭证待办，直达对应队列。下方「会员名单」可直接找人。'],
+chair:['入口','会长看板','从底部待办直达相应申请列表，或使用左侧「会员管理」和「职务管理」。']
+}
+const icon=(key,size=18)=>I(key,0,0,size,'currentColor')
+const escape=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const B=(s,to,cl='',iconName='',disabled=false)=>`<button class="btn ${cl}" data-go="${to}" ${disabled?'disabled':''}>${iconName?icon(iconName):''}${s}</button>`
+const linkB=(s,to,k='')=>`<button class="linkbtn" data-go="${to}">${s}${k?icon(k,16):''}</button>`
+const pill=(s,c='')=>`<span class="tag ${c}">${s}</span>`
+const face=(s,c='')=>`<span class="face ${c}">${escape(s[0])}</span>`
+const tip=(s,warn=false)=>`<div class="tip ${warn?'warn':''}">${icon('info',18)}<div>${s}</div></div>`
+const fields=rows=>`<div class="fields">${rows.map(([a,b])=>`<span>${a}</span><div>${b}</div>`).join('')}</div>`
+const grid=(size,cells,to='',cl='tr')=>`<div class="grid ${cl}" style="grid-template-columns:${size}" ${to?`data-go="${to}" role="button" tabindex="0"`:''}>${cells.map(c=>`<div>${c}</div>`).join('')}</div>`
+const TH=(size,cells)=>grid(size,cells,'','th')
+const iconLink=(s,k='right')=>`<span class="text">${s}${icon(k,15)}</span>`
+const segment=items=>`<div class="seg">${items.map(([s,to,on,n])=>`<button data-go="${to}" class="${on?'on':''}">${s}${n!=null?`<b>${n}</b>`:''}</button>`).join('')}</div>`
+const searchbox=()=>`<div class="filter">${icon('search',19)}<input id="find" aria-label="查找会员" value="${escape(q)}" placeholder="搜索姓名或会员编号">${q?linkB('清空','clear'):''}</div>`
+const X=to=>`<button class="x" aria-label="关闭" data-go="${to}">${icon('close',21)}</button>`
+const closeFoot=(s,to,back='cancel',warn=false,disabled=false)=>B('取消',back)+B(s,to,warn?'stop':'primary','',disabled)
+const drawer=(title,body,buttons,back='close')=>`<div class="mask" data-go="${back}"></div><aside class="drawer"><div class="pophead split"><h2>${title}</h2>${X(back)}</div><div class="content">${body}</div><div class="foot">${buttons}</div></aside>`
+const modal=(title,body,foot)=>`<div class="mask" style="z-index:10" data-go="cancel"></div><div class="modal"><div class="pophead split"><h2>${title}</h2>${X('cancel')}</div><div class="inner">${body}</div><div class="foot">${foot}</div></div>`
+const dot=n=>`<span class="dot">${n}</span>`
+function pager(count,n=8,what='人'){
+ let total=Math.ceil(count/n)||1,disp=Array.from(new Set([1,...[cur-1,cur,cur+1,2,3].filter(i=>i>0&&i<=total&&(cur<=3?i<=3:i>=cur-1)),total])).sort((a,b)=>a-b)
+ return `<div class="pager"><span>共 ${count} ${what}　·　每页 ${n} ${what}</span><button data-go="page.${cur-1}" ${cur===1?'disabled':''}>上一页</button>${disp.map((v,i)=>(v-disp[i-1]>1?' … ':'')+`<button data-go="page.${v}" class="${cur===v?'on':''}">${v}</button>`).join('')}<button data-go="page.${cur+1}" ${cur>=total?'disabled':''}>下一页</button></div>`
+}
+let people,requests,directory,rules,logs,capacity,area,layer,over,picked,chosenTitles,subject,cur,q,qual,kind,focused,origin,limited,topic,editId,reason,readProof,entered,notice,sequence,changedRules
+const number=n=>'NWBJBFK'+String(n).padStart(6,'0')
+const account=n=>'XJBFJ'+String(230+n).padStart(6,'0')
+const jobName=id=>directory.find(j=>j.id===id)?.name||'—'
+const jobText=arr=>arr.map(id=>escape(jobName(id))).join('、')||'—'
+const getMember=id=>people.find(m=>m.id===id)
+const formal=()=>people.filter(m=>m.reg).length
+const groupCount=i=>requests.filter(x=>x.cat===i).length
+const qualification=m=>pill(m.reg?'正式在册':'普通成员',m.reg?'':'grey')
+const applicant=()=>requests.find(r=>r.id===focused)
+function reset(){
+ directory=['会长','执行会长','副会长','秘书长','理事','会员','顾问'].map((name,i)=>({id:i+1,name,sort:10*(i+1),on:i!==6}))
+ rules={short:'南湾商会',scope:0,feed:true,auto:true,def:6}
+ const names=['陈若宁','周雨桐','高明远','许清和','林知远','韩晓彤','黄泽宇','赵子谦','何映雪','姜启航','江闻笛','宋云帆']
+ const lastNames='李林杨何张许孙吴黄秦魏韩齐江罗蔡刘彭董庄徐严赵蒋任乔范方朱江白王',given=['知夏','思源','以安','庭宇','之恒','雅琪','一鸣','景文','子恩','书言','承泽','云开']
+ people=Array.from({length:248},(_,i)=>{
+   const reg=i%4!==1, id=i+1
+   return {id,name:names[i]||lastNames[Math.floor(i/12)]+given[i%12],reg,jobs:reg?([[3,4],[],[5],[6],[1],[],[2],[5,4],[6],[],[6],[3]][i]||[6]):[],industry:['智能制造','文化创意','企业服务','建筑设计','教育培训'][i%5],acc:account(id),num:number(id)}
+ })
+ requests=[
+ {id:60,name:'陆星辰',cat:0,at:'12-25 10:16',source:'受邀申请',acc:account(300)},
+ {id:61,name:'罗雨欣',cat:0,at:'12-25 09:48',source:'自主申请',acc:account(301)},
+ {id:62,name:'施明杰',cat:0,at:'12-24 16:30',source:'受邀申请',acc:account(302)},
+ ...[6,10,14].map((id,i)=>({id,cat:i===2?2:1,name:getMember(id).name,acc:getMember(id).acc,at:['12-25 09:12','12-24 18:22','12-23 11:40'][i]}))]
+ logs=[['12-24 16:20',1,'调整职务','副会长','副会长、秘书长'],['12-23 09:36',3,'调整职务','会员','理事'],['12-22 11:20',2,'撤销在册','理事','—'],['12-21 14:07',4,'认定在册','—','会员'],['12-20 10:12',7,'调整职务','副会长','执行会长'],['12-19 15:30',8,'调整职务','理事','理事、秘书长']].map(([t,id,type,a,b])=>['2026-'+t,getMember(id).name,number(id),type,a,b])
+ capacity=200;sequence=248;readProof=false;entered='';changedRules=null
+}
+function clean(){layer=over=origin=q=reason='';picked=[];chosenTitles=[];subject=1;cur=1;qual=0;kind=topic=0;focused=60;limited=false;editId=0}
+function preset(key){
+ reset();clean(); area='members'
+ if(key==='ops'||key==='chair')area=key
+ if(['detail','edit','confirmJobs','ordinary','revoke'].includes(key)){layer='detail';if(key==='ordinary')subject=2}
+ if(['edit','confirmJobs'].includes(key)){layer='edit';chosenTitles=key==='edit'?[3,4]:[4,3];picked=[1];if(key==='confirmJobs')over='saveTitles'}
+ if(key==='revoke')over='revoke'
+ if(['review','free','paid','reject','full'].includes(key)){area='review';kind=key==='review'?0:key==='free'?1:2;focused=requests.find(r=>r.cat===kind).id;if(key==='reject'){over='why';reason='凭证未显示完整的交易单号，请上传包含付款时间、金额和单号的完整截图。'} if(key==='full')capacity=formal()}
+ if(key==='stats')area='stats'
+ if(['catalog','bulk','history','settings','newJob','only'].includes(key)){area=key==='newJob'?'catalog':key==='only'?'bulk':key;if(key==='newJob'){over='job';entered='常务副会长'}if(key==='bulk')picked=[3,4];if(key==='only')limited=true}
+ render()
+}
+function identify(){
+ if(over==='saveTitles')return 'confirmJobs'
+ if(over==='revoke')return 'revoke'
+ if(over==='why'||over==='reject')return 'reject'
+ if(over==='job')return 'newJob'
+ if(layer==='edit')return 'edit'
+ if(layer==='detail')return getMember(subject)?.reg?'detail':'ordinary'
+ if(area==='review')return kind===0?'review':capacity<=formal()?'full':kind===1?'free':'paid'
+ return limited?'only':area
+}
+function shell(){
+ let jobs=['catalog','bulk','history','settings'].includes(area)
+ let a=jobs?[['职务名称','catalog'],['分配职务','bulk'],['简称与展示设置','settings'],['身份历史','history']]:[['会员名单','members'],['入群与在册审核 '+dot(requests.length),'review'],['会员统计与人脉','stats']]
+ let frameHtml=frame(jobs?'titles':'members')
+ if(limited){a=[a[1]];frameHtml=frame('titles',3).replace('林知远','顾明芳').replace('>林<','>顾<')}
+ const back=origin?`<button class="linkbtn" data-go="backHome">${icon('back')}返回${origin==='ops'?'运营':'会长'}看板</button>`:''
+ return wrap(frameHtml)+`<main><div class="head"><div class="row"><h1>${jobs?'职务管理':'会员管理'}</h1>${back}</div><div class="row">${B('刷新','refresh','','refresh')}</div></div>
+ <div class="tabs">${a.map(([n,j])=>`<button class="${area===j?'on':''}" data-go="tab.${j}">${n}</button>`).join('')}</div>`
+}
+function audience(){
+ const match=people.filter(m=>(!q||m.name.includes(q)||m.num.toLowerCase().includes(q.toLowerCase()))&&(area!=='bulk'||m.reg))
+ const list=match.filter(m=>area==='bulk'||!qual||(qual===1)===m.reg),batch=area==='bulk'
+ const cols=batch?'44px 1.1fr 1.3fr 1fr 1fr 97px':'1.05fr 1.23fr 1fr 1fr 1fr 91px'
+ const start=(cur-1)*8
+ const at=match.filter(m=>m.reg).length
+ const bar=batch?`<div class="row"><h3>正式在册会员</h3><small>已选 ${picked.length} / 100 人</small>${picked.length?linkB('取消选择','unpick'):''}</div>`:segment([['全部','filter.0',qual===0,match.length],['正式在册','filter.1',qual===1,at],['普通成员','filter.2',qual===2,match.length-at]])
+ return `<div class="card body"><div class="bar">${bar}<div class="tools">${searchbox()}${batch?B('批量设置'+(picked.length?'（'+picked.length+'）':''),'editBatch','primary','',!picked.length):B('导出名单','export','','download')}</div></div>`+
+ TH(cols,batch?['选择','姓名','会员编号','主职务','兼任职务','操作']:['姓名','会员编号','会员资格','主职务','兼任职务','操作'])+
+ `<div class="filler">${list.slice(start,start+8).map(m=>{let sel=batch?picked.includes(m.id):layer&&subject===m.id
+ return grid(cols,[...(batch?[`<input type="checkbox" aria-label="选择${m.name}" data-go="pick.${m.id}" ${sel?'checked':''}>`]:[]),`<div class="person">${face(m.name)}<b>${m.name}</b></div>`,m.num,...batch?[]:[qualification(m)],escape(m.jobs.length?jobName(m.jobs[0]):m.reg?'未设置':'—'),jobText(m.jobs.slice(1)),batch?linkB('设置职务','editOne.'+m.id):iconLink('查看详情')],(batch?'pick.':'detail.')+m.id,'tr'+(sel?' act':''))}).join('')||`<div class="empty">没有匹配的会员${linkB('清空搜索','clear')}</div>`}</div>${pager(list.length)}</div>`
+}
+
+
+function bio(m){return `<div class="row" style="gap:17px">${face(m.name,'large')}<div><div class="row"><span class="name">${m.name}</span>${qualification(m)}</div><div class="sub" style="margin-top:4px">会员编号　${m.num}</div></div></div>`}
+function detailPanel(){
+ const m=getMember(subject),pending=requests.find(r=>r.cat>0&&r.id===m.id),self=m.id===5
+ return drawer('会员详情',`<section>${bio(m)}</section>
+ <section><h3>基本资料</h3>${fields([['所属社群','南湾企业家商会'],['平台用户编号',m.acc],['所属行业',m.industry],['绑定电话',`138 **** ${String(2700+m.id*7).slice(-4)}`]])}</section>
+ <section><h3>本群职务</h3>${m.reg?fields([['主职务',`<b>${m.jobs.length?escape(jobName(m.jobs[0])):'未设置'}</b>`],['兼任职务',jobText(m.jobs.slice(1))]])+`<div style="margin-top:22px">${tip('职务用于展示会员身份。管理权限请在「管理员与权限」中单独设置。')}</div>`:`<p class="muted">成为正式在册会员后才可以设置职务。</p>`}</section>
+ <section><h3>会员资格</h3>${pending?`<p>${pending.cat===1?'免费':'收费'}在册申请待审核，需先处理这笔申请。</p>`:m.reg?`<p class="muted">已占用 1 个正式会员名额，兼任多个职务不额外占用名额。</p>`:`<p class="muted">当前不占用正式会员名额。直接认定前，请先核实会员资格及会费要求。</p>`}</section>`,
+ pending?B('查看待审申请','pending','primary'):`${self?'':linkB(m.reg?'撤销在册资格':'移出社群',m.reg?'revoke':'remove').replace('linkbtn','linkbtn danger')}<span class="append"></span>${B('关闭','close')}${m.reg?B('设置职务','editTitles','primary'):B('认定为在册会员','register','primary')}`)
+}
+function editPanel(){
+ const batch=picked.length>1,m=getMember(picked[0])
+ const names=picked.map(id=>getMember(id).name).join('、')
+ let panel=`<section>${batch?`<h3>已选 ${picked.length} 名正式在册会员</h3><p class="muted" style="max-height:95px;overflow:auto">${names}</p>`:bio(m)}</section><section><div class="split"><b>已选职务</b>${chosenTitles.length?linkB('清空职务','clearJobs'):''}</div><div class="chosenlist">`
+ panel+=chosenTitles.map((id,i)=>`<div class="assigned">${pill(i?'兼任':'主职',i?'grey':'')}<strong>${escape(jobName(id))}</strong>${i?linkB('设为主职','raise.'+id):''}${linkB('移除','toggle.'+id)}</div>`).join('')||`<p class="muted">没有选中职务。保存后将清空现任职务。</p>`
+ panel+=`</div></section><section><h3>可选职务</h3><div class="opts">${directory.filter(t=>t.on).map(t=>`<label class="tick ${chosenTitles.includes(t.id)?'chosen':''}"><input type="checkbox" ${chosenTitles.includes(t.id)?'checked':''} data-go="toggle.${t.id}">${escape(t.name)}</label>`).join('')}</div><div style="margin-top:21px">${tip(batch?'将替换每位会员原有的全部职务，保存前请核对变更名单。':'第一项为主职。改选主职后，原主职会保留为兼任。移除主职时，下一项递补。')}</div></section>`
+ return drawer(batch?'批量设置职务':'设置职务',panel,closeFoot('核对变更','saveTitles','cancelEdit'),'cancelEdit')
+}
+const kinds=['普通入群','免费在册','收费在册']
+function reviewPage(){
+ const items=requests.filter(r=>r.cat===kind)
+ const m=applicant(),joined=kind===0,paid=kind===2,blocked=!joined&&capacity<=formal()
+ let left=`<article class="card"><div class="sectionbar split"><h3>待${paid?'核对':'审核'}申请</h3><span class="sub">共 ${items.length} 条</span></div><div class="scroll">${items.map(x=>`<button class="item ${focused===x.id?'chosen':''}" data-go="app.${x.id}">${face(x.name)}<div><b>${x.name}</b><p>${x.acc}</p></div><div class="sub">${x.at}</div>${icon('right',16)}</button>`).join('')||'<div class="empty">当前没有待处理的申请</div>'}</div>${items.length?'<div class="sub" style="text-align:center;padding:20px">已显示全部申请</div>':''}</article>`
+ let right= m?`<div class="sectionbar split"><h3>${kinds[kind]}申请</h3>${pill(paid?'待核对':'待审核')}</div><div class="application">
+ <div class="row">${face(m.name,'large')}<div><h2>${m.name}</h2><div class="sub" style="margin-top:4px">平台用户编号　${m.acc}</div></div></div>
+ ${fields([['申请社群','南湾企业家商会'],['申请时间','2026-'+m.at],...(joined?[['申请来源',m.source]]:paid?[['申请金额','<b>¥ 1,200.00</b>']]:[['申请方式','免费入会'],['剩余名额',Math.max(0,capacity-formal())+' 人']])])}
+ ${paid?`<div class="proof"><span class="sig">${icon('badge',31)}</span><div><b>缴费凭证</b><div class="sub">申请人上传 · 1 张</div></div>${linkB(readProof?'再次查看':'查看凭证','proof','eye')}</div>`:''}
+ <div class="footnote">${tip(blocked?'正式会员名额已满，暂不能通过。申请继续保留，名额释放或增购后可重新核对。':joined?'通过后加入南湾企业家商会，成为普通成员，不占用正式会员名额。':paid?'申请金额不代表实际到账。请先查看原凭证，并在收款账户核实到账后再通过。':'通过后成为正式在册会员，占用 1 个名额。'+(rules.auto?'将自动分配「'+escape(jobName(rules.def))+'」作为主职。':'当前未开启自动分配职务。'),blocked)}</div></div>
+ <div class="foot">${B(joined?'拒绝入群':'不通过',joined?'decline':'why','danger')}${B(joined?'通过入群':paid?'核对并通过':'通过在册申请','approve','primary','',blocked||paid&&!readProof)}</div>`:`<div class="empty" style="height:100%">${icon('check',36)}<h2>这一类申请已处理完</h2><span>可切换其他类型，或回到会员名单查看结果。</span>${B('查看会员名单','tab.members')}</div>`
+ return `<div class="split" style="height:90px">${segment(kinds.map((s,i)=>[s,'kind.'+i,kind===i,groupCount(i)]))}<span class="sub">按申请时间排序 · 最新在前</span></div><div class="queue">${left}<article class="card">${right}</article></div>`
+}
+function catalog(){
+ const cols='128px 1fr 200px 198px 115px'
+ return `<div class="card body"><div class="bar"><div class="row"><h3>本群职务</h3><span class="sub">排序数字越小越靠前，不影响会员主职</span></div>${B('新增职务','newJob','primary','plus')}</div>${TH(cols,['排序','职务名称','状态','默认职务','操作'])}<div class="filler">${directory.slice((cur-1)*8,cur*8).map(t=>grid(cols,[t.sort,`<b>${escape(t.name)}</b>`,t.on?pill('已启用'):pill('已停用','grey'),rules.auto&&rules.def===t.id?'入会默认':'—',iconLink('编辑')],'job.'+t.id)).join('')}</div>${pager(directory.length,8,'项')}</div>`
+}
+const vis=['仅本社群在册会员','仅本人及本社群管理员','平台会员','所有人（含游客）']
+function setup(){
+ const r=changedRules||rules
+ return `<div class="card body" style="display:grid;grid-template-columns:59% 1fr"><div class="panel" style="padding:30px 42px 28px 32px"><div class="stack" style="gap:19px"><h2>身份展示</h2>
+ <label class="formfield">社群简称<input maxlength="32" id="short" value="${escape(r.short)}" placeholder="留空使用社群全称"></label>
+ <label class="formfield">身份可见范围<select id="scope">${vis.map((s,i)=>`<option value="${i}" ${i===r.scope?'selected':''}>${s}</option>`).join('')}</select></label>
+ <label class="tick"><input id="feed" type="checkbox" ${r.feed?'checked':''}>在商友圈帖子和评论中展示</label><div class="divider"></div>
+ <h2>新会员默认职务</h2><label class="tick"><input type="checkbox" id="auto" ${r.auto?'checked':''}>新成为正式在册会员时自动分配主职</label>
+ <select id="def" aria-label="入会默认职务" ${r.auto?'':'disabled'}>${directory.filter(t=>t.on).map(t=>`<option value="${t.id}" ${r.def===t.id?'selected':''}>${escape(t.name)}</option>`).join('')}</select>
+ <small>仅影响此后新入会或重新入会的人，不会更换已有会员的职务。</small>
+ <div class="row">${B('保存设置','saveSetup','primary')}</div></div></div>
+ <div style="padding:32px 27px;background:#f8fbfa;border-left:1px solid var(--e)" class="stack"><div><h3>展示示例</h3><p class="sub" style="margin:10px 0 24px">符合可见范围时，名片会带上社群简称。</p><div class="card panel"><div class="person">${face('陈','large')}<div><b>陈若宁</b><p id="preview" class="muted">${escape(r.short||'南湾企业家商会')} · ${jobText(getMember(1)?.jobs||[])}</p></div></div></div><div style="margin-top:24px">${tip('商友圈只展示符合条件的一个社群主职。关闭该入口后，会员名片仍遵循身份可见范围。')}</div></div></div></div>`
+}
+function history(){
+ const cols='173px 1.15fr 106px 1fr 1fr'
+ return `<div class="card body"><div class="bar"><h3>职务变更记录</h3><small>主职在前，保留变更当时的名称</small></div>${TH(cols,['时间','会员 / 会员编号','变更事项','变更前','变更后'])}<div class="filler">${logs.slice((cur-1)*8,cur*8).map(([time,name,no,a,b,c])=>grid(cols,[time,`<b>${name}</b><div class="sub">${no}</div>`,a,b,c])).join('')}</div>${pager(logs.length,8,'条')}</div>`
+}
+function stats(){
+ const topics=['会员统计','活跃统计','邀请贡献','邀请链路','活跃明细']
+ const content=[
+ [['会员资格','当前人数','统计范围'],[['正式在册',formal(),'占用正式会员名额'],['普通成员',people.length-formal(),'不占用名额']]],
+ [['统计项','人数','统计范围'],[['有活跃记录的会员',96,'本群当前成员的有效报名与发帖']]],
+ [['邀请人','首次邀请加入人数','统计范围'],[['陈若宁',12,'本社群'],['许清和',9,'本社群'],['高明远',6,'本社群']]],
+ [['邀请人','加入人','首次加入时间'],[['陈若宁','何映雪','2026-11-23 10:23'],['许清和','赵子谦','2026-11-22 17:07'],['陈若宁','黄泽宇','2026-11-21 15:48']]],
+ [['姓名','会员编号','行为次数','最近活跃时间'],[['陈若宁',number(1),12,'2026-12-25 10:15'],['许清和',number(4),8,'2026-12-24 18:21'],['高明远',number(3),3,'2026-12-24 10:48']]]
+ ][topic]
+ const cols=topic===4?'1fr 1fr 1fr 1fr':'1fr 1fr 1.6fr'
+ return `<div class="card body"><div class="bar">${segment(topics.map((s,i)=>[s,'topic.'+i,topic===i]))}${topic===4?B('导出明细','export','','download'):''}</div>
+ <div class="row" style="border-block:1px solid var(--e);padding:24px 0 22px">${['当前成员','正式在册','普通成员','有活跃记录'].map((n,i)=>`<div class="stat"><span class="muted">${n}</span><b>${[people.length,formal(),people.length-formal(),96][i]}</b></div>`).join('')}</div>
+ <div class="bar"><h3>${topics[topic]}</h3><small>${topic===2||topic===3?'只统计本社群首次确认加入的邀请关系':'只统计本社群当前成员'}</small></div>${TH(cols,content[0])}${content[1].map(row=>grid(cols,row)).join('')}<div class="panel sub">${topic>1?'当前仅展示示例记录':'已显示全部'}</div></div>`
+}
+
+
+function overlay(){
+ const m=getMember(subject),r=applicant()
+ const danger=(title,who,msg,btn,key,risk=false)=>modal(title,`${who}${tip(msg,risk)}`,closeFoot(btn,key,'cancel',risk))
+ if(['revoke','register','remove'].includes(over)){
+   const reg=over==='register',rem=over==='remove'
+   if(reg&&formal()>=capacity)return modal('名额已满',tip('暂无正式会员名额，释放名额或增购后再认定。',true),B('知道了','cancel'))
+   return danger(reg?'认定为在册会员':rem?'移出社群':'撤销在册资格',bio(m),reg?'请确认该成员符合本社群入会条件。认定后占用 1 个正式会员名额。':rem?'将移出南湾企业家商会，不影响其他社群。若有管理任命或名单授权，须先解除。':'撤销后立即释放 1 个名额，当前职务转为历史。重新入会不自动恢复原职务。此操作不会移出社群或自动退费。',reg?'确认认定':rem?'确认移出':'确认撤销','applyMember',!reg)
+ }
+ if(over==='saveTitles'){
+  const empty=!chosenTitles.length
+  return modal(empty?'确认清空当前职务':'确认职务变更',`<b>南湾企业家商会 · ${picked.length} 名正式在册会员</b><div style="max-height:230px;overflow:auto" class="callout">${picked.map(id=>`<div class="split"><b>${getMember(id).name}</b><small>原职务　${jobText(getMember(id).jobs)}</small></div>`).join('')}</div>
+  ${empty?'':fields([['新主职务',`<b>${escape(jobName(chosenTitles[0]))}</b>`],['兼任职务',jobText(chosenTitles.slice(1))]])}${tip(empty?'将清空所选会员的全部现任职务，历史记录保留。':'将替换所选人员的整组职务。会员资格、会费和管理权限保持不变。',empty)}`,closeFoot(empty?'确认清空':'确认保存','applyTitles','cancel',empty))
+ }
+ if(over==='job'){
+   const j=directory.find(v=>v.id===editId),locked=j&&(j.id===rules.def&&rules.auto||people.some(m=>m.jobs.includes(editId)))
+   return modal(j?'编辑职务':'新增职务',`<div class="sub">南湾企业家商会</div><label class="formfield">职务名称<input id="jobName" maxlength="48" placeholder="输入本群职务名称" value="${escape(j?.name||entered)}"></label><label class="formfield">排序<input type="number" id="sort" min="0" max="999999" value="${j?.sort??25}"><small>数字越小越靠前。排序不影响会员的主职。</small></label>
+   ${j?`<label class="tick"><input type="checkbox" id="enabled" ${j.on?'checked':''} ${locked?'disabled':''}>启用职务</label>`:''}${tip(locked?'这项职务仍被使用或已设为默认，解除引用后才可停用。改名将同步更新现任职务。':'职务名称在本社群内不可重复。职务名称与后台管理权限分别设置。')}`,closeFoot(j?'保存修改':'确认新增','applyJob'))
+ }
+ if(over==='saveSetup')return danger('保存本群展示设置',fields([['社群简称',escape(changedRules.short||'南湾企业家商会')],['身份可见范围',vis[changedRules.scope]],['商友圈展示',changedRules.feed?'开启':'关闭'],['默认主职',changedRules.auto?escape(jobName(changedRules.def)):'不自动分配']]),'默认职务仅在新入会或重新入会时分配。不会批量改动现有会员的职务。','确认保存','applySetup')
+ if(over==='proof')return modal('查看缴费凭证',`<div class="row">${face(r.name)}<b>${r.name}</b><span class="sub">${r.acc}</span></div><div style="text-align:center;background:#f6f8f7;border:1px dashed #b6c6c1;border-radius:8px;padding:27px"><div class="sub">缴费凭证 · 线框示意</div><h1 style="margin:18px">¥ 1,200.00</h1><p>收款方　南湾企业家商会</p><small>2026-12-23 11:28</small></div>${tip('凭证限获授权的审核人查看。请在收款账户另行核实到账。')}`,B('返回核对','readProof','primary'))
+ if(over==='why')return modal('在册申请不通过',`<div class="row">${face(r.name)}<b>${r.name}</b><span class="sub">${kinds[kind]}申请</span></div><label class="formfield">未通过原因（必填）<textarea id="reason" maxlength="500" placeholder="说明需要补充或修正的内容">${escape(reason)}</textarea><small class="split"><span>申请人会在小程序看到原因，可修改后重新申请。</span><span id="len">${reason.length} / 500</span></small></label>`,closeFoot('下一步','reasonCheck'))
+ if(['decline','reject','approve'].includes(over)){
+  const yes=over==='approve',paid=kind===2
+  const text=kind===0?yes?'通过入群':'拒绝入群':yes?'通过在册申请':'确认不通过'
+  return danger(text,`<div class="row">${face(r.name)}<b>${r.name}</b><span class="sub">${r.acc}</span></div>${fields([['申请类型',kinds[kind]],...(paid?[['申请金额','¥ 1,200.00']]:[]),...(over==='reject'?[['未通过原因',escape(reason)]]:[])])}`,
+   yes?kind===0?'将成为本社群普通成员，不自动在册。':(paid?'请确认收款账户已实际到账。':'')+'通过后占用 1 个正式会员名额，剩余 '+(capacity-formal()-1)+' 个。':kind===0?'拒绝此次入群申请，对方不会加入本群。':'不占用在册名额，保留原申请记录。'+(paid?'此操作不会自动退款。':''),yes?(paid?'已核实到账，确认通过':'确认通过'):kind===0?'确认拒绝':'确认不通过','decide',!yes)
+ }
+ if(over==='export')return modal('导出'+(topic===4?'活跃明细':'会员名单'),tip('沿用已授权的导出入口，只导出可查看的字段。本次离线演示不生成真实会员文件。'),B('返回','cancel'))
+ return ''
+}
+function remember(m,type,before){logs.unshift(['2026-12-25 10:31',m.name,m.num,type,before,jobText(m.jobs)])}
+function register(m){m.reg=true;m.jobs=rules.auto?[rules.def]:[];remember(m,'认定在册','—')}
+function chooseKind(i){kind=i;focused=requests.find(r=>r.cat===kind)?.id;readProof=false;reason=''}
+function goTab(to){
+ if(limited&&to!=='bulk')return
+ area=to;cur=1;topic=0;qual=0;q='';layer=over='';picked=[];changedRules=null
+ if(to==='review')chooseKind(0)
+}
+let timeout
+function flash(text){const el=$('.toast');if(!el)return;el.textContent=text;clearTimeout(timeout);timeout=setTimeout(()=>{el.textContent=''},2900)}
+function takeAction(action){
+ let [k,n]=action.split('.'),v=Number(n),msg=''
+ const m=getMember(subject),r=applicant()
+ if(k==='preset'){preset(n);return}
+ if(k==='note'){
+  if(n==='members'||n==='titles'||n==='fees'){
+    origin=['chair','ops'].includes(area)?area:''
+    goTab(n==='members'?'members':n==='titles'?'catalog':'review')
+    if(n==='fees'){chooseKind(2);msg='会费管理中的缴费审核复用此队列'}
+  }else if(['会员发展','会员活跃','会员发展贡献榜'].includes(n)){origin=area;goTab('stats');topic=n==='会员活跃'?1:n==='会员发展贡献榜'?2:0}
+  else return flash('此入口沿用已有功能，本批仅演示会员与职务流程')
+ }
+ else if(k==='chair'||k==='ops'){origin='';goTab(k)}
+ else if(k==='tasks'||(k==='queue'&&v<3)){origin=area;goTab('review');chooseKind(k==='tasks'?0:v)}
+ else if(k==='tab'){goTab(n)}
+ else if(k==='backHome'){goTab(origin);origin=''}
+ else if(k==='refresh'){msg='已刷新当前演示视图'}
+ else if(k==='filter'){qual=v;cur=1}
+ else if(k==='page')cur=v
+ else if(k==='clear'){q='';cur=1}
+ else if(k==='detail'){subject=v;layer='detail'}
+ else if(k==='close'){layer='';picked=[]}
+ else if(k==='cancel'){over=''}
+ else if(k==='topic')topic=v
+ else if(k==='kind')chooseKind(v)
+ else if(k==='app'){focused=v;reason='';readProof=false}
+ else if(k==='pending'){let x=requests.find(r=>r.id===subject);goTab('review');chooseKind(x.cat);focused=x.id}
+ else if(k==='readProof'){readProof=true;over=''}
+ else if(k==='reasonCheck'){reason=$('#reason').value.trim();if(!reason)return flash('请填写未通过原因');over='reject'}
+ else if(k==='decide'){
+   const success=over==='approve'
+   if(success&&kind===0){
+    let id=++sequence;people.push({id,reg:false,num:'NWBJBFL'+String(id).padStart(6,'0'),acc:r.acc,name:r.name,industry:'未填写',jobs:[]})
+   }else if(success&&formal()<capacity)register(getMember(r.id))
+   else if(success)return flash('名额已满，请保持待审')
+   msg=r.name+(success?(kind===0?' 已加入本群，资格为普通成员':' 已成为正式在册会员'):(kind===0?' 的入群申请已拒绝':' 的在册申请未通过，原因已记录'))
+   requests=requests.filter(x=>x!==r);chooseKind(kind);over=''
+ }
+ else if(k==='applyMember'){
+   if(over==='register'){if(capacity<=formal())return flash('名额已满');register(m);msg='认定成功，可继续设置职务'}
+   if(over==='revoke'){const before=jobText(m.jobs);m.reg=false;m.jobs=[];remember(m,'撤销在册',before);msg='已释放 1 个名额并保留职务历史'}
+   if(over==='remove'){people=people.filter(x=>x!==m);layer='';cur=1;msg='已移出本社群'}
+   over=''
+ }
+ else if(k==='editTitles'||k==='editOne'||k==='editBatch'){
+   if(k!=='editBatch')picked=[k==='editOne'?v:subject]
+   if(!picked.length)return
+   chosenTitles=picked.length===1?[...getMember(picked[0]).jobs]:[]
+   layer='edit'
+ }
+ else if(k==='cancelEdit'){layer=area==='members'?'detail':''}
+ else if(k==='pick'){
+   if(picked.length>=100&&!picked.includes(v)){render();return flash('一次最多可设置 100 人')}
+   picked=picked.includes(v)?picked.filter(id=>id!==v):[...picked,v]
+ }
+ else if(k==='unpick')picked=[]
+ else if(k==='toggle')chosenTitles=chosenTitles.includes(v)?chosenTitles.filter(id=>id!==v):[...chosenTitles,v]
+ else if(k==='raise')chosenTitles=[v,...chosenTitles.filter(id=>id!==v)]
+ else if(k==='clearJobs')chosenTitles=[]
+ else if(k==='applyTitles'){
+   for(const id of picked){const p=getMember(id),b=jobText(p.jobs);p.jobs=[...chosenTitles];remember(p,'调整职务',b)}
+   msg=`已更新 ${picked.length} 人的职务`;layer=area==='members'?'detail':'';over='';picked=[]
+ }
+ else if(k==='newJob'||k==='job'){over='job';editId=v||0;entered=''}
+ else if(k==='applyJob'){
+  const name=$('#jobName').value.trim(),sort=Number($('#sort').value),on=$('#enabled')?.checked??true
+  if(!name||directory.some(t=>t.id!==editId&&t.name===name))return flash('请填写本群内不重复的职务名称')
+  if(!$('#sort').value||!Number.isInteger(sort)||sort<0||sort>999999)return flash('排序请输入 0 至 999999 的整数')
+  if(editId)Object.assign(directory.find(j=>j.id===editId),{name,sort,on})
+  else directory.push({id:directory.length+1,name,sort,on})
+  directory.sort((a,b)=>a.sort-b.sort);over='';msg='本群职务名称已保存'
+ }
+ else if(k==='saveSetup'){
+   changedRules={short:$('#short').value.trim(),def:Number($('#def').value),auto:$('#auto').checked,scope:Number($('#scope').value),feed:$('#feed').checked};over='saveSetup'
+ }
+ else if(k==='applySetup'){rules=changedRules;changedRules=null;over='';msg='本群展示设置已保存'}
+ else if(['revoke','remove','register','saveTitles','approve','decline','why','proof','export'].includes(k)){over=k}
+ else return flash('此入口不在本次线框演示范围内')
+ render()
+ if(msg)flash(msg)
+}
+function render(){
+ const key=identify(),desc=pages[key]
+ const isBoard=['chair','ops'].includes(area)
+ let body=''
+ if(isBoard){
+   for(let i=0;i<3;i++)tasks[i][1]=groupCount(i)
+   body=wrap(area==='chair'?chairman():operations()).replaceAll('>248<','>'+people.length+'<').replaceAll('>186<','>'+formal()+'<').replaceAll('186 / 200',formal()+' / '+capacity).replaceAll('62 人',people.length-formal()+' 人').replaceAll('14 人',capacity-formal()+' 人').replaceAll('还可新增 14 名正式会员','还可新增 '+(capacity-formal())+' 名正式会员').replaceAll('width="331" height="9"','width="'+Math.round(formal()*356/capacity)+'" height="9"')
+ }else{
+   body=shell()+({members:audience,review:reviewPage,catalog,bulk:audience,history,settings:setup,stats}[area])()+'</main>'
+   if(layer)body+=layer==='detail'?detailPanel():editPanel()
+   if(over)body+=overlay()
+ }
+ board.innerHTML=body+'<div class="toast" role="status"></div>'
+ $('#help').innerHTML=`<b>${desc[0]}　${desc[1]}</b><span>${desc[2]}</span><small>离线演示 · 示例操作只保留在当前页</small>`
+ document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('on',mainKeys[i]===(area==='members'&&layer?'detail':area==='review'?'review':['catalog','bulk','settings','history'].includes(area)?'catalog':area==='stats'?'members':area)))
+ $('#scenes').value=''
+}
+function fit(){
+ const scale=Math.min(1,$('#review').clientWidth-(innerWidth<=820?16:48)>0?($('#review').clientWidth-(innerWidth<=820?16:48))/1440:1)
+ board.style.transform='scale('+scale+')';$('#box').style.width=1440*scale+'px';$('#box').style.height=900*scale+'px'
+}
+$('#bar nav').innerHTML=mainKeys.map((k,i)=>`<button data-go="${['tab.members','detail.1','tab.review','tab.catalog'][i]}">${pages[k][0]} ${pages[k][1]}</button>`).join('')
+$('#scenes').innerHTML='<option value="">补充场景 · 恢复示例</option>'+Object.keys(pages).slice(4).map(k=>`<option value="${k}">${pages[k][0]}　${pages[k][1]}</option>`).join('')
+$('#scenes').onchange=e=>e.target.value&&preset(e.target.value)
+document.addEventListener('click',e=>{
+ let el=e.target.closest('[data-go]');if(!el||el.disabled)return
+ if(el.closest('#bar nav')){
+   let i=[...$('#bar nav').children].indexOf(el)
+   if(limited){preset(mainKeys[i]);return}
+   if(i===1){if(area!=='members')goTab('members');if(!getMember(1)){subject=people[0].id}else{subject=1};q='';qual=0;cur=1;layer='detail';over='';origin='';render();return}
+   origin=''
+ }
+ if(el.closest('#board')&&((over&&!el.closest('.modal,.mask'))||(layer&&!el.closest('.drawer,.modal,.mask'))))return
+ takeAction(el.dataset.go)
+})
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&(over||layer))return takeAction(over?'cancel':layer==='edit'?'cancelEdit':'close')
+ const el=e.target.closest('[data-go]')
+ if(el&&['Enter',' '].includes(e.key)&&!e.target.matches('input,button,textarea,select')){e.preventDefault();el.dispatchEvent(new MouseEvent('click',{bubbles:true}))}
+})
+function search(input){
+ const pos=input.selectionStart;q=input.value;cur=1;render();$('#find').focus();$('#find').setSelectionRange(pos,pos)
+}
+document.addEventListener('compositionend',e=>{if(e.target.id==='find')search(e.target)})
+document.addEventListener('input',e=>{
+ const el=e.target
+ if(el.id==='find'&&!e.isComposing)search(el)
+ if(el.id==='reason')$('#len').textContent=el.value.length+' / 500'
+ if(el.id==='auto')$('#def').disabled=!el.checked
+ if(el.id==='short')$('#preview').textContent=(el.value.trim()||'南湾企业家商会')+' · '+(getMember(1)?.jobs||[]).map(jobName).join('、')
+})
+window.addEventListener('resize',fit)
+window.showSample=preset
+window.samplePages=pages
+preset(Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'members')
+fit()
+
+
+})()</script></body></html>

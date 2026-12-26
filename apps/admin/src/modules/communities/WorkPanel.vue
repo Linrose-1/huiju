@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { ref, computed, onUnmounted } from 'vue'
+import AdmissionPanel from './AdmissionPanel.vue'
 import TableDownload from './TableDownload.vue'
 import { ElMessageBox } from 'element-plus'
-import { officeApi, officeError as message, type OfficeTypes } from '../../services/office'
+import { officeApi, OfficeError, officeError as message, type OfficeTypes } from '../../services/office'
 import { tabs } from './office-menu'
-const props = defineProps<{area?:string;group:string;permissions:string[];token:string;initial?:string;upcoming?:boolean}>()
+const props = defineProps<{area?:string;group:string;permissions:string[];token:string;initial?:string;upcoming?:boolean;name?:string;actor?:string}>()
+const emit=defineEmits<{denied:[status:number]}>()
+const topics=computed(()=>props.area==='会员')
+const reviewing=computed(()=>section.value==='fees.review')
+const admissions=ref<InstanceType<typeof AdmissionPanel>>()
 const client = officeApi(props.token)
 async function confirmAction(title:string,content:string) {
   return ElMessageBox.confirm(content,title,{type:'warning',confirmButtonText:'确认',cancelButtonText:'取消'}).then(()=>true,()=>false)
@@ -31,6 +36,7 @@ function close() {
   target.value=undefined
 }
 async function load(append=false) {
+  if (reviewing.value) {close(); rows.value=[];ready.value=false;return}
   if (!section.value || busy.value || (append && !more.value)) return
   busy.value=true
   error.value=''
@@ -49,11 +55,17 @@ async function load(append=false) {
       amount.value=paid.value?first?.cells[1]||'':''
       instructions.value=first?.cells[2]||''; version.value=first?.id||''; qr.value=result.qr||''
     }
-  } catch(e) { error.value=message(e) }
-  finally { busy.value=false }
+  } catch(e) {
+    if (!active) return
+    error.value=message(e)
+    if(e instanceof OfficeError && [401,403].includes(e.status)) {
+      rows.value=[]; ready.value=false;more.value=false;emit('denied',e.status)
+    }
+  } finally {busy.value=false}
 }
 function choose(next:Section,id?:string) {
   if (busy.value) return
+  if (reviewing.value && next==='fees.review') return admissions.value?.refresh()
   upcoming.value=false
   rosterStatus.value='active'
   section.value=next; activity.value=id; notice.value=''
@@ -156,23 +168,29 @@ async function download() {
   finally {busy.value=false}
 }
 
+defineExpose({refresh:()=>load()})
 if (props.initial) {
   const initial=menu.value.flatMap(group=>group.links).find(t=>(props.initial==='first' || t.section===props.initial) && props.permissions.includes(t.key))
   if(initial) {section.value=initial.section;void load()}
 }
 </script>
 <template>
-  <div v-if="menu.length" class="sheet">
+  <div v-if="menu.length" class="sheet" :class="{topics}">
     <div v-if="!area" class="title">日常管理</div>
     <div v-for="group in menu" :key="group.area" class="bar">
       <span v-if="!area" class="area">{{ group.area }}</span>
       <button v-for="link in group.links" :key="link.section" :disabled="busy" :class="{primary:section===link.section || (link.section==='activity.roster' && section==='registrations')}" @click="choose(link.section)">{{ link.label }}</button>
     </div>
-    <div v-if="section" class="entry">
-      <div v-if="!target" class="bar">
+    <div v-if="reviewing" class="fee-review">
+      <button type="button" @click="admissions?.refresh()">刷新申请</button>
+      <AdmissionPanel v-if="permissions.includes('fees.review')" ref="admissions" :group="group" :actor="actor??''" :name="name??''" :token="token"
+        :permissions="['fees.review']" visible :has-members="false" initial="fees.review" @denied="emit('denied',$event)" />
+    </div>
+    <div v-else-if="section" class="entry">
+      <div v-if="!target && (!topics || error || canExport)" class="bar">
         <button v-if="upcoming" :disabled="busy" @click="choose('activity.list')">24 小时内开始 · 查看全部</button>
         <button v-if="section==='registrations'" :disabled="busy" @click="choose('activity.roster')">返回场次</button>
-        <button :disabled="busy" @click="load()">刷新</button>
+        <button v-if="!topics || error" :disabled="busy" @click="load()">刷新</button>
         <div v-if="section==='registrations'" class="bar">
           <button v-for="s in rosterFilters" :key="s.key" :disabled="busy" :class="{primary:rosterStatus===s.key}" @click="rosterStatus=s.key;load()">{{s.label}}</button>
         </div>
@@ -208,6 +226,16 @@ if (props.initial) {
         </template>
         <div class="bar"><button :disabled="busy" class="primary" @click="saveFee">保存会费设置</button></div>
       </div>
+      <template v-else-if="ready && topics">
+        <div class="topic-table">
+          <table>
+            <thead><tr><th v-for="col in columns" :key="col">{{ col }}</th></tr></thead>
+            <tbody><tr v-for="row in rows" :key="row.id"><td v-for="(cell,i) in row.cells" :key="i">{{ cell }}</td></tr></tbody>
+          </table>
+        </div>
+        <button v-if="more" :disabled="busy" @click="load(true)">{{error?'重试加载':'加载更多'}}</button>
+        <p v-else-if="!busy" class="desc">{{ rows.length?'已显示全部':'暂无记录' }}</p>
+      </template>
       <template v-else-if="ready">
         <div v-for="row in rows" :key="row.id" class="entry">
           <div class="grid">
@@ -230,4 +258,14 @@ if (props.initial) {
 .sheet button::after{border:0}.sheet button.primary{background:#14684a;color:white}.sheet button.danger{background:#fff2ef;color:#9f3424}
 .sheet button[disabled]{opacity:.5}.sheet button:hover{filter:brightness(.96)}
 .area{font-weight:600;min-width:52px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:6px}.picture{display:block;width:100%;max-width:420px;margin:12px 0}.sheet textarea{display:block;width:100%;box-sizing:border-box;min-height:92px;margin:10px 0}
+.sheet.topics {padding:0;border:0;font-size:15px}
+.topics>.bar {margin:4px 0 16px}
+.topics>.bar button {padding:8px 16px;border:1px solid var(--edge);background:white;color:var(--secondary);font:inherit}
+.topics>.bar button.primary {color:var(--pine);border-color:#75af99;background:var(--mint);font-weight:600}
+.topics>.entry {border:none;padding:0}
+.topic-table {overflow-x:auto}
+.topic-table table {border-collapse:collapse;width:100%;text-align:left}
+.topic-table th,.topic-table td {padding:14px;white-space:nowrap;border-bottom:1px solid var(--edge)}
+.topic-table th {color:var(--secondary);background:#f5f9f8;font-weight:500}
+.fee-review {margin-top:18px}
 </style>

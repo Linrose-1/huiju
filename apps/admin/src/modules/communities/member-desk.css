@@ -1,0 +1,105 @@
+.members-desk .roster { padding:0; overflow:hidden; color:var(--ink) }
+.roster-tools,.roster-search,.roster-search label,.membership-filter,.member-btn,.member-avatar,.roster-pager,.roster-pager>div,.member-empty,
+.member-bio>header,.member-bio>footer,.member-tip,.member-error {display:flex;align-items:center}
+.roster-tools,.roster-pager {justify-content:space-between;gap:14px;flex-wrap:wrap;padding:20px 22px}
+.roster-tools {min-height:82px}
+.membership-filter button,.roster-pager button,.member-btn,.roster-search .el-button {
+  border:1px solid #cfddd9;border-radius:6px;color:var(--secondary);background:white;white-space:nowrap;
+  font:inherit;padding:0 16px;min-height:41px;gap:7px;justify-content:center
+}
+.membership-filter button {border-radius:0;margin-right:-1px}
+.membership-filter button:first-child {border-radius:6px 0 0 6px}
+.membership-filter button:last-child {border-radius:0 6px 6px 0}
+.membership-filter button:only-child {border-radius:6px}
+.membership-filter button span {margin-left:8px;font-size:15px}
+.membership-filter [aria-pressed=true],.roster-pager [aria-current=page] {
+  background:#e9f6f0;border-color:#63a78b;color:var(--pine);position:relative;font-weight:600
+}
+.roster-search {flex:1;justify-content:flex-end;gap:12px;min-width:min(100%,335px)}
+.roster-search label {border:1px solid #cededb;border-radius:6px;height:41px;gap:10px;padding:0 12px;width:min(100%,320px);min-width:0}
+.roster-search label:focus-within {border-color:var(--pine)}
+.roster-search input {min-width:0;width:100%;border:0;outline:none;padding:0;color:var(--ink);font:inherit}
+.roster-search input::placeholder {color:#677580}
+.roster-search .el-button,.member-btn {color:var(--pine);font-weight:500}
+.roster-search .el-button .desk-icon {margin-right:8px}
+.member-btn.main {color:white;background:var(--pine);border-color:var(--pine);font-weight:600}
+.membership-filter button:hover,.roster-pager button:enabled:hover,.member-btn:enabled:not(.main):hover,.roster-search .el-button:hover {background:var(--mint);color:var(--pine)}
+.member-btn:disabled,.roster-pager button:disabled:not([aria-current=page]) {color:#8b999d;cursor:not-allowed}
+.roster-scroll {overflow-x:auto}
+.roster table {border-collapse:collapse;width:100%;min-width:880px;text-align:left;table-layout:fixed;font-size:16px}
+.roster th,.roster td {border-bottom:1px solid var(--edge);padding:9px 12px;overflow-wrap:anywhere;line-height:1.45}
+.roster th {background:#f4f8f7;color:var(--secondary);font-weight:500;height:46px;border-top:1px solid var(--edge)}
+.roster td {height:53px}
+.roster tr>*:first-child {padding-left:22px;width:19%}
+.roster tr>*:nth-child(2) {width:20%}
+.roster tr>*:nth-child(3) {width:17%}
+.roster tr>*:last-child {width:12%;min-width:104px;white-space:nowrap}
+.roster table.limited {min-width:660px}
+.roster .limited tr>*:last-child {width:18%}
+.roster tbody tr {cursor:pointer}
+.roster tbody tr:hover,.roster tr.current {background:#eff9f4}
+.roster tr.current {box-shadow:inset 3px 0 var(--pine)}
+.member-avatar {gap:12px}
+.member-avatar>span {display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#e1f3eb;color:var(--pine);font-weight:700;flex:none}
+.member-status {display:inline-block;background:#e4f5ed;color:#09613f;font-size:15px;border-radius:5px;padding:3px 10px;white-space:nowrap;font-weight:500;vertical-align:middle}
+.member-status.plain {background:#eff3f5;color:#3d4c58}
+.roster-pager {color:var(--secondary);font-size:15px;padding-block:16px;min-height:71px}
+.roster-pager>div {gap:8px;flex-wrap:wrap}
+.roster-pager button {min-height:35px;min-width:35px;padding:0 10px}
+.member-empty {min-height:170px;justify-content:center;gap:12px;color:var(--secondary);padding:20px;text-align:center;flex-wrap:wrap}
+.member-empty[role=alert],.member-error {color:#a93826;min-height:0;padding:14px 24px;gap:12px}
+.community-shell .member-screen {inset:var(--head-height) 0 0 var(--side-width);height:auto;overflow:hidden;background:rgb(19 36 41 / 23%)}
+.community-shell .member-screen .member-drawer {width:min(580px,100%)!important;box-shadow:-9px 0 24px #132d2910;color:var(--ink);background:white}
+.member-drawer>.el-drawer__body {padding:0;overflow:hidden;height:100%;min-height:0}
+.member-bio {height:100%;display:flex;flex-direction:column;min-height:0;text-align:left;font-size:16px;overflow-wrap:anywhere}
+.member-bio>header,.member-bio>footer {padding:16px 25px;min-height:68px;gap:12px;flex:none}
+.member-bio>header {border-bottom:1px solid var(--edge);justify-content:space-between}
+.member-bio>header button {font-size:21px;color:var(--secondary)}
+.member-bio h2 {margin:0;font-size:22px;line-height:1.4}
+.member-bio h3 {margin:0 0 14px;font-size:18px}
+.member-body {padding:0 26px;overflow:auto;flex:1}
+.member-body .member-avatar>span {height:58px;width:58px;font-size:26px}
+.member-body small {display:block;margin-top:6px;font-size:15px;color:var(--secondary)}
+.member-body section {padding:22px 0;border-bottom:1px solid var(--edge)}
+.member-body section:last-child {border:0}
+.member-body dl {display:grid;grid-template-columns:134px 1fr;gap:9px 10px;margin:0;line-height:1.5}
+.member-body dt,.member-body p {color:var(--secondary)}
+.member-body dd,.member-body p {margin:0}
+.member-body p {line-height:1.65}
+.member-body .member-tip {align-items:flex-start;gap:10px;color:#16573f;margin-top:18px;padding:12px 16px;background:#edf7f3;border-radius:7px}
+.member-tip svg {margin-top:4px}
+.member-phone {border:0;background:none;color:inherit;font:inherit;padding:0}
+.member-phone:hover {color:var(--pine);text-decoration:underline}
+.member-bio>footer {border-top:1px solid var(--edge);padding-block:20px;flex-wrap:wrap}
+.member-bio .close {margin-left:auto}
+.member-bio .danger {color:#b42a20;font-weight:500}
+.member-bio .member-btn {min-height:44px;padding:0 23px}
+@media (max-width:1150px) {
+  .roster-tools {padding-inline:14px}
+  .membership-filter button {font-size:15px;padding:0 10px}
+  .roster table {font-size:15px;min-width:780px}
+  .roster th,.roster td {padding-inline:7px}
+  .roster tr>*:first-child {padding-left:12px}
+  .roster .desk-link {font-size:14px;gap:2px}
+  .roster .member-avatar {gap:7px}
+}
+@media(max-width:930px) {
+  .community-shell .member-screen {inset:0}
+}
+@media(max-width:740px) {
+  .roster-tools {padding:14px}
+  .roster-tools,.membership-filter {overflow-x:auto}
+  .membership-filter button {padding-inline:8px;font-size:14px}
+  .membership-filter button span {margin-left:4px;font-size:13px}
+  .roster-search label {width:100%}
+  .roster-search input {font-size:14px}
+  .roster-search {gap:6px}
+  .roster-search .el-button,.member-btn {padding:0 9px;font-size:14px}
+  .member-body dl {grid-template-columns:100px 1fr}
+  .member-body {padding:0 18px}
+  .member-bio>footer,.member-bio>header {padding:14px;gap:8px}
+  .member-bio .member-btn {padding-inline:10px}
+  .roster-pager {padding:14px}
+  .roster-pager>div {gap:5px}
+  .roster-pager button {padding-inline:6px;min-width:29px}
+}

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { Equals, IsBoolean, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator'
+import { Equals, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator'
 import { PageQuery } from '../flow/pagination.js'
 export class DiscoveryQuery extends PageQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(64) q?: string
@@ -32,6 +32,7 @@ export class InvitationDto {
   @ApiPropertyOptional() image?: string
 }
 export class JoinItem {
+  @ApiPropertyOptional({description:'申请由当前审核人本人发起，不可自审'}) ownApplication?: boolean
   @ApiProperty() id!: string
   @ApiProperty() number!: string
   @ApiProperty() name!: string
@@ -39,6 +40,7 @@ export class JoinItem {
   @ApiProperty() invited!: boolean
 }
 export class JoinQueueQuery extends PageQuery {
+  @ApiPropertyOptional({enum:['newest'],description:'传 newest 按申请时间倒序，默认先到先审'}) @IsOptional() @IsIn(['newest']) order?: 'newest'
   @ApiPropertyOptional({description:'仅查询当前社群的指定待审入群申请'}) @IsOptional() @IsUUID() target?: string
 }
 export class JoinQueueDto {

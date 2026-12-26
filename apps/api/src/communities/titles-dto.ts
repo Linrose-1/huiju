@@ -25,14 +25,24 @@ export class TitleName {
   @ApiProperty() name!:string
 }
 export class TitleItem extends TitleName {
+  @ApiPropertyOptional({description:'现有会员正在使用此职务，仅电脑端会长管理员可见'}) inUse?:boolean
   @ApiProperty() sort!:number
   @ApiProperty() active!:boolean
 }
+// Assignment needs the catalog revision, but only desktop chairs manage display rules.
+export class TitleCatalogSettings extends Version {
+  @ApiPropertyOptional() shortName?:string
+  @ApiPropertyOptional() automatic?:boolean
+  @ApiPropertyOptional() defaultId?:string
+  @ApiPropertyOptional({enum:titleScopes}) scope?:typeof titleScopes[number]
+  @ApiPropertyOptional() circle?:boolean
+}
 export class TitlePage {
+  @ApiPropertyOptional() total?:number
   @ApiProperty({type:[TitleItem]}) items!:TitleItem[]
   @ApiProperty() hasMore!:boolean
-  @ApiProperty({type:TitleSettings}) settings!:TitleSettings
-  @ApiProperty() defaultName!:string
+  @ApiProperty({type:TitleCatalogSettings}) settings!:TitleCatalogSettings
+  @ApiPropertyOptional() defaultName?:string
 }
 export class TitleTarget {
   @ApiProperty() @IsUUID() memberId!:string
@@ -49,9 +59,11 @@ export class TitleMember extends TitleTarget {
   @ApiProperty({type:[TitleName]}) titles!:TitleName[]
 }
 export class TitleMembersQuery extends PageQuery {
+  @ApiPropertyOptional({maxLength:60,description:'本群会员编号或姓名的字面匹配'}) @IsOptional() @IsString() @MaxLength(60) search?:string
   @ApiPropertyOptional() @IsOptional() @IsUUID() memberId?:string
 }
 export class TitleMembersPage extends Version {
+  @ApiPropertyOptional() total?:number
   @ApiPropertyOptional() shortName?:string
   @ApiProperty({type:[TitleMember]}) items!:TitleMember[]
   @ApiProperty() hasMore!:boolean
@@ -59,12 +71,15 @@ export class TitleMembersPage extends Version {
 export class TitleEvent {
   @ApiProperty() id!:string
   @ApiProperty() name!:string
+  @ApiPropertyOptional({description:'本群会员编号'}) number?:string
+  @ApiPropertyOptional() displayName?:string
   @ApiProperty() action!:string
   @ApiProperty() before!:string
   @ApiProperty() after!:string
   @ApiProperty() time!:string
 }
 export class TitleHistoryPage {
+  @ApiPropertyOptional() total?:number
   @ApiProperty({type:[TitleEvent]}) items!:TitleEvent[]
   @ApiProperty() hasMore!:boolean
 }

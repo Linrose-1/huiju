@@ -6,11 +6,11 @@ import { boardTabs, tabs as workTabs } from './office-menu'
 import DeskIcon from './DeskIcon.vue'
 import SubscriptionPanel from './SubscriptionPanel.vue'
 import WorkPanel from './WorkPanel.vue'
-import AdmissionPanel from './AdmissionPanel.vue'
+import MemberDesk from './MemberDesk.vue'
 import { officeApi,officeError as message,type OfficeTypes } from '../../services/office'
 import TableDownload from './TableDownload.vue'
-const props=defineProps<{group:string;chair:boolean;permissions:string[];token:string}>()
-const emit=defineEmits<{navigate:[key:'ops'|'service']; denied:[status:number]}>()
+const props=defineProps<{group:string;chair:boolean;permissions:string[];token:string;actor:string;name:string}>()
+const emit=defineEmits<{navigate:[key:'ops'|'service']; denied:[status:number]; people:[active:boolean]}>()
 const compare=ref<'previous'|'annual'>('previous')
 const client=officeApi(props.token)
 type Input=OfficeTypes['BoardInput']
@@ -77,7 +77,14 @@ const updated=computed(()=>{
   const stamp=view.value?.updated
   return stamp ? Number(stamp.slice(5,7))+' 月 '+Number(stamp.slice(8,10))+' 日 '+stamp.slice(11,16) : ''
 })
-const taskLabel=computed(()=>task.value==='members.join'?'普通入群申请':workTabs.find(t=>t.section===task.value)?.label)
+const isPeople=(key:string)=>key.startsWith('members.') || key==='fees.review'
+function back() {
+  emit('people',false)
+  globalThis.window.scrollTo({top:0})
+  return load()
+}
+defineExpose({back})
+const taskLabel=computed(()=>workTabs.find(t=>t.section===task.value)?.label)
 const taskArea=computed(()=>workTabs.find(t=>t.section===task.value)?.area)
 function beginCustom() {
   const dates=view.value?.range.split(' 至 ')
@@ -128,6 +135,7 @@ function handleTask(key:string) {
   if(!can(key)) return
   leaveRows()
   task.value=key
+  if(isPeople(key)) emit('people',true)
   globalThis.window.scrollTo({top:0})
 }
 async function pulse() {
@@ -148,7 +156,9 @@ onMounted(()=>{void load();timer=globalThis.setInterval(pulse,5000)})
 onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
 </script>
 <template>
-  <div class="board">
+  <MemberDesk v-if="isPeople(task)" :group="group" :actor="actor" :token="token" :name="name" :permissions="permissions"
+    :initial="task" @back="back" @denied="emit('denied',$event)" />
+  <div v-else class="board">
     <div class="board-head">
       <h1>{{ chair ? '会长看板' : '运营看板' }}</h1>
       <span v-if="view && !detail && !task" class="time" :title="'统计截止 '+view.updated+'，当前状态更新于 '+liveTime+'（北京时间）'">
@@ -175,8 +185,7 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
     <template v-else-if="task">
       <section class="desk-card task-page">
         <header><button type="button" class="back" @click="load()">‹ 返回看板并刷新</button><h2>{{ taskLabel }}</h2></header>
-        <AdmissionPanel v-if="task==='members.join'" :group="group" :token="token" />
-        <WorkPanel v-else :group="group" :permissions="permissions" :initial="task" :area="taskArea" :upcoming="task==='activity.list'" :token="token" />
+        <WorkPanel :group="group" :permissions="permissions" :initial="task" :area="taskArea" :upcoming="task==='activity.list'" :token="token" />
       </section>
     </template>
     <template v-else>

@@ -61,7 +61,7 @@ export function officeMenu(row:OfficeTypes['OfficeSummaryDto']) {
   if (chair && can('board.entry')) boards.push({ key:'chair', label:'会长看板' })
   if (boardTabs(row.permissions,false).length) boards.push({ key:'ops', label:'运营看板' })
   for (const [key,area] of [['members','会员'],['activity','活动'],['circle','商友圈'],['fees','会费']] as const) {
-    if ((key === 'members' && can('members.join')) || tabs.some(t => t.area === area && can(t.key))) {
+    if ((key === 'members' && (can('members.join') || can('fees.review'))) || tabs.some(t => t.area === area && can(t.key))) {
       daily.push({ key, area, label:area+'管理' })
     }
   }

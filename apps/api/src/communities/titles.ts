@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
-import { and,desc,eq,inArray,ne,sql } from 'drizzle-orm'
+import { and,count,desc,eq,inArray,ne,sql } from 'drizzle-orm'
 import { assignments as a, titleRules as rules, titles as t } from '../database/schema/titles.js'
 import { communityMembers as cm } from '../database/schema/communities.js'
 import { members as m } from '../database/schema/members.js'
@@ -39,12 +39,18 @@ export class TitlesService {
 
   catalog(id:string,page:PageQuery,header?:string):Promise<TitlePage> {
     return this.run(id,header,false,undefined,async (tx,_actor,rule,manager)=>{
-      const items=await tx.select({id:t.id,name:t.name,sort:t.sort,active:t.active}).from(t)
-        .where(and(eq(t.communityId,id),manager?undefined:eq(t.active,true)))
+      const visible=and(eq(t.communityId,id),manager?undefined:eq(t.active,true))
+      const [counts]=await tx.select({total:count()}).from(t).where(visible)
+      const inUse=sql`EXISTS(SELECT 1 FROM ${a} WHERE ${a.communityId}=${id} AND JSON_CONTAINS(${a.ids},JSON_QUOTE(${t.id})))`
+        .mapWith(v=>Number(v)===1)
+      const items=await tx.select({id:t.id,name:t.name,sort:t.sort,active:t.active,...manager?{inUse}:{}}).from(t)
+        .where(visible)
         .orderBy(t.sort,t.name,t.id).limit(page.limit+1).offset(page.offset)
+      const result={...counts,items:items.slice(0,page.limit),hasMore:items.length>page.limit}
+      if (!manager) return {...result,settings:{version:rule.version}}
       const {version,automatic,shortName,scope,circle,defaultId}=rule
       const names=await definitions(tx,id,defaultId?[defaultId]:[])
-      return {items:items.slice(0,page.limit),hasMore:items.length>page.limit,
+      return {...result,
         settings:{version,automatic,shortName,scope,circle,defaultId:defaultId??''},defaultName:names.get(defaultId??'')??''}
     })
   }
@@ -84,12 +90,16 @@ export class TitlesService {
   }
   roster(id:string,page:TitleMembersQuery,header?:string):Promise<TitleMembersPage> {
     return this.run(id,header,false,undefined,async (tx,_actor,rule)=>{
+      const term=page.search?.trim()
+      const scope=and(eq(cm.communityId,id),eq(cm.isRegistered,true),page.memberId?eq(cm.memberId,page.memberId):undefined,
+        term?sql`(LOCATE(${term}, ${cm.userNumber}) > 0 OR LOCATE(${term}, ${m.displayName}) > 0)`:undefined)
+      const [counts]=page.memberId?[]:await tx.select({total:count()}).from(cm).innerJoin(m,eq(m.id,cm.memberId)).where(scope)
       const rows=await tx.select({memberId:cm.memberId,number:cm.userNumber,name:m.displayName,ids:a.ids,revision:a.revision})
         .from(cm).innerJoin(m,eq(m.id,cm.memberId)).leftJoin(a,and(eq(a.memberId,cm.memberId),eq(a.communityId,cm.communityId)))
-        .where(and(eq(cm.communityId,id),eq(cm.isRegistered,true),page.memberId?eq(cm.memberId,page.memberId):undefined))
+        .where(scope)
         .orderBy(cm.sequenceNo).limit(page.limit+1).offset(page.offset)
       const names=await definitions(tx,id,rows.flatMap(r=>r.ids??[]))
-      return {version:rule.version,shortName:rule.shortName,hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(r=>({
+      return {...counts,version:rule.version,shortName:rule.shortName,hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(r=>({
         memberId:r.memberId,number:r.number,name:r.name||'会员',revision:r.revision||'',
         titles:(r.ids??[]).map(key=>({id:key,name:names.get(key)!})),
       }))}
@@ -117,11 +127,15 @@ export class TitlesService {
   }
   history(id:string,page:PageQuery,header?:string):Promise<TitleHistoryPage> {
     return this.run(id,header,true,undefined,async tx=>{
-      const rows=await tx.select({id:e.id,action:e.action,details:e.details,time:e.createdAt,name:m.displayName,number:m.memberNumber})
+      const scope=and(eq(e.communityId,id),inArray(e.action,Object.keys(actions)))
+      const [counts]=await tx.select({total:count()}).from(e).where(scope)
+      const rows=await tx.select({id:e.id,action:e.action,details:e.details,time:e.createdAt,name:m.displayName,number:m.memberNumber,localNumber:cm.userNumber})
         .from(e).leftJoin(m,sql`${m.id}=JSON_UNQUOTE(JSON_EXTRACT(${e.details},'$.targetId'))`)
-        .where(and(eq(e.communityId,id),inArray(e.action,Object.keys(actions)))).orderBy(desc(e.createdAt),desc(e.id))
+        .leftJoin(cm,and(eq(cm.communityId,e.communityId),eq(cm.memberId,m.id)))
+        .where(scope).orderBy(desc(e.createdAt),desc(e.id))
         .limit(page.limit+1).offset(page.offset)
-      return {hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(r=>({id:r.id,name:(r.name||'会员')+' '+(r.number||''),
+      return {...counts,hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(r=>({id:r.id,name:(r.name||'会员')+' '+(r.number||''),
+        displayName:r.name||'会员',number:r.localNumber??undefined,
         action:actions[r.action]!,before:describe(r.details.before),after:describe(r.details.after),time:r.time.toISOString()}))}
     })
   }

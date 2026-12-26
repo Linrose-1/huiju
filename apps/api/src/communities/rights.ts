@@ -49,12 +49,13 @@ export const denied = () => fail('OFFICE_FORBIDDEN','当前没有该社群的操
 // A locking read holds the grant until the business action commits.
 import { guardService } from './subscription-state.js'
 export async function authority(tx:Tx,id:string,actor:string,need?:string) {
-  if(need) await guardService(tx,id,'read')
+  const service=need?await guardService(tx,id,'read'):undefined
+  const review=need==='members.free'||need==='fees.review'?service:undefined
   const [office] = await tx.select().from(offices).where(eq(offices.communityId,id)).for('share')
   if (!office || office.communityId !== id) return denied()
   const [chair] = await tx.select().from(chairs).where(and(eq(chairs.communityId,id),eq(chairs.memberId,actor))).for('share')
-  if (chair) return {role:'chair' as const,permissions:permissionKeys,revision:chair.appointedAt.toISOString(),owner:office.ownerId===actor}
+  if (chair) return {...review,role:'chair' as const,permissions:permissionKeys,revision:chair.appointedAt.toISOString(),owner:office.ownerId===actor}
   const [grant] = await tx.select().from(delegates).where(delegated(id,actor)).for('share')
   if (!grant || (need && !grant.permissions.includes(need))) return denied()
-  return {role:grant.role,permissions:grant.permissions,revision:grant.revision,owner:false}
+  return {...review,role:grant.role,permissions:grant.permissions,revision:grant.revision,owner:false}
 }

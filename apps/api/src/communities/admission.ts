@@ -141,10 +141,12 @@ export class AdmissionService {
       const pending = and(eq(requests.communityId,id),eq(requests.state,'pending'))
       const [counts] = page.target ? [] : await tx.select({total:count()}).from(requests).where(pending)
       const rows = await tx.select({id:requests.id,name:members.displayName,number:members.memberNumber,createdAt:requests.createdAt,
-        source:requests.inviterId}).from(requests).innerJoin(members,eq(members.id,requests.memberId))
-        .where(and(pending,page.target ? eq(requests.id,page.target) : undefined)).orderBy(requests.createdAt,requests.id)
+        applicant:requests.memberId,source:requests.inviterId}).from(requests).innerJoin(members,eq(members.id,requests.memberId))
+        .where(and(pending,page.target ? eq(requests.id,page.target) : undefined))
+        .orderBy(...(page.order==='newest'?[desc(requests.createdAt),desc(requests.id)]:[requests.createdAt,requests.id]))
         .limit(page.limit+1).offset(page.offset)
-      return {...counts,hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(({source,...row})=>({...row,name:row.name || '会员',
+      return {...counts,hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(({source,applicant,...row})=>({...row,name:row.name || '会员',
+        ...applicant===actor?{ownApplication:true}:{},
         createdAt:row.createdAt.toISOString(),invited:!!source}))}
     })
   }
