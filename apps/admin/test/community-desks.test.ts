@@ -64,7 +64,7 @@ function office() {
   }
   const p={} as {
     actor:vue.Ref<{token:string}>;rows:vue.Ref<Row[]>;selected:vue.Ref<Row|undefined>;error:vue.Ref<string>
-    load(append?:boolean):Promise<void>;select(row:Row):void;active:vue.Ref<string|undefined>
+    load(append?:boolean):Promise<void>;select(row:Row):Promise<void>;active:vue.Ref<string|undefined>
     checkRights():Promise<void>;current:vue.Ref<{key:string}|undefined>
   }
   scope.run(()=>new Function('require','exports',code)((name:string)=>imports[name],p))
@@ -75,12 +75,49 @@ describe('community desk access',()=>{
   const group:OfficeTypes['OfficeSummaryDto']={communityId:'g',name:'社群',owner:false,role:'assistant',permissions:[],revision:'1',operatingMode:'private',registered:false,joined:true}
   const batch={items:Array.from({length:20},(_,i)=>({...group,communityId:String(i+1)})),hasMore:true}
   const last={items:[{...group,communityId:'21',owner:true,role:'chair',permissions:['board.entry','members.list']}],hasMore:false}
+  it('opens a sole group even without rights and skips a board that has no usable tabs',async()=>{
+    const {p,groups}=office()
+    groups.mockResolvedValueOnce({items:[group],hasMore:false})
+    await p.load()
+    expect(p.selected.value?.communityId).toBe('g')
+    expect(p.current.value).toBeUndefined()
+    groups.mockResolvedValueOnce({items:[{...group,permissions:['board.entry','activity.list']}],hasMore:false})
+    await p.load()
+    expect(p.current.value?.key).toBe('activity')
+  })
+  it('requires a choice and verifies the new role before displaying a cached chair dashboard',async()=>{
+    const {p,groups,officeAccess}=office()
+    groups.mockResolvedValueOnce({items:[group,...last.items],hasMore:false})
+    await p.load()
+    expect(p.selected.value).toBeUndefined()
+    officeAccess.mockResolvedValueOnce({role:'operator',owner:false,permissions:['board.entry','board.tasks'],revision:'2'})
+    const switching=p.select(p.rows.value[1])
+    expect(p.current.value).toBeUndefined()
+    await switching
+    expect(p.selected.value?.communityId).toBe('21')
+    expect(p.selected.value?.owner).toBe(false)
+    expect(p.current.value?.key).toBe('ops')
+  })
+  it('does not revive a previous selection if a newer refresh removes the group',async()=>{
+    const {p,groups,officeAccess}=office()
+    groups.mockResolvedValueOnce({items:[group,...last.items],hasMore:false}).mockResolvedValueOnce({items:[group],hasMore:false})
+    await p.load()
+    let finish!:()=>void
+    officeAccess.mockReturnValueOnce(new Promise(resolve=>{finish=()=>resolve(last.items[0])}))
+    const switching=p.select(p.rows.value[1])
+    await p.load()
+    finish()
+    await switching
+    expect(p.selected.value).toBeUndefined()
+    expect(p.current.value).toBeUndefined()
+  })
   it('keeps community 21 and its still-authorized screen across reload and falls back within that group on downgrade',async()=>{
     const {p,groups,officeAccess,doc}=office()
     groups.mockResolvedValueOnce(batch).mockResolvedValueOnce(last).mockResolvedValueOnce(batch).mockResolvedValueOnce(last)
     await p.load()
     await p.load(true)
-    p.select(p.rows.value[20])
+    officeAccess.mockResolvedValueOnce(last.items[0])
+    await p.select(p.rows.value[20])
     p.active.value='settings'
     await p.load()
     expect(groups.mock.calls.map(args=>args[0])).toEqual([0,20,0,20])
@@ -95,11 +132,12 @@ describe('community desk access',()=>{
     expect(p.current.value?.key).toBe('members')
   })
   it('retries a failed later page without selecting a different group, and requires explicit reselection after removal',async()=>{
-    const {p,groups}=office()
+    const {p,groups,officeAccess}=office()
     groups.mockResolvedValueOnce(batch).mockResolvedValueOnce(last)
     await p.load()
     await p.load(true)
-    p.select(p.rows.value[20])
+    officeAccess.mockResolvedValueOnce(last.items[0])
+    await p.select(p.rows.value[20])
     p.active.value='settings'
     groups.mockResolvedValueOnce(batch).mockRejectedValueOnce(new Error('unavailable'))
     await p.load()
@@ -114,7 +152,8 @@ describe('community desk access',()=>{
     expect(p.active.value).toBeUndefined()
     await p.load()
     expect(p.selected.value).toBeUndefined()
-    p.select(p.rows.value[2])
+    officeAccess.mockResolvedValueOnce(batch.items[2])
+    await p.select(p.rows.value[2])
     expect(p.selected.value?.communityId).toBe('3')
   })
   const keys=(updates:Partial<typeof group>)=>officeMenu({...group,...updates}).flatMap(g=>g.items.map(i=>i.key))

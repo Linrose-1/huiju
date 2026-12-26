@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed,ref, onUnmounted } from 'vue'
-import { officeApi, officeLogin, officeError, OfficeError, type OfficeTypes } from '../../services/office'
+import { officeApi, officeError, OfficeError, type OfficeTypes } from '../../services/office'
 import TitleAssignment from './TitleAssignment.vue'
 import TitleSettingsPanel from './TitleSettingsPanel.vue'
 import BoardPanel from './BoardPanel.vue'
@@ -9,17 +9,17 @@ import DelegatePanel from './DelegatePanel.vue'
 import AdmissionPanel from './AdmissionPanel.vue'
 import PolicyPanel from './PolicyPanel.vue'
 import ChairsPanel from './ChairsPanel.vue'
-import OfficeCode from './OfficeCode.vue'
+import OfficeLogin from './OfficeLogin.vue'
+import OfficeGroups from './OfficeGroups.vue'
 
 import CommunityShell from './CommunityShell.vue'
 import DeskIcon from './DeskIcon.vue'
 import SubscriptionPanel from './SubscriptionPanel.vue'
-import { officeMenu, type OfficePage } from './office-menu'
+import { officeMenu, officeRole, type OfficePage } from './office-menu'
 
 const titleRevision=ref(0)
 type Row = OfficeTypes['OfficeSummaryDto']
 const actor = ref<OfficeTypes['OfficeLoginDto']>(), selected = ref<Row>(), rows = ref<Row[]>([])
-const tab = ref<'personal'|'linked'|'qr'>('personal'), username = ref(''), password = ref('')
 const error = ref(''), busy = ref(false), more = ref(false)
 const active = ref<OfficePage>()
 const menu = computed(() => selected.value ? officeMenu(selected.value) : [])
@@ -27,24 +27,40 @@ const current = computed(() => {
   const entries = menu.value.flatMap(g=>g.items)
   return entries.find(i=>i.key===active.value) ?? entries[0]
 })
-const role = computed(() => {
-  const row = selected.value
-  if (!row) return ''
-  if (row.owner) return '负责人 · 会长管理员'
-  return { chair:'会长管理员', operator:'运营管理员', assistant:'助理管理员' }[row.role]
-})
+const role = computed(() => selected.value ? officeRole(selected.value) : '')
 const groupsOpen = ref(false), notifications = ref(false)
 // Only the first sign-in may pick a default. Keep the intended ID through failed refreshes.
 let groupTarget:string|null|undefined, nextGroupOffset=0
-function select(row:Row) {
-  if (busy.value || !rows.value.includes(row)) return
+async function select(row:Row) {
+  if (!actor.value || busy.value || !rows.value.includes(row)) return
   groupsOpen.value = false
   if (row === selected.value) return
+  const id = ++generation
+  busy.value = true
   groupTarget = row.communityId
   active.value = undefined
-  selected.value = row
+  selected.value = undefined
+  error.value = ''
+  if (typeof globalThis.window.scrollTo==='function') globalThis.window.scrollTo({top:0})
   changed.value = ''
-  void checkRights()
+  // A community list can outlive a delegation. Never mount a cached privileged view.
+  try {
+    const rights = await officeApi(actor.value.token).officeAccess(row.communityId)
+    if (generation !== id) return
+    const fresh = { ...row, ...rights }
+    rows.value = rows.value.map(item => item === row ? fresh : item)
+    selected.value = fresh
+  } catch (e) {
+    if (generation !== id) return
+    if (e instanceof OfficeError && e.status === 401) return onDenied(401)
+    if (e instanceof OfficeError && e.status === 403) {
+      changed.value = '「'+row.name+'」的管理权限已变更，已更新社群列表'
+      return await load()
+    }
+    rows.value = []
+    more.value = false
+    error.value = officeError(e)
+  } finally { if (id === generation) busy.value = false }
 }
 function navigate(key:OfficePage) {
   active.value = key
@@ -53,19 +69,17 @@ function navigate(key:OfficePage) {
 let generation = 0
 function signed(input: OfficeTypes['OfficeLoginDto']) {
   actor.value = input
-  username.value = password.value = ''
+  error.value = ''
   void load()
 }
-async function login() {
-  if (busy.value || tab.value === 'qr') return
-  const id = ++generation
-  busy.value = true
-  error.value = ''
-  try {
-    const info = await officeLogin.signIn({ username:username.value.trim(),password:password.value,method:tab.value })
-    if (id === generation) signed(info)
-  } catch (e) { if (id === generation) error.value = officeError(e) }
-  finally { password.value = ''; if (id === generation) busy.value = false }
+function onDenied(status:number) {
+  if (status===401) {
+    reset()
+    error.value='社群管理登录已失效，请重新登录'
+  } else void checkRights()
+}
+function openPlatform() {
+  globalThis.window.open('/login','_blank','noopener')
 }
 function reset() {
   changed.value=''
@@ -78,7 +92,6 @@ function reset() {
   rows.value = []
   more.value = busy.value = false
   error.value = ''
-  tab.value = 'personal'
 }
 async function logout() {
   const user = actor.value
@@ -94,6 +107,7 @@ async function load(append = false) {
   const previous = selected.value?.communityId ?? groupTarget
   if (!append) {
     groupTarget=previous
+    groupsOpen.value=false
     selected.value=undefined; rows.value=[]; more.value=false; nextGroupOffset=0
   }
   error.value = ''
@@ -114,7 +128,8 @@ async function load(append = false) {
     nextGroupOffset=offset
     more.value=hasMore
     if (!append) {
-      selected.value=previous===undefined ? rows.value[0] : rows.value.find(row=>row.communityId===previous)
+      const sole=rows.value.length===1 && !hasMore ? rows.value[0] : undefined
+      selected.value=previous===undefined ? sole : rows.value.find(row=>row.communityId===previous)
       if (selected.value) groupTarget=selected.value.communityId
       else if (previous) {
         groupTarget=null
@@ -143,6 +158,7 @@ async function checkRights() {
     }
   } catch (e) {
     if (selected.value===row) {
+      if(e instanceof OfficeError && e.status===401) return onDenied(401)
       changed.value=(e as {status?:number})?.status===403?'「'+row.name+'」的管理权限已变更，原操作已停止':'权限核对中断，已重新加载'
       await load()
     }
@@ -153,51 +169,29 @@ globalThis.window.addEventListener('focus',checkRights)
 onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.removeEventListener('focus',checkRights)})
 </script>
 <template>
-  <main v-if="!actor" class="office">
-    <header><h1>社群管理</h1><router-link to="/login">平台后台</router-link></header>
-    <el-alert v-if="error" type="error" :title="error" :closable="false" />
-    <section class="signin">
-      <el-radio-group v-model="tab" :disabled="busy" @change="error = password = username = ''">
-        <el-radio-button value="personal">用户编号</el-radio-button>
-        <el-radio-button value="linked">已绑定账号</el-radio-button>
-        <el-radio-button value="qr">微信扫码</el-radio-button>
-      </el-radio-group>
-      <OfficeCode v-if="tab === 'qr'" @signed="signed" />
-      <el-form v-else label-position="top" @submit.prevent="login">
-        <el-form-item :label="tab === 'personal' ? '用户编号' : '已绑定微信的后台账号'"><el-input v-model="username" autocomplete="username" maxlength="64" /></el-form-item>
-        <el-form-item label="密码"><el-input v-model="password" type="password" autocomplete="current-password" show-password maxlength="128" /></el-form-item>
-        <el-button type="primary" native-type="submit" :disabled="!username.trim() || !password" :loading="busy">登录社群管理</el-button>
-        <p class="muted">{{ tab === 'personal' ? '在小程序「我世界 → 我的社群 → 社群管理 → 电脑端管理」设置密码' : '在平台后台的个人菜单中绑定微信后使用' }}</p>
-      </el-form>
-    </section>
-  </main>
-  <CommunityShell v-else :role="role" :name="actor.displayName">
+  <OfficeLogin v-if="!actor" :message="error" @signed="signed" />
+  <CommunityShell v-else :role="role" :name="actor.displayName" :choosing="!selected">
     <template #context>
       <template v-if="selected">
         <strong class="group-name" :title="selected.name"><DeskIcon name="office" /><span>{{ selected.name }}</span></strong>
         <span class="mode">{{ selected.operatingMode === 'private' ? '独立私域' : '开放运营' }}</span>
+        <el-popover v-model:visible="groupsOpen" trigger="click" placement="bottom-start" width="min(394px,94vw)" :show-arrow="false">
+          <template #reference>
+            <button type="button" class="desk-link switch" :aria-expanded="groupsOpen"><DeskIcon name="exchange" />切换社群</button>
+          </template>
+          <OfficeGroups :rows="rows" :selected="selected" :name="actor.displayName" :busy="busy" :more="more" :error="error"
+            @select="select" @load="load(true)" />
+        </el-popover>
       </template>
-      <el-popover v-model:visible="groupsOpen" trigger="click" placement="bottom-start" :width="290">
-        <template #reference>
-          <button type="button" class="desk-link switch"><DeskIcon name="exchange" />切换社群</button>
-        </template>
-        <section class="group-options">
-          <button v-for="row in rows" :key="row.communityId" :disabled="busy" :class="{ selected:row===selected }" type="button" @click="select(row)">
-            {{ row.name }}<small>{{ row.registered ? '在册会员' : row.joined ? '普通成员' : '未加入' }}</small>
-          </button>
-          <p v-if="busy">正在加载…</p>
-          <el-button v-else-if="more || error" link type="primary" @click="load(!!rows.length)">{{ error ? '重试' : '加载更多社群' }}</el-button>
-          <p v-else>{{ rows.length ? '已显示全部管理社群' : '暂无可管理的社群' }}</p>
-        </section>
-      </el-popover>
     </template>
     <template #account>
-      <el-dropdown-item @click="notifications=true">我的交接通知</el-dropdown-item>
-      <el-dropdown-item :disabled="busy" @click="load()">刷新管理权限</el-dropdown-item>
-      <el-dropdown-item @click="$router.push('/login')">平台后台</el-dropdown-item>
-      <el-dropdown-item divided @click="logout">退出登录</el-dropdown-item>
+      <el-dropdown-item @click="notifications=true"><DeskIcon name="bell" />我的交接通知</el-dropdown-item>
+      <el-dropdown-item :disabled="busy" @click="load()"><DeskIcon name="refresh" />刷新管理权限</el-dropdown-item>
+      <el-dropdown-item @click="openPlatform"><DeskIcon name="external" />平台后台</el-dropdown-item>
+      <el-dropdown-item divided @click="logout"><DeskIcon name="logout" />退出登录</el-dropdown-item>
     </template>
     <template #navigation>
+      <span v-if="!menu.length" class="no-functions">暂无可用功能</span>
       <div v-for="group in menu" :key="group.label" class="desk-group">
         <span>{{ group.label }}</span>
         <button v-for="item in group.items" :key="item.key" type="button" class="desk-nav" :class="{active:current?.key===item.key}"
@@ -207,20 +201,20 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
       </div>
     </template>
     <el-alert v-if="changed" :title="changed" type="warning" @close="changed=''" />
-    <el-alert v-if="error" type="error" :title="error" :closable="false">
-      <el-button link type="primary" :disabled="busy" @click="load(!!rows.length)">重试</el-button>
-    </el-alert>
-    <p v-if="!selected && busy" role="status">正在加载社群…</p>
-    <section v-else-if="!selected && !error" class="desk-card">
-      <p>{{rows.length?'请重新选择要管理的社群。':'暂无可管理的社群'}}</p>
-      <el-button v-if="rows.length" type="primary" @click="groupsOpen=true">选择社群</el-button>
-      <el-button @click="notifications=true">查看交接通知</el-button>
-      <el-button @click="load()">刷新社群</el-button>
-    </section>
-    <article v-if="selected" :key="selected.communityId+'-'+selected.revision">
-      <p v-if="!current" class="desk-card">暂未分配管理权限，请联系会长管理员</p>
+    <OfficeGroups v-if="!selected" :rows="rows" :name="actor.displayName" :busy="busy" :more="more" :error="error"
+      @select="select" @load="load(!!rows.length)" @logout="logout" @notifications="notifications=true" />
+    <article v-else :key="selected.communityId+'-'+selected.revision">
+      <section v-if="!current" class="desk-card no-access">
+        <DeskIcon name="lock" />
+        <h1>暂未分配管理权限</h1>
+        <p>请联系{{ selected.name }}的会长管理员。获得授权后，可以刷新权限。</p>
+        <div>
+          <el-button type="primary" :loading="busy" @click="load()"><DeskIcon name="refresh" />刷新权限</el-button>
+          <el-button @click="groupsOpen=true"><DeskIcon name="exchange" />切换社群</el-button>
+        </div>
+      </section>
       <BoardPanel v-else-if="current.key==='chair' || current.key==='ops'" :key="current.key" :group="selected.communityId"
-        :token="actor.token" :permissions="selected.permissions" :chair="current.key==='chair'" @navigate="navigate" />
+        :token="actor.token" :permissions="selected.permissions" :chair="current.key==='chair'" @navigate="navigate" @denied="onDenied" />
       <section v-else :key="current.key" class="desk-card work">
         <h1>{{ current.label }}</h1>
         <WorkPanel v-if="current.area" initial="first" :area="current.area" :permissions="selected.permissions" :group="selected.communityId" :token="actor.token" />
@@ -237,30 +231,32 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
         <SubscriptionPanel v-if="current.key==='service' && selected.role==='chair'" :group="selected.communityId" :token="actor.token" />
       </section>
     </article>
-    <el-drawer v-model="notifications" title="个人账号" size="min(560px,96vw)" destroy-on-close>
+    <el-drawer v-model="notifications" title="我的交接通知" size="min(560px,96vw)" destroy-on-close>
       <ChairsPanel v-if="notifications" :token="actor.token" @changed="notifications=false;load()" />
     </el-drawer>
   </CommunityShell>
 </template>
 <style scoped>
-.office { max-width:1100px; margin:auto; padding:32px 20px; color:#193b32; }
-.office header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; }
-.signin { max-width:420px; margin:5vh auto; background:white; padding:28px; border-radius:16px; box-shadow:0 8px 32px #143d3010; }
-.signin .el-radio-group { margin-bottom:24px; }
+.no-access { min-height:60vh; display:grid; place-content:center; justify-items:center; text-align:center; color:var(--secondary); }
+.no-access > .desk-icon { padding:22px; width:80px; height:80px; border-radius:50%; color:var(--pine); background:var(--mint); }
+.no-access h1 { margin-top:24px; font-size:22px; }
+.no-access p { margin:12px 0 35px; overflow-wrap:anywhere; }
+.no-access button .desk-icon { margin-right:7px; }
+.no-functions { display:block; padding-left:10px; color:var(--secondary); font-size:14px; white-space:nowrap; }
+.group-name .desk-icon { color:var(--pine); }
 .group-name { font-size:19px; display:flex; align-items:center; gap:10px; min-width:0; }
 .group-name span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mode { padding:4px 11px; white-space:nowrap; background:var(--mint); border-radius:5px; font-size:14px; margin-inline:6px 16px; color:#25483e; }
-.switch { white-space:nowrap; gap:7px; color:var(--secondary); }
-.group-options { max-height:min(450px,60vh); overflow:auto; }
-.group-options button:not(.el-button) { text-align:left; border:none; width:100%; color:#183b30; background:white; padding:10px; border-radius:6px; overflow-wrap:anywhere; cursor:pointer; }
-.group-options button.selected, .group-options button:hover { background:#e8f5ef; }
-.group-options small { display:block; color:#56716b; margin-top:3px; }
-.group-options p { margin:8px; font-size:13px; }
+.switch { white-space:nowrap; gap:8px; font-size:16px; color:var(--pine); }
 .work { font-size:14px; }
 .el-alert { margin-bottom:12px; }
 @media(max-width:1100px) {
   .group-name { font-size:16px; gap:5px; }
   .mode { margin:0; font-size:12px; padding:4px 6px; }
   .switch { font-size:13px; }
+}
+@media(max-width:520px) {
+  .mode { display:none; }
+  .group-name { flex:1; }
 }
 </style>

@@ -31,14 +31,35 @@ export const tabs:{area:string;key:string;section:Section;label:string}[]=[
 
 export type OfficePage = 'chair'|'ops'|'members'|'activity'|'circle'|'fees'|'titles'|'admins'|'settings'|'service'
 type Item = { key:OfficePage; label:string; area?:string }
+type BoardArea = OfficeTypes['BoardInput']['area']
+
+// Use the same authorization rules for the landing page, sidebar and topic bar.
+export function boardTabs(permissions:string[], chair:boolean) {
+  const items:{ key:BoardArea; label:string }[]=[]
+  if (!permissions.includes('board.entry')) return items
+  const can=(key:string)=>permissions.includes(key)
+  function add(key:BoardArea,label:string) { items.push({key,label}) }
+  if (can('board.summary')) add('overview',chair?'经营总览':'运营总览')
+  if (!chair && can('board.tasks')) add('tasks','工作待办')
+  if (can('members.stats') || (!chair && (can('members.rank') || can('members.links')))) add('growth','会员发展')
+  if (chair && can('members.rank')) add('rank','会员发展贡献榜')
+  if (can('members.active')) add('active','会员活跃')
+  if (can('activity.stats')) add('activity','活动运营')
+  if (can('circle.stats')) add('circle','商友圈运营')
+  if (can('fees.ledger') || can('fees.follow')) add('fees',chair?'会费分析':'会费跟进')
+  if (chair) add('service','社群服务概况')
+  return items
+}
+export function officeRole(row:OfficeTypes['OfficeSummaryDto']) {
+  if (row.owner) return '负责人 · 会长管理员'
+  return { chair:'会长管理员', operator:'运营管理员', assistant:'助理管理员' }[row.role]
+}
 export function officeMenu(row:OfficeTypes['OfficeSummaryDto']) {
   const can = (key:string) => row.permissions.includes(key)
   const chair = row.role === 'chair'
   const boards:Item[] = [], daily:Item[] = [], settings:Item[] = []
-  if (can('board.entry')) {
-    if (chair) boards.push({ key:'chair', label:'会长看板' })
-    boards.push({ key:'ops', label:'运营看板' })
-  }
+  if (chair && can('board.entry')) boards.push({ key:'chair', label:'会长看板' })
+  if (boardTabs(row.permissions,false).length) boards.push({ key:'ops', label:'运营看板' })
   for (const [key,area] of [['members','会员'],['activity','活动'],['circle','商友圈'],['fees','会费']] as const) {
     if ((key === 'members' && can('members.join')) || tabs.some(t => t.area === area && can(t.key))) {
       daily.push({ key, area, label:area+'管理' })

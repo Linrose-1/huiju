@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref } from 'vue'
 import ChairSummary from './ChairSummary.vue'
+import OpsSummary from './OpsSummary.vue'
+import { boardTabs, tabs as workTabs } from './office-menu'
 import DeskIcon from './DeskIcon.vue'
 import SubscriptionPanel from './SubscriptionPanel.vue'
 import WorkPanel from './WorkPanel.vue'
@@ -8,7 +10,7 @@ import AdmissionPanel from './AdmissionPanel.vue'
 import { officeApi,officeError as message,type OfficeTypes } from '../../services/office'
 import TableDownload from './TableDownload.vue'
 const props=defineProps<{group:string;chair:boolean;permissions:string[];token:string}>()
-const emit=defineEmits<{navigate:[key:'ops'|'service']}>()
+const emit=defineEmits<{navigate:[key:'ops'|'service']; denied:[status:number]}>()
 const compare=ref<'previous'|'annual'>('previous')
 const client=officeApi(props.token)
 type Input=OfficeTypes['BoardInput']
@@ -22,21 +24,7 @@ const periods:{key:Input['period'];label:string}[]=[
 ]
 const period=ref<Input['period']>(props.chair?'month':'week')
 const can=(key:string)=>props.permissions.includes(key)
-const tabs=computed(()=>{
-  const choices:{key:Area;label:string}[]=[]
-  const ops=board.value==='ops'
-  function add(key:Area,label:string) {choices.push({key,label})}
-  if(can('board.summary')) add('overview',ops?'运营总览':'经营总览')
-  if(ops && can('board.tasks')) add('tasks','工作待办')
-  if(can('members.stats') || (ops && (can('members.rank') || can('members.links')))) add('growth','会员发展')
-  if(!ops) add('rank','会员发展贡献榜')
-  if(can('members.active')) add('active','会员活跃')
-  if(can('activity.stats')) add('activity','活动运营')
-  if(can('circle.stats')) add('circle','商友圈运营')
-  if(can('fees.ledger') || can('fees.follow')) add('fees',ops?'会费跟进':'会费分析')
-  if(!ops) add('service','社群服务概况')
-  return choices
-})
+const tabs=computed(()=>boardTabs(props.permissions,props.chair))
 const area=ref<Area>(tabs.value[0]?.key??'overview')
 const today=()=>new Date(Date.now()+28800000).toISOString().slice(0,10)
 const from=ref(today()),to=ref(today())
@@ -57,7 +45,15 @@ function leaveRows() {
   term.value=search.value=error.value=''
   busy.value=false
 }
-async function load() {
+function failed(e:unknown) {
+  const status=(e as {status?:number})?.status
+  if(status===401 || status===403) {
+    view.value=page.value=detail.value=undefined
+    emit('denied',status)
+  }
+  error.value=message(e)
+}
+async function load(open?:'all'|'formal') {
   leaveRows()
   const id=generation
   task.value='';view.value=undefined;chart.value=0
@@ -70,11 +66,19 @@ async function load() {
     const result=await client.board(props.group,params())
     if(id!==generation) return
     view.value=result;liveTime.value=result.updated
-  } catch(e) { if(id===generation) error.value=message(e) }
+    const target=open && result.details.find(d=>d.key===open)
+    if(target) openDetail(target)
+  } catch(e) { if(id===generation) failed(e) }
   finally { if(id===generation) busy.value=false }
 }
 const rangeLabel=computed(()=>view.value?.range.split(' 至 ').map(d=>d.slice(5).replace('-','/')).join(' – ') ?? '选择起止日期')
-const showSummary=computed(()=>board.value==='chair' && area.value==='overview')
+const showSummary=computed(()=>area.value==='overview')
+const updated=computed(()=>{
+  const stamp=view.value?.updated
+  return stamp ? Number(stamp.slice(5,7))+' 月 '+Number(stamp.slice(8,10))+' 日 '+stamp.slice(11,16) : ''
+})
+const taskLabel=computed(()=>task.value==='members.join'?'普通入群申请':workTabs.find(t=>t.section===task.value)?.label)
+const taskArea=computed(()=>workTabs.find(t=>t.section===task.value)?.area)
 function beginCustom() {
   const dates=view.value?.range.split(' 至 ')
   if (dates?.[0] && dates[1]) {from.value=dates[0];to.value=dates[1]}
@@ -86,10 +90,11 @@ function changePeriod(next:Input['period']) {
   else void load()
 }
 function move(key:string) {
-  const next=tabs.value.find(t=>t.key===key)
+  const members=key==='all' || key==='formal'
+  const next=tabs.value.find(t=>t.key===(members?'growth':key))
   if(!next) return
   area.value=next.key
-  void load()
+  void load(members && can('members.list') ? key : undefined)
 }
 function inspect(metric:OfficeTypes['BoardMetric']) {
   if(metric.area) {move(metric.area);return}
@@ -112,14 +117,19 @@ async function details(append=false) {
       page.value.rows.push(...result.rows)
       page.value.hasMore=result.hasMore
     } else page.value=result
-  } catch(e) { if(id===generation) error.value=message(e) }
+  } catch(e) { if(id===generation) failed(e) }
   finally { if(id===generation) busy.value=false }
 }
 async function download(mode:'image'|'excel',fields:number[]) {
   const result=await client.board(props.group,{...rowParams(),mode,fields})
   return {columns:result.columns,cells:result.rows.map(r=>r.cells),file:result.file}
 }
-function handleTask(key:string) {generation++;task.value=key}
+function handleTask(key:string) {
+  if(!can(key)) return
+  leaveRows()
+  task.value=key
+  globalThis.window.scrollTo({top:0})
+}
 async function pulse() {
   if(!alive || polling || !view.value || task.value || detail.value || busy.value || globalThis.document.hidden) return
   if(Date.now()-view.value.asOf>=300000 || today()!==view.value.updated.slice(0,10)) return load()
@@ -130,10 +140,7 @@ async function pulse() {
     if(id!==generation || !view.value) return
     view.value.tasks=result.tasks;view.value.current=result.current;liveTime.value=result.updated;error.value=''
   } catch(e) {
-    if(id===generation) {
-      error.value=message(e)
-      if([401,403].includes((e as {status?:number}).status??0)) view.value=undefined
-    }
+    if(id===generation) failed(e)
   } finally {polling=false}
 }
 let timer:ReturnType<typeof globalThis.setInterval>
@@ -145,10 +152,10 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
     <div class="board-head">
       <h1>{{ chair ? '会长看板' : '运营看板' }}</h1>
       <span v-if="view && !detail && !task" class="time" :title="'统计截止 '+view.updated+'，当前状态更新于 '+liveTime+'（北京时间）'">
-        数据更新于 {{ view.updated.slice(11,16) }}
+        {{ updated }} 更新 · 北京时间
       </span>
       <div v-if="tabs.length && !detail && !task && area!=='service'" class="board-filters">
-        <select v-if="showSummary" v-model="compare" aria-label="数据对比">
+        <select v-if="chair && showSummary" v-model="compare" aria-label="数据对比">
           <option value="previous">对比 · 环比</option>
           <option value="annual">对比 · 同比</option>
         </select>
@@ -166,17 +173,21 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
     </div>
     <div v-if="!tabs.length" class="hint">暂未分配可查看的看板模块。</div>
     <template v-else-if="task">
-      <button class="back" @click="load()">‹ 返回看板并刷新</button>
-      <AdmissionPanel v-if="task==='members.join'" :group="group" :token="token" />
-      <WorkPanel v-else :group="group" :permissions="permissions" :initial="task" :upcoming="task==='activity.list'" :token="token" />
+      <section class="desk-card task-page">
+        <header><button type="button" class="back" @click="load()">‹ 返回看板并刷新</button><h2>{{ taskLabel }}</h2></header>
+        <AdmissionPanel v-if="task==='members.join'" :group="group" :token="token" />
+        <WorkPanel v-else :group="group" :permissions="permissions" :initial="task" :area="taskArea" :upcoming="task==='activity.list'" :token="token" />
+      </section>
     </template>
     <template v-else>
       <div class="desk-tabs">
         <button v-for="t in tabs" :key="t.key" :class="{chosen:t.key===area}" :aria-pressed="t.key===area" @click="move(t.key)">{{t.label}}</button>
       </div>
       <SubscriptionPanel v-if="area==='service' && chair" :group="group" :token="token" />
-      <ChairSummary v-else-if="showSummary && view && !detail" :view="view" :compare="compare"
+      <ChairSummary v-else-if="chair && showSummary && view && !detail" :view="view" :compare="compare"
         @move="move" @task="handleTask" @navigate="emit('navigate',$event)" />
+      <OpsSummary v-else-if="showSummary && view && !detail" :view="view" :permissions="permissions" :period="period"
+        @move="move" @task="handleTask" />
       <div v-if="view && !showSummary" class="hint">{{view.range}} · 北京时间 {{view.updated}}</div>
       <div v-if="detail" class="detail desk-card">
         <div class="filters">
@@ -196,6 +207,7 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
       </div>
       <component :is="showSummary?'details':'section'" v-else-if="view" class="desk-card more-data">
         <summary v-if="showSummary">更多指标、待办与统计说明</summary>
+        <div v-if="showSummary" class="hint">统计截止 {{ view.updated }} · 北京时间{{ view.range.endsWith(today()) ? ' · 今日数据实时更新中' : '' }}</div>
         <div v-if="view.tasks.length || area==='tasks' || (area==='overview' && can('board.tasks') && can('circle.review'))" class="queue">
           <div class="caption">{{board==='chair'?'经营提醒':'工作待办'}} · 当前</div>
           <div class="items">
@@ -241,32 +253,42 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
         <div v-for="note in view.notes" :key="note" class="hint">{{note}}</div>
       </component>
       <div v-if="busy" class="hint">{{page?'正在追加明细…':'正在加载…'}}</div>
-      <div v-if="error" class="error">{{error}} <button @click="detail?details(!!page):load()">重试</button></div>
+      <div v-if="error" class="error" role="alert">{{error}} <button @click="detail?details(!!page):load()">重试</button></div>
     </template>
   </div>
 </template>
 <style scoped>
 .board { color:var(--ink); line-height:1.5; font-size:14px; }
 .board-head { display:flex; align-items:center; gap:20px; margin-bottom:22px; flex-wrap:wrap; }
-.time { font-size:15px; color:var(--secondary); }
+.board-head h1 { font-size:30px; line-height:42px; color:var(--ink); }
+.time { font-size:15px; color:var(--secondary); padding-top:4px; }
 .board-filters { display:flex; align-items:center; gap:12px; margin-left:auto; flex-wrap:wrap; }
 .board-filters select,.board-filters input,.board .board-filters button {
-  display:flex; align-items:center; justify-content:space-between; background:white; border:1px solid #cddbdc; min-height:38px;
-  color:var(--ink); padding:6px 12px; border-radius:6px; font:inherit; font-size:15px; box-shadow:0 2px 4px #274e4004;
+  display:flex; align-items:center; justify-content:space-between; background:white; border:1px solid #d2dfdf; min-height:41px;
+  color:var(--ink); padding:6px 14px; border-radius:7px; font:inherit; font-size:16px; box-shadow:0 2px 4px #274e4004;
 }
-.board-filters select { min-width:110px; cursor:pointer; }
-.board-filters select:first-child { min-width:130px; }
+.board-filters select {
+  min-width:110px; cursor:pointer; appearance:none; padding-right:38px;
+  background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 8l5 5 5-5' fill='none' stroke='%23101f24' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") right 12px center / 20px 20px no-repeat;
+}
+.board-filters select[aria-label="数据对比"] { min-width:128px; }
 .board-filters .range { min-width:180px; }
-.board-filters .range .desk-icon { width:15px; }
-.board .board-filters .refresh { min-width:104px; gap:5px; justify-content:center; }
-.desk-tabs { margin-bottom:19px; }
+.board-filters .range .desk-icon { width:18px; }
+.board .board-filters .refresh { min-width:104px; gap:11px; justify-content:center; }
+.refresh .desk-icon { color:var(--pine); }
+.board .board-filters :is(button,select,input):hover { border-color:var(--pine); }
+.board-filters button:disabled { opacity:.6; }
+.desk-tabs { margin-bottom:21px; }
+.task-page header { display:flex; align-items:center; gap:18px; }
+.task-page h2 { margin:0; font-size:19px; }
 .more-data { margin-top:22px; }
 .more-data summary { cursor:pointer; font-size:15px; }
 @media(max-width:1270px) {
   .board-head { gap:12px; }
   .board-filters { gap:7px; }
   .board-filters select,.board-filters input,.board .board-filters button,.time { min-width:auto; font-size:14px; padding-inline:8px; }
-  .board-filters select:first-child { min-width:105px; }
+  .board-filters select,.board-filters select[aria-label="数据对比"] { min-width:94px; padding-right:30px; background-position:right 6px center; }
+  .board-head h1 { font-size:25px; }
   .board-filters .range { gap:12px; }
 }
 @media(max-width:1130px) {
@@ -275,7 +297,7 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
 @media(max-width:620px) {
   .board-head { margin-bottom:14px; }
   .board-filters { display:grid; width:100%; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
-  .board-filters select,.board-filters input,.board .board-filters button { width:100%; min-width:0; }
+  .board-filters select,.board-filters select[aria-label="数据对比"],.board-filters input,.board .board-filters button { width:100%; min-width:0; }
   .board-filters span { display:none; }
   .board-filters input:first-of-type { grid-column:1; }
   .board-filters input + .refresh { grid-column:1/-1; }

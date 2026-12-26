@@ -3,6 +3,7 @@ import DeskIcon from './DeskIcon.vue'
 import logo from './youjudian.svg'
 defineProps<{
   platform?: boolean
+  choosing?: boolean
   brand?: { visible: boolean; displayName: string; logoUrl: string | null }
   name: string
   role?: string
@@ -10,7 +11,7 @@ defineProps<{
 </script>
 
 <template>
-  <div class="community-shell">
+  <div class="community-shell" :class="{ 'office-shell':!platform, choosing }">
     <header class="desk-header">
       <div class="desk-brand">
         <template v-if="!brand || brand.visible">
@@ -23,25 +24,31 @@ defineProps<{
         {{ platform ? '平台后台' : '社群后台' }}
       </div>
       <div class="desk-context"><slot name="context" /></div>
-      <el-dropdown trigger="click" placement="bottom-end">
+      <el-dropdown trigger="click" placement="bottom-end" :popper-class="platform?'':'office-account-menu'">
         <button class="desk-identity" type="button" aria-label="账号菜单">
           <span v-if="role">{{ role }}</span>
           <b>{{ Array.from(name)[0] }}</b>
           <strong :title="name">{{ name }}</strong>
           <DeskIcon name="down" />
         </button>
-        <template #dropdown><el-dropdown-menu><slot name="account" /></el-dropdown-menu></template>
+        <template #dropdown><el-dropdown-menu>
+          <div v-if="!platform" class="office-account-name"><b>{{ name }}</b><small>{{ role }}</small></div>
+          <slot name="account" />
+        </el-dropdown-menu></template>
       </el-dropdown>
     </header>
-    <aside class="desk-sidebar">
+    <aside v-if="!choosing" class="desk-sidebar">
       <nav :aria-label="platform ? '平台社群管理导航' : '社群管理导航'"><slot name="navigation" /></nav>
-      <el-dropdown trigger="click" placement="top-start">
+      <el-dropdown trigger="click" placement="top-start" :popper-class="platform?'':'office-account-menu'">
         <button class="desk-nav desk-account" type="button">
           <DeskIcon :name="platform ? 'user' : 'computer'" />
           {{ platform ? '平台账号' : '个人账号' }}
           <DeskIcon name="right" />
         </button>
-        <template #dropdown><el-dropdown-menu><slot name="account" /></el-dropdown-menu></template>
+        <template #dropdown><el-dropdown-menu>
+          <div v-if="!platform" class="office-account-name"><b>{{ name }}</b><small>{{ role }}</small></div>
+          <slot name="account" />
+        </el-dropdown-menu></template>
       </el-dropdown>
     </aside>
     <main class="desk-main"><slot /></main>
@@ -147,5 +154,34 @@ defineProps<{
   .desk-brand { font-size: 13px; gap: 6px; }
   .desk-brand > img { width: 78px; }
   .desk-main { padding: 12px; }
+}
+.office-shell { --side-width:clamp(198px,16.3vw,254px); --mint:#e7f5ee; --ink:#111f2b; --pine:#066844; background:#f3f9f7; }
+.office-shell.choosing .desk-main { grid-column:1/-1; }
+.office-shell .desk-tabs .chosen { color:var(--pine); }
+.office-shell .desk-nav .desk-icon { color:inherit; }
+.office-shell .desk-card { box-shadow:0 4px 14px #1d554509; }
+.office-shell .desk-identity b { color:var(--pine); }
+.office-account-menu .el-dropdown-menu { min-width:240px; padding:9px; }
+.office-account-menu .el-dropdown-menu__item { border-radius:6px; gap:14px; font-size:15px; padding:11px 16px; }
+.office-account-menu .desk-icon { color:#456456; }
+.office-account-name { padding:8px 16px 16px; border-bottom:1px solid #dde7e4; margin-bottom:6px; max-width:265px; overflow-wrap:anywhere; font-size:17px; }
+.office-account-name small { display:block; color:#415363; margin-top:4px; }
+@media(min-width:1151px) {
+  .office-shell .desk-brand { font-size:18px; padding-left:25px; gap:14px; }
+  .office-shell .desk-brand > img { width:108px; }
+  .office-shell .desk-context { padding-left:31px; }
+  .office-shell .desk-identity { font-size:17px; }
+  .office-shell .desk-identity span { font-size:16px; }
+  .office-shell .desk-nav { font-size:18px; min-height:47px; padding:10px 17px; gap:15px; }
+  .office-shell .desk-group > span { font-size:15px; }
+  .office-shell .desk-tabs { gap:clamp(18px,2.4vw,36px); }
+  .office-shell .desk-tabs button { font-size:clamp(16px,1.25vw,18px); min-height:43px; }
+  .office-shell .desk-main { padding:24px clamp(24px,2.16vw,36px) 26px; }
+}
+@media(max-width:620px) {
+  .office-shell .desk-context { gap:8px; }
+  .office-shell .desk-identity { gap:5px; }
+  .office-shell .desk-identity strong { max-width:3em; }
+  .office-shell .desk-context:empty { display:none; }
 }
 </style>
