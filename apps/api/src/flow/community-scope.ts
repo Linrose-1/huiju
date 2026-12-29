@@ -34,9 +34,10 @@ export async function publicationScope(tx: Tx, id: string | undefined, memberId:
 }
 
 // Number allocation alone is neither a confirmed join nor a paid seat.
-export const currentCommunityMember = and(available(sql`${communityMembers}.${sql.identifier("community_id")}`),or(
+export const confirmedCommunityMember = or(
   eq(communityMembers.isRegistered, true), isNotNull(communityMembers.joinConfirmedAt),
-))
+)
+export const currentCommunityMember = and(available(sql`${communityMembers}.${sql.identifier("community_id")}`), confirmedCommunityMember)
 // Preserve the existing default organization's application and roster workflows only.
 export const rosterRelation = or(eq(communityMembers.communityId, DEFAULT_COMMUNITY_ID), currentCommunityMember)
 

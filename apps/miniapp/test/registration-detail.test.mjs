@@ -75,7 +75,10 @@ function harness(t) {
   const source = readFileSync(new URL('../src/pages/registration/detail.vue', import.meta.url), 'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
   const code = ts.transpileModule(source + '\nexport {load,cancel,organizer,avatarTarget,answer,activity,registration,error,busy,showCalendar,saveCalendar,calendarOpen,calendarBusy,reminderIndex,toolsError,openMap,viewRoster};', { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   const page = {}, scope = effectScope()
-  scope.run(() => new Function('require', 'exports', 'uni', code)(name => deps[name] || require(name), page, { showToast: value => toasts.push(value), showModal: () => new Promise(resolve => modals.push(resolve)) }))
+  scope.run(() => new Function('require', 'exports', 'uni', code)(name => deps[name] || require(name), page, {
+    showToast: value => toasts.push(value),
+    showModal: options => new Promise(resolve => modals.push(Object.assign(resolve, { options }))),
+  }))
   t.after(() => scope.stop())
   const loaded = async () => { const pending = page.load(); requests.at(-1).resolve(registration); await pending }
   return { session, page, requests, modals, cancelled, navigated, calendars, maps, toasts, loaded, shareTarget: () => shareTarget(), hide: () => hide(), unload: () => unload() }
@@ -101,7 +104,10 @@ test('cancel modal confirmation is invalid after a session change or page hiding
 })
 test('cancel requires explicit confirmation and reloads the actual registration after success', async t => {
   const h = harness(t); await h.loaded()
-  const declined = h.page.cancel(); h.modals[0]({ confirm: false }); await declined
+  const declined = h.page.cancel()
+  assert.equal(h.modals[0].options.cancelText, '保留报名')
+  assert.equal(h.modals[0].options.confirmText, '确认取消')
+  h.modals[0]({ confirm: false }); await declined
   assert.deepEqual(h.cancelled, [])
   const accepted = h.page.cancel(); h.modals[1]({ confirm: true }); await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(h.cancelled, ['activity-id'])

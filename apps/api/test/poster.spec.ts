@@ -15,6 +15,7 @@ import { Test } from '@nestjs/testing'
 import { ValidationPipe } from '@nestjs/common'
 import { ActivityPosterController } from '../src/flow/poster-controller.js'
 import { SafeExceptionFilter } from '../src/common/errors.js'
+import { createOpenApiDocument } from '../src/openapi.js'
 
 type Member = typeof members.$inferSelect
 type Activity = typeof activities.$inferSelect
@@ -274,6 +275,13 @@ it('exercises actual HTTP routes, DTO validation and authenticated/public respon
     method, headers: { ...(token ? { authorization: token } : {}), 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}),
   })
   try {
+    const paths = createOpenApiDocument(app).paths
+    const resolve = paths['/api/v1/activity-posters/resolve/{scene}']?.get
+    expect(resolve?.security).toEqual([{}, { bearer: [] }])
+    expect(resolve?.parameters).toContainEqual(expect.objectContaining({ in: 'header', name: 'authorization', required: false }))
+    expect(resolve?.parameters).toContainEqual(expect.objectContaining({ in: 'path', name: 'scene', required: true }))
+    expect(paths['/api/v1/activities/{id}/poster']?.get?.parameters).toContainEqual(
+      expect.objectContaining({ in: 'header', name: 'authorization', required: true }))
     expect((await request(path)).status).toBe(401)
     expect((await request('/api/v1/activities/not-uuid/poster', 'GET', ownerId)).status).toBe(400)
     expect((await request(ownerPath, 'PUT', ownerId, { ...f.input(), inviteCode: 'forged' })).status).toBe(400)
@@ -289,6 +297,11 @@ it('exercises actual HTTP routes, DTO validation and authenticated/public respon
     const resolved = await request('/api/v1/activity-posters/resolve/' + scene)
     expect(resolved.status).toBe(200)
     expect(Object.keys(await resolved.json() as object).sort()).toEqual(['activityId', 'inviteCode'])
+    const memberTarget = await request('/api/v1/activity-posters/resolve/' + scene, 'GET', ownerId)
+    expect(memberTarget.status).toBe(200)
+    expect(memberTarget.headers.get('cache-control')).toBe('no-store')
+    expect(f.identity.require).toHaveBeenLastCalledWith(ownerId, true)
+    expect((await request('/api/v1/activity-posters/resolve/' + scene, 'GET', 'expired')).status).toBe(401)
     const draftResponse = await request(ownerPath + '-draft', 'POST', ownerId)
     expect(draftResponse.status).toBe(200)
     expect(await draftResponse.json()).toMatchObject({ ...candidate, remainingToday: 4 })

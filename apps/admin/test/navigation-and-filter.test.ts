@@ -5,6 +5,7 @@ import * as vue from 'vue'
 import { createMemoryHistory } from 'vue-router'
 import { adminApi, AdminRequestError, clearSession, session } from '../src/services/admin'
 import * as admin from '../src/services/admin'
+import { routeKey } from '../src/services/access'
 import { useRequestScope } from '../src/services/request-scope'
 import { router, allowedRoute } from '../src/router'
 
@@ -31,6 +32,7 @@ function app(refreshBrand = async () => {}) {
     './services/admin': admin,
     './services/brand': { brand: vue.reactive({ displayName: '有聚点', visible: true }), refreshBrand },
     './router': { router, allowedRoute },
+    './services/access': { routeKey },
     'vue-router': { useRoute: () => ({
       get path() { return router.currentRoute.value.path },
       get fullPath() { return router.currentRoute.value.fullPath },
@@ -46,6 +48,29 @@ beforeEach(() => {
 afterEach(() => { scopes.splice(0).forEach(scope => scope.stop()); vi.restoreAllMocks() })
 
 describe('admin page navigation and filtering', () => {
+  it('keeps the community sign-in entry separate from platform login for all URL variants', () => {
+    for (const path of ['/office', '/office/', '/OFFICE/']) {
+      expect(router.resolve(path).matched.length).toBeGreaterThan(0)
+      expect(allowedRoute(path)).toBeUndefined()
+      expect(routeKey(path)).toBe('/office')
+    }
+    expect(allowedRoute('/LOGIN/')).toBeUndefined()
+    expect(allowedRoute('/members/')).toBe('/login')
+    session.account = { ...account, role:'basic' }
+    expect(allowedRoute('/Office/')).toBeUndefined()
+    expect(allowedRoute('/LOGIN/')).toBe('/activities')
+  })
+  it('uses the same role checks for the case and trailing slash variants matched by Vue Router', () => {
+    session.account = { ...account }
+    for (const path of ['/accounts/', '/Brand', '/MCP-SETTINGS/']) {
+      expect(router.resolve(path).matched.length).toBeGreaterThan(0)
+      expect(allowedRoute(path)).toBe('/analytics')
+    }
+    expect(allowedRoute('/LEGAL/')).toBeUndefined()
+    session.account.role = 'super_admin'
+    for (const path of ['/accounts/', '/Brand', '/MCP-SETTINGS/']) expect(allowedRoute(path)).toBeUndefined()
+  })
+
   it('waits for initial navigation when cookie restoration resolves immediately', async () => {
     const navigation = router.push('/members')
     const root = app()

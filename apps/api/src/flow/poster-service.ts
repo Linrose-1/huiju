@@ -186,11 +186,12 @@ export class ActivityPosterService {
       return { scene: share.scene, ...image }
     } finally { this.activeCodes.delete(member.id) }
   }
-  async resolve(scene: string) {
+  async resolve(scene: string, header?: string) {
     if (!/^p[a-f0-9]{24}$/.test(scene)) fail('INVALID_POSTER_SCENE', '活动海报码无效，请重新打开分享', 400)
+    const member = header ? await this.identity.require(header, true) : undefined
     const [share] = await this.database.db.select().from(activityPosterShares).where(eq(activityPosterShares.scene, scene))
     if (!share) fail('NOT_FOUND', '活动海报码不存在', 404)
-    await this.activity(share.activityId)
+    await this.activity(share.activityId, member?.id)
     return { activityId: share.activityId, inviteCode: share.inviteCode }
   }
 }

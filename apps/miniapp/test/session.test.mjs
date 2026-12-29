@@ -18,6 +18,7 @@ function harness(initialStorage = new Map(), localTest = false, networkDebug = f
   const logins = []
   const shares = []
   const locations = []
+  const scans = []
   const networkWarnings = []
   const storage = initialStorage
   const uni = {
@@ -28,6 +29,7 @@ function harness(initialStorage = new Map(), localTest = false, networkDebug = f
     login: options => logins.push(options),
     showShareMenu: options => shares.push(options),
     chooseLocation: options => locations.push(options),
+    scanCode: options => scans.push(options),
   }
   const cache = new Map()
   function load(path) {
@@ -57,7 +59,7 @@ function harness(initialStorage = new Map(), localTest = false, networkDebug = f
       ? { onLaunch: fn => { hooks.onLaunch = fn }, onShow: fn => { hooks.onShow = fn } } : load(name), {}, uni)
     return hooks
   }
-  return { store, api, queue, logins, shares, locations, networkWarnings, storage, accept, respond, app, wechat: () => load('@/services/wechat/index') }
+  return { store, api, queue, logins, shares, locations, scans, networkWarnings, storage, accept, respond, app, wechat: () => load('@/services/wechat/index') }
 }
 
 test('204 own-registration response remains the expected absent state without clearing login', async () => {
@@ -69,6 +71,24 @@ test('204 own-registration response remains the expected absent state without cl
   const existing = h.api.api.myRegistration('activity')
   h.respond(200, { id: 'registration', status: 'active' })
   assert.equal((await existing).id, 'registration')
+})
+
+test('微信默认识别活动小程序圆码和普通二维码，支持从相册选择和取消', async () => {
+  const h = harness()
+  const scan = h.wechat().scanActivityCode
+  const circle = scan()
+  const options = h.scans.shift()
+  assert.equal(options.scanType, undefined)
+  assert.notEqual(options.onlyFromCamera, true)
+  const path = 'pages/activity/detail?scene=p' + 'a'.repeat(24)
+  options.success({ scanType: 'WX_CODE', path, result: '' })
+  assert.equal((await circle).path, path)
+  const square = scan()
+  h.scans.shift().success({ scanType: 'QR_CODE', result: path })
+  assert.equal((await square).result, path)
+  const cancelled = scan()
+  h.scans.shift().fail({ errMsg: 'scanCode:fail cancel' })
+  assert.equal(await cancelled, null)
 })
 
 test('map selection is explicit, joins address and place name and handles cancel or permission failure', async () => {
@@ -251,6 +271,46 @@ test('concurrent session refresh shares one request', async () => {
   assert.deepEqual(await first, await second)
 })
 
+test('社群活动的阅读名单、评论和点评都按打开详情的身份加载，含翻页', async () => {
+  const h = harness()
+  h.accept('current-member')
+  for (const method of ['activityReaders', 'feedbackComments', 'feedbackReviews']) {
+    const result = h.api.api[method]('community-event', 20)
+    const request = h.respond(200, { items: [], hasMore: false })
+    assert.equal(request.header.Authorization, 'Bearer current-member', method)
+    assert.match(request.url, /offset=20$/)
+    await result
+    const restricted = h.api.api[method]('different-community')
+    h.respond(404, { code: 'NOT_FOUND', message: '活动不存在' })
+    await assert.rejects(restricted, error => error.status === 404)
+    assert.equal(h.queue.length, 0)
+  }
+})
+
+test('游客仍可访问公开活动的阅读与互动列表，查看我的评论必须登录', async () => {
+  const h = harness()
+  for (const method of ['activityReaders', 'feedbackComments', 'feedbackReviews']) {
+    const result = h.api.api[method]('public-event')
+    assert.equal(h.respond(200, { items: [] }).header.Authorization, undefined)
+    await result
+  }
+  await assert.rejects(h.api.api.feedbackComments('public-event', 0, true), error => error.status === 401)
+  assert.equal(h.queue.length, 0)
+})
+
+test('匿名请求迟到的 401 不会清除后来建立的登录或误用新身份重试', async () => {
+  const h = harness()
+  const page = h.api.api.activityReaders('public-activity')
+  h.accept('new-member')
+  for (const load of [() => page, () => h.api.api.platformBrand()]) {
+    const request = load()
+    assert.equal(h.respond(401, { code: 'SESSION_REQUIRED' }).header.Authorization, undefined)
+    await assert.rejects(request, error => error.status === 401)
+    assert.equal(h.store.token, 'new-member')
+    assert.equal(h.queue.length, 0)
+  }
+})
+
 test('expired optional identity falls back to anonymous public browsing', async () => {
   const h = harness(); h.accept('first')
   const result = h.api.api.activities()
@@ -393,6 +453,21 @@ test('natural first entry and failed identification keep their first source thro
   const retry = h.wechat().bootstrapIdentity(); await setImmediate(); h.logins.shift().success({ code: 'retry' }); await setImmediate()
   assert.deepEqual(h.queue[0].data, { code: 'retry' })
   h.respond(200, { token: 'visitor', expiresAt: '2099-01-01', member: sampleMember }); await retry
+})
+
+test('有登录态时按当前身份解析社群活动海报码，不能把无权访问的链接降级重试', async () => {
+  const h = harness()
+  h.accept('current-member')
+  const scene = 'p' + 'a'.repeat(24)
+  const result = h.api.api.resolveActivityPoster(scene)
+  const destination = { activityId: 'community-event', inviteCode: 'POSTER_INVITER' }
+  const request = h.respond(200, destination)
+  assert.equal(request.header.Authorization, 'Bearer current-member')
+  assert.deepEqual(await result, destination)
+  const denied = h.api.api.resolveActivityPoster('p' + 'b'.repeat(24))
+  h.respond(404, { code: 'NOT_FOUND', message: '活动不存在' })
+  await assert.rejects(denied, error => error.status === 404)
+  assert.equal(h.queue.length, 0)
 })
 
 test('cold poster launch resolves its invitation before the real bootstrap sends the first identify request', async () => {

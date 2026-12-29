@@ -15,7 +15,7 @@ function joinPage(overrides = {}) {
     ...overrides,
   }
   const deps = {
-    vue, '@dcloudio/uni-app':Object.fromEntries(['onLoad','onShow','onUnload','onHide','onShareAppMessage'].map(key=>[key,fn=>{hooks[key]=fn}])),
+    vue, '@dcloudio/uni-app':Object.fromEntries(['onLoad','onShow','onUnload','onHide','onPullDownRefresh','onShareAppMessage'].map(key=>[key,fn=>{hooks[key]=fn}])),
     '@/services/api':{api,errorMessage:e=>e.message},
     '@/services/navigation':{requireProfile:async()=>true,routes:{joinGroup:'/join',circle:'/home'}},
     '@/stores/session':{useSessionStore:()=>session},
@@ -25,7 +25,7 @@ function joinPage(overrides = {}) {
   const script = file.match(/<script setup lang="ts">([\s\S]+?)<\/script>/)[1]
   const code = ts.transpileModule(script+'\nexport { action, load, info, busy, error }',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
   const page = {}
-  new Function('exports','require','uni',code)(page,name=>deps[name],{showToast(){},hideShareMenu(){}})
+  new Function('exports','require','uni',code)(page,name=>deps[name],{showToast(){},hideShareMenu(){},stopPullDownRefresh(){}})
   hooks.onLoad({scene})
   return { page, session, hooks, calls }
 }
@@ -50,6 +50,19 @@ test('identity changes require fresh preview, a hidden page discards late respon
   hooks.onHide()
   await pending
   assert.equal(page.info.value,undefined)
+})
+test('refresh during join leaves the submission and its result intact',async()=>{
+  let finish
+  const {page,calls,hooks}=joinPage({
+    confirmJoin:()=>new Promise(resolve=>{finish=resolve}),
+  })
+  await page.load()
+  const action=page.action('join')
+  await hooks.onPullDownRefresh()
+  assert.equal(calls.length,1)
+  finish({...row,state:'pending'})
+  await action
+  assert.equal(page.info.value.state,'pending')
 })
 test('a share carries only the current authorized community invitation',async()=>{
   const {page,hooks,session}=joinPage({

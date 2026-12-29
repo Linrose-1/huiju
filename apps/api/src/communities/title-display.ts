@@ -1,5 +1,5 @@
 import { available } from './subscription-state.js'
-import { and,eq,inArray,isNotNull,or,sql } from 'drizzle-orm'
+import { and,eq,inArray,isNotNull,or,sql,type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { communities,communityMembers as cm } from '../database/schema/communities.js'
 import { chairs,delegates } from '../database/schema/community-office.js'
@@ -17,8 +17,20 @@ const shared=or(eq(vc.isRegistered,true),isNotNull(vc.joinConfirmedAt))
 
 // Never accept an arbitrary list of subjects from clients. Only enrich rows the underlying endpoint authorized.
 export async function identityLines(tx:Tx,viewer:string|undefined,subjects:string[],groups?:string[],page?:PageQuery,preferMine=false) {
+  if (groups && !groups.length) return {items:[] as IdentityLine[],hasMore:false}
+  const scope = groups ? and(available(cm.communityId),inArray(cm.communityId,groups))! : available(cm.communityId)
+  return scopedLines(tx,viewer,subjects,scope,page,preferMine)
+}
+
+// Only WorkService after authority() checks this group's read permission and archival state.
+// A retained roster stays readable to its admins, subject to the same title visibility rules.
+export function officeIdentityLines(tx:Tx,viewer:string,subjects:string[],group:string) {
+  return scopedLines(tx,viewer,subjects,eq(cm.communityId,group))
+}
+
+async function scopedLines(tx:Tx,viewer:string|undefined,subjects:string[],scope:SQL,page?:PageQuery,preferMine=false) {
   const ids=[...new Set(subjects)]
-  if (!ids.length || (groups && !groups.length)) return {items:[] as IdentityLine[],hasMore:false}
+  if (!ids.length) return {items:[] as IdentityLine[],hasMore:false}
   const self=viewer && ids.length===1 && viewer===ids[0]
   const allowed=or(eq(rules.scope,'public'),viewer?or(
     eq(cm.memberId,viewer),eq(rules.scope,'platform'),
@@ -34,7 +46,7 @@ export async function identityLines(tx:Tx,viewer:string|undefined,subjects:strin
     .leftJoin(vc,and(eq(vc.communityId,cm.communityId),eq(vc.memberId,viewer??'')))
     .leftJoin(chairs,and(eq(chairs.communityId,cm.communityId),eq(chairs.memberId,viewer??'')))
     .leftJoin(delegates,and(eq(delegates.communityId,cm.communityId),eq(delegates.memberId,viewer??'')))
-    .where(and(available(cm.communityId),inArray(cm.memberId,ids),eq(cm.isRegistered,true),groups?inArray(cm.communityId,groups):undefined,
+    .where(and(scope,inArray(cm.memberId,ids),eq(cm.isRegistered,true),
       page && self ? undefined : sql`JSON_LENGTH(${a.ids})>0`,allowed))
     .orderBy(cm.memberId,...(preferMine && self ? [sql`${fav.communityId} IS NULL`] : []),
       sql`COALESCE(${joinSources.firstJoinedAt},${cm.joinConfirmedAt},${cm.joinedAt})`,cm.communityId)

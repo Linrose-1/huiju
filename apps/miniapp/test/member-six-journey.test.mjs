@@ -67,6 +67,38 @@ function setup(name, api, options = {}) {
   return { page, paths, messages, scroll, active, session, copied, fire }
 }
 
+test('社群详情下拉能看到刚通过的申请和最新主副职，不切换浏览社群或重复入群', async () => {
+  let joined = false, pending = false, finish
+  let titles = ['理事'], writes = 0, reads = 0
+  const { page, fire, active } = setup('join', {
+    previewJoin: async () => {
+      reads++
+      if (pending) await new Promise(resolve => { finish = resolve })
+      return { ...row, joined, registered: joined, state: joined ? 'approved' : 'pending' }
+    },
+    space: async () => ({ ...space(1), registered: true, titleNames: titles }),
+    confirmJoin: async () => { writes++ },
+  })
+  await fire('onLoad', { id: row.id })
+  await page.load()
+  assert.equal(page.pending.value, true)
+  joined = true
+  await fire('onPullDownRefresh')
+  assert.equal(page.status.value, '正式在册会员')
+  assert.deepEqual(page.space.value.titleNames, titles)
+  titles = ['读书组长', '理事']
+  pending = true
+  const reload = fire('onPullDownRefresh')
+  await setImmediate()
+  await fire('onPullDownRefresh')
+  assert.equal(reads, 3)
+  finish()
+  await reload
+  assert.deepEqual(page.space.value.titleNames, titles)
+  assert.equal(active.value.id, id(2))
+  assert.equal(writes, 0)
+})
+
 test('社群详情名称和状态不套用全局固定高度的横幅', () => {
   const source = readFileSync(new URL('../src/pages/community/join.vue', import.meta.url), 'utf8')
   const header = source.match(/<view class="([^"]+)">\s*<image class="landscape"[\s\S]*?{{ status }}/)

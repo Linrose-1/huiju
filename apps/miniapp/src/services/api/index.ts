@@ -49,9 +49,10 @@ async function request<T>(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE
           reject(new ApiError('STALE_REQUEST', '身份已变更，请重新操作')); return
         }
         const body = response.data as { code?: string; message?: string }
-        if (response.statusCode === 401) {
+        // 匿名请求不能判定当前会话过期，尤其是静默登录完成后才返回的响应。
+        if (response.statusCode === 401 && token && auth !== 'none') {
           session.clear()
-          if (auth === false && token) { request<T>(path, method, data, false).then(resolve, reject); return }
+          if (auth === false && method === 'GET') { request<T>(path, method, data, 'none').then(resolve, reject); return }
         }
         if (response.statusCode >= 200 && response.statusCode < 300) resolve((response.statusCode === 204 ? null : response.data) as T)
         else reject(new ApiError(body.code || 'REQUEST_FAILED', safeMessages[body.code || ''] || (typeof body.message === 'string' ? body.message : '请求未能完成，请稍后重试'), response.statusCode))
@@ -142,7 +143,7 @@ export const api = {
   generatePosterCopy: (id: string) => request<import('./types').PosterDraft>(`/organizer/activities/${encodeURIComponent(id)}/poster-draft`, 'POST', {}, true, 100000),
   savePosterCopy: (id: string, input: import('./types').PosterCopyInput) => request<import('./types').ActivityPoster>(`/organizer/activities/${encodeURIComponent(id)}/poster`, 'PUT', input, true),
   activityPosterCode: (id: string) => request<import('./types').PosterCode>(`/activities/${encodeURIComponent(id)}/poster-code`, 'POST', {}, true, 30000),
-  resolveActivityPoster: (scene: string) => request<import('./types').PosterDestination>(`/activity-posters/resolve/${encodeURIComponent(scene)}`, 'GET', undefined, 'none'),
+  resolveActivityPoster: (scene: string) => request<import('./types').PosterDestination>(`/activity-posters/resolve/${encodeURIComponent(scene)}`),
   fellows: (query: ListQuery = {}) => request<FellowList>(`/members/me/fellows?${listQuery(query)}`, 'GET', undefined, true),
   leaderboard: (period: LeaderboardPeriod, kind: LeaderboardKind) =>
     request<Leaderboard>(`/members/me/leaderboard?period=${period}&kind=${kind}`, 'GET', undefined, true),
@@ -181,8 +182,8 @@ export const api = {
     request<AiActivityDraftResult>('/ai/activity-drafts', 'POST', { idea: answer, reply: { field, date, period }, conversation }, true, 100000),
   generateActivityDraft: (idea: string, conversation?: DraftConversation) => request<AiActivityDraftResult>('/ai/activity-drafts', 'POST', { idea, conversation }, true, 100000),
   markAttendance: (id: string, registrationId: string) => request<Attendance>(`/activities/${encodeURIComponent(id)}/registrations/${encodeURIComponent(registrationId)}/attendance`, 'POST', {}, true),
-  feedbackComments: (id: string, offset = 0, mine = false) => request<CommentList>(`/activities/${encodeURIComponent(id)}/comments${mine ? '/mine' : ''}?offset=${offset}`, 'GET', undefined, mine ? true : 'none'),
-  feedbackReviews: (id: string, offset = 0) => request<ReviewList>(`/activities/${encodeURIComponent(id)}/reviews?offset=${offset}`, 'GET', undefined, 'none'),
+  feedbackComments: (id: string, offset = 0, mine = false) => request<CommentList>(`/activities/${encodeURIComponent(id)}/comments${mine ? '/mine' : ''}?offset=${offset}`, 'GET', undefined, mine),
+  feedbackReviews: (id: string, offset = 0) => request<ReviewList>(`/activities/${encodeURIComponent(id)}/reviews?offset=${offset}`),
   feedbackContext: (id: string) => request<FeedbackContext>(`/activities/${encodeURIComponent(id)}/feedback-context`, 'GET', undefined, useSessionStore().token ? true : 'none'),
   reviewStats: (id: string) => request<ReviewStats>(`/activities/${encodeURIComponent(id)}/reviews/stats`, 'GET', undefined, true),
   createComment: (id: string, content: string) => request<{ok: boolean}>(`/activities/${encodeURIComponent(id)}/comments`, 'POST', { content }, true),
@@ -205,7 +206,7 @@ export const api = {
   readFriendRequest: (id: string) => request<{ ok: boolean }>(`/members/me/friend-requests/${encodeURIComponent(id)}/read`, 'POST', {}, true),
   respondFriendRequest: (id: string, accept: boolean) => request<{ ok: boolean }>(`/members/me/friend-requests/${encodeURIComponent(id)}/respond`, 'POST', { accept }, true),
   recordView: (id: string, input: {eventId: string; visitorId: string}) => request<{ok: boolean}>(`/activities/${encodeURIComponent(id)}/views`, 'POST', input, useSessionStore().token ? true : 'none'),
-  activityReaders: (id: string, offset = 0) => request<ReadingList>(`/activities/${encodeURIComponent(id)}/readers?offset=${offset}`, 'GET', undefined, 'none'),
+  activityReaders: (id: string, offset = 0) => request<ReadingList>(`/activities/${encodeURIComponent(id)}/readers?offset=${offset}`),
   activityViewStats: (id: string) => request<ReadingStats>(`/activities/${encodeURIComponent(id)}/view-stats`, 'GET', undefined, true),
   uploadCover: async (base64: string, mimeType: 'image/png' | 'image/jpeg', forReview = false) =>
     (forReview ? await optionalReviewRoute(request<{coverUrl: string}>('/media/covers/for-review', 'POST', { base64, mimeType }, true)) : null)

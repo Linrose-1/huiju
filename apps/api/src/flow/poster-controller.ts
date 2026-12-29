@@ -16,6 +16,6 @@ export class ActivityPosterController {
   save(@Param('id', ParseUUIDPipe) id: string, @Body() input: PosterCopyInput, @Headers('authorization') header?: string) { return this.posters.save(id, input, header) }
   @Post('activities/:id/poster-code') @HttpCode(200) @Header('Cache-Control', 'no-store') @ApiOkResponse({ type: PosterCodeDto })
   code(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') header?: string) { return this.posters.code(id, header) }
-  @Get('activity-posters/resolve/:scene') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [] }) @ApiOkResponse({ type: PosterTargetDto })
-  resolve(@Param('scene') scene: string) { return this.posters.resolve(scene) }
+  @Get('activity-posters/resolve/:scene') @Header('Cache-Control', 'no-store') @ApiOperation({ security: [{}, { bearer: [] }] }) @ApiOkResponse({ type: PosterTargetDto })
+  resolve(@Param('scene') scene: string, @Headers('authorization') header?: string) { return this.posters.resolve(scene, header) }
 }

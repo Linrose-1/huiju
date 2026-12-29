@@ -1026,6 +1026,39 @@ test('batch failure retains successful uploads and does not discard the form', a
 })
 
 
+test('只浏览报名设置和预览不产生空草稿，也不覆盖选择重新填写前的内容', async () => {
+  const storage = new Map()
+  const first = harness({ storage })
+  await first.page.load()
+  first.page.changeStep(1)
+  first.page.flushManualDraft()
+  first.page.changeStep(2)
+  first.unload()
+  assert.equal(storage.size, 0)
+
+  const writer = harness({ storage })
+  await writer.page.load()
+  writer.page.form.title = '创始人共读会'
+  writer.page.changeStep(1)
+  writer.unload()
+  const [[key, saved]] = storage
+  const fresh = harness({ storage, showModal: options => options.success({ cancel: true }) })
+  await fresh.page.load()
+  fresh.page.changeStep(2)
+  fresh.unload()
+  assert.equal(storage.get(key), saved)
+
+  const empty = JSON.parse(saved)
+  empty.form.title = ''
+  storage.set(key, JSON.stringify(empty))
+  let prompts = 0
+  const prior = harness({ storage, showModal: options => { prompts++; options.success({ confirm: true }) } })
+  await prior.page.load()
+  assert.equal(prompts, 0)
+  assert.equal(prior.page.step.value, 0)
+  prior.unload()
+})
+
 test('manual create survives immediate back and restores only for its owner; server save consumes the draft', async () => {
   const storage = new Map()
   const first = harness({storage})

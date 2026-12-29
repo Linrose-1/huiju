@@ -194,6 +194,45 @@ test('退订核算展示本次报价，切换账号、社群或刷新订单后�
   assert.equal(messages.length,0)
 })
 
+test('从整体退订切换到增购，旧的金额、理由和争议选项不会带到下一次申请',async()=>{
+  const calls=[]
+  const {page,messages}=panel('SubscriptionPanel','data,choose,settle,reason,disputed,shownRefund,error',{
+    subscription:async (_,input)=>{calls.push(input);return {orders:[]}},
+  })
+  page.data.value={orders:[],catalog:{},refund:{kind:'whole',total:9032,fingerprint:'old'}}
+  page.reason.value='服务到期后暂停'
+  page.disputed.value=true
+  page.shownRefund.value='old'
+  page.choose('add')
+  assert.equal(page.data.value.refund,undefined)
+  assert.equal(page.reason.value,'')
+  assert.equal(page.disputed.value,false)
+  assert.equal(page.shownRefund.value,'')
+  await page.settle('request',undefined,'whole')
+  assert.match(page.error.value,/重新核算/)
+  assert.equal(calls.length,0)
+  assert.equal(messages.length,0)
+})
+
+test('重新核算另一种退款失败时，不能拿上一份报价提交或发送旧的理由',async()=>{
+  const calls=[]
+  const {page,messages}=panel('SubscriptionPanel','data,settle,reason,disputed,error',{
+    subscription:async (_,input)=>{calls.push(input);throw new Error('暂时无法核算')},
+  })
+  page.data.value={orders:[],refund:{kind:'whole',total:9032,fingerprint:'old'}}
+  page.reason.value='退订旧方案'
+  page.disputed.value=true
+  await page.settle('refundPreview',undefined,'future')
+  assert.equal(calls[0].reason,undefined)
+  assert.equal(page.data.value.refund,undefined)
+  assert.equal(page.disputed.value,false)
+  assert.equal(page.reason.value,'')
+  await page.settle('request',undefined,'whole')
+  assert.match(page.error.value,/重新核算/)
+  assert.equal(calls.length,1)
+  assert.equal(messages.length,0)
+})
+
 test('zero refund still needs explicit shutdown confirmation and keeps the server fingerprint',async()=>{
   const calls=[]
   const {page,messages}=panel('SubscriptionPanel','data,settle',{

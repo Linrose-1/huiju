@@ -6274,8 +6274,8 @@ export interface operations {
                 sort?: "latest" | "upcoming";
                 q?: string;
             };
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path?: never;
             cookie?: never;
@@ -6376,8 +6376,8 @@ export interface operations {
     FlowController_detail: {
         parameters: {
             query?: never;
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -6458,8 +6458,8 @@ export interface operations {
                 offset?: number;
                 limit?: number;
             };
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -7339,8 +7339,8 @@ export interface operations {
     OrganizerController_coverImage: {
         parameters: {
             query?: never;
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 name: string;
@@ -7589,8 +7589,8 @@ export interface operations {
     ReadingController_record: {
         parameters: {
             query?: never;
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -7674,8 +7674,8 @@ export interface operations {
             query?: {
                 offset?: components["schemas"]["Object"];
             };
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -8009,7 +8009,9 @@ export interface operations {
     ActivityPosterController_resolve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string;
+            };
             path: {
                 scene: string;
             };
@@ -9606,8 +9608,8 @@ export interface operations {
             query?: {
                 offset?: components["schemas"]["Object"];
             };
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -9851,8 +9853,8 @@ export interface operations {
             query?: {
                 offset?: components["schemas"]["Object"];
             };
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -10013,8 +10015,8 @@ export interface operations {
     FeedbackController_context: {
         parameters: {
             query?: never;
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -12910,8 +12912,8 @@ export interface operations {
                 category?: "all" | "park" | "operation" | "service" | "store";
                 following?: "true" | "false";
             };
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path?: never;
             cookie?: never;
@@ -13295,8 +13297,8 @@ export interface operations {
     CircleController_detail: {
         parameters: {
             query?: never;
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -13358,8 +13360,8 @@ export interface operations {
     CircleController_recordView: {
         parameters: {
             query?: never;
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -13428,8 +13430,8 @@ export interface operations {
                 offset?: number;
                 limit?: number;
             };
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -13495,8 +13497,8 @@ export interface operations {
                 limit?: number;
                 commentId?: string;
             };
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -14082,8 +14084,8 @@ export interface operations {
     CircleController_image: {
         parameters: {
             query?: never;
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path: {
                 id: string;
@@ -14324,8 +14326,8 @@ export interface operations {
     PlatformController_content: {
         parameters: {
             query?: never;
-            header: {
-                authorization: string;
+            header?: {
+                authorization?: string;
             };
             path?: never;
             cookie?: never;

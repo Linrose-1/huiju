@@ -498,7 +498,10 @@ export class CircleService implements OnModuleInit {
   async history(tx: CircleTx, id: string, query: PageQuery) {
     const [post] = await tx.select({ id: circlePosts.id }).from(circlePosts).where(eq(circlePosts.id, id))
     if (!post) fail('NOT_FOUND', '帖子不存在', 404)
-    const rows = await tx.select({ operation: circleOperations, actorName: adminAccounts.displayName }).from(circleOperations).leftJoin(adminAccounts, eq(adminAccounts.id, circleOperations.adminId))
+    const rows = await tx.select({ operation: circleOperations,
+      actorName: sql<string | null>`coalesce(${adminAccounts.displayName}, ${members.displayName})` })
+      .from(circleOperations).leftJoin(adminAccounts, eq(adminAccounts.id, circleOperations.adminId))
+      .leftJoin(members, eq(members.id, circleOperations.officeMemberId))
       .where(eq(circleOperations.postId, id)).orderBy(desc(circleOperations.createdAt), desc(circleOperations.id)).limit(query.limit + 1).offset(query.offset)
     return { hasMore: rows.length > query.limit, items: rows.slice(0, query.limit).map(({ operation, actorName }) => ({ id: operation.id, action: operation.action, reason: operation.reason, actorName, createdAt: operation.createdAt.toISOString() })) }
   }

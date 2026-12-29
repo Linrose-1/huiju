@@ -206,6 +206,11 @@ function draftSnapshot() {
     locationCoordinates: locationCoordinates.value, customDeadline: customDeadline.value, capacityLimited: capacityLimited.value }
 }
 let initialDraft = '', savedDraft = ''
+function serializeManualDraft(draft: ReturnType<typeof draftSnapshot>) {
+  // 浏览步骤本身不算填写，只有实际编辑过的草稿才记录停留位置。
+  if (draft.step !== 0 && JSON.stringify({ ...draft, step: 0 }) === initialDraft) return initialDraft
+  return JSON.stringify(draft)
+}
 let pendingCreate: { requestId: string; originalInput: string; edited: boolean } | undefined
 let saveTimer: ReturnType<typeof globalThis.setTimeout> | undefined
 const restoredDraft = ref(false)
@@ -213,7 +218,7 @@ function flushManualDraft() {
   globalThis.clearTimeout(saveTimer)
   const key = manualDraftKey()
   if (!initialized || !key || disposed) return
-  const serialized = JSON.stringify(draftSnapshot())
+  const serialized = serializeManualDraft(draftSnapshot())
   if (serialized === savedDraft) return
   try {
     if (serialized === initialDraft) uni.removeStorageSync(key)
@@ -235,6 +240,7 @@ async function restoreManualDraft(key: string, request: number) {
     if (!raw) return
     const draft: ReturnType<typeof draftSnapshot> = JSON.parse(raw)
     if (!draft.form || !Array.isArray(draft.questions) || !Array.isArray(draft.extraImages)) return
+    if (serializeManualDraft(draft) === initialDraft) return
     if (restorePrompt?.key !== key) {
       const choice = new Promise<boolean>(resolve => uni.showModal({
         title: '恢复上次的草稿？',

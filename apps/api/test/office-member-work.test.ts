@@ -4,12 +4,15 @@ import type { SQL } from 'drizzle-orm'
 import { MySqlDialect } from 'drizzle-orm/mysql-core'
 import { expect, it, vi } from 'vitest'
 import type { FlowDatabase } from '../src/flow/common.js'
+import { CircleService } from '../src/circle/service.js'
 import { OfficeAccount } from '../src/communities/account.js'
 import { AdmissionService } from '../src/communities/admission.js'
 import { JoinQueueQuery } from '../src/communities/admission-dto.js'
 import { TitlesService } from '../src/communities/titles.js'
 import { Appointment, TitleMembersQuery } from '../src/communities/titles-dto.js'
 import { WorkService } from '../src/communities/work.js'
+import { identityLines } from '../src/communities/title-display.js'
+import { currentCommunityMember } from '../src/flow/community-scope.js'
 import { WorkInput } from '../src/communities/work-dto.js'
 import { setOfficeFees } from '../src/flow/office-membership.js'
 
@@ -26,8 +29,10 @@ const desktop = 'Bearer desk.' + '5'.repeat(64)
 function fixture(results: unknown[][]) {
   const dialect = new MySqlDialect()
   const conditions: ReturnType<MySqlDialect['sqlToQuery']>[] = []
+  const joins: string[] = []
   const query: Record<string, unknown> = {}
-  for (const method of ['from', 'innerJoin', 'leftJoin', 'for', 'orderBy', 'limit', 'offset']) query[method] = () => query
+  for (const method of ['from', 'innerJoin', 'for', 'orderBy', 'limit', 'offset']) query[method] = () => query
+  query.leftJoin = (_table:unknown, on:SQL) => { joins.push(dialect.sqlToQuery(on).sql); return query }
   query.where = (condition: SQL) => { conditions.push(dialect.sqlToQuery(condition)); return query }
   query.then = (resolve: (rows: unknown[]) => unknown) => {
     const rows = results.shift()
@@ -44,8 +49,18 @@ function fixture(results: unknown[][]) {
   const work = new WorkService(database, account, membership as never, {} as never, {} as never, {} as never)
   const admission = new AdmissionService(database, account, {} as never)
   const titles = new TitlesService(database, account)
-  return { conditions, select, insert, account, work, admission, titles, membership }
+  return { conditions, joins, select, insert, account, work, admission, titles, membership, tx, database }
 }
+
+it('attributes platform and community post moderation to the acting account, not the post author',async()=>{
+  const f=fixture([[{id:target}],[]])
+  const circle=new CircleService(f.database,{} as never)
+  await circle.history(f.tx as never,target,page)
+  expect(f.joins).toEqual([expect.stringContaining('admin_id'),expect.stringContaining('office_member_id')])
+  const name=f.select.mock.calls.at(-1)?.[0]?.actorName
+  expect(new MySqlDialect().sqlToQuery(name!).sql).toMatch(/coalesce.*admin_accounts.*display_name.*members.*display_name/i)
+  expect(f.conditions.at(-1)?.params).toEqual([target])
+})
 
 it.each(['activity.list','activity.moderate','activity.roster'] as const)('scopes a direct %s lookup before pagination',async section=>{
   const f=fixture([...grant(section),[]])
@@ -109,6 +124,28 @@ it('validates literal search, qualification, scoped detail ids and the batch siz
   await expect(pipe.transform({ order:'desc' }, { type:'query',metatype:JoinQueueQuery })).rejects.toMatchObject({status:400})
   const many = { ids: [], targets: Array(101).fill({ memberId: target, revision: '' }), version: 1 }
   await expect(pipe.transform(many, { type: 'body', metatype: Appointment })).rejects.toMatchObject({ status: 400 })
+})
+
+it('保留期内授权后台可读本社群历史名单和职务，普通成员入口仍受停服限制', async () => {
+  const row = { id: target, name: '陈晓', number: 'A01', registered: true }
+  const f = fixture([...grant('members.list'), [{ total: 1, registered: 1 }], [row], []])
+  await f.work.page(group, { ...page, section: 'members.list' })
+  for (const where of f.conditions.slice(4, 7)) {
+    expect(where.params).toContain(group)
+    expect(where.sql).not.toContain('plan_suspended')
+    expect(where.sql).toContain('is_registered')
+  }
+  expect(f.conditions[4]?.sql).toContain('join_confirmed_at')
+  expect(f.conditions[6]?.sql).toContain('scope')
+  const stats = fixture([...grant('members.stats'), [{ total: 1, registered: 1 }]])
+  await stats.work.page(group, { ...page, section: 'members.stats' })
+  expect(stats.conditions[4]?.sql).toEqual(f.conditions[4]?.sql)
+  await expect(fixture(grant('members.stats')).work.page(group, { ...page, section: 'members.list' }))
+    .rejects.toMatchObject({ status: 403 })
+  const publicView = fixture([[]])
+  await identityLines(publicView.tx as unknown as Parameters<typeof identityLines>[0], actor, [target], [group])
+  expect(publicView.conditions[0]?.sql).toContain('plan_suspended')
+  expect(new MySqlDialect().sqlToQuery(currentCommunityMember!).sql).toContain('plan_suspended')
 })
 
 it('uses the same community and literal search before pagination and applies qualification only to rows', async () => {

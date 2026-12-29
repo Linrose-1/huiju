@@ -71,7 +71,7 @@ async function cancel() {
     const active = () => current === generation && token === session.token && epoch === session.epoch
     busy.value = true; actionError.value = ''
     try {
-        const result = await uni.showModal({ title: '取消报名', content: '取消后将释放名额，再次报名需要重新竞争名额。' + (activity.value?.feeType === 'paid' ? feeDisclaimer + '。' : ''), confirmText: '确认取消', confirmColor: '#9a4d33' })
+        const result = await uni.showModal({ title: '取消报名', content: '取消后将释放名额，再次报名需要重新竞争名额。' + (activity.value?.feeType === 'paid' ? feeDisclaimer + '。' : ''), cancelText: '保留报名', confirmText: '确认取消', confirmColor: '#9a4d33' })
         if (!result.confirm || !active() || !cancellable.value) return
         await api.cancel(activityId)
         if (active()) { busy.value = false; await load() }
@@ -407,7 +407,7 @@ onShareAppMessage(shareMessage)
           :loading="busy"
           @click="cancel"
         >
-          {{ busy || !cancellable ? '不可取消报名' : '取消报名' }}
+          {{ cancellable ? '取消报名' : '不可取消报名' }}
         </button>
         <button
           v-if="registration.status==='active'"

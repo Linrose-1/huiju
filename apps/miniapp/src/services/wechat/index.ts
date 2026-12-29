@@ -29,7 +29,8 @@ export function chooseActivityLocation(): Promise<{ location: string; latitude: 
 export function scanActivityCode(): Promise<{ path?: string; result: string } | null> {
   return new Promise((resolve, reject) => {
     // #ifdef MP-WEIXIN
-    uni.scanCode({ scanType: ['qrCode'],
+    // 安卓微信指定 qrCode 会漏掉小程序圆码。由微信识别码型，活动页再校验目标路径。
+    uni.scanCode({
       success: result => resolve({ path: result.path, result: result.result }),
       fail: result => result.errMsg?.includes('cancel') ? resolve(null) : reject(new Error('扫码未完成，请检查相机权限或从相册选择二维码后重试')) })
     // #endif

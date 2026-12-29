@@ -4,12 +4,14 @@ import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { adminApi, AdminRequestError, adminRoleLabels, canReviewMembershipApplications, errorMessage, isBasicAdmin, isSuperAdmin, refreshMembershipReviewAccess, session } from './services/admin'
 import { allowedRoute, router } from './router'
+import { routeKey } from './services/access'
 import { brand as platformBrand, refreshBrand } from './services/brand'
 
 import OfficeCode from './modules/communities/OfficeCode.vue'
 const binding = ref(false)
 const route = useRoute()
-const isOpeningsPage = computed(() => route.path.replace(/\/$/, '').toLowerCase() === '/community-openings')
+const currentPath = computed(() => routeKey(route.path))
+const isOpeningsPage = computed(() => currentPath.value === '/community-openings')
 const ready = ref(false)
 const startupError = ref('')
 const loggingOut = ref(false)
@@ -38,10 +40,10 @@ const visibleNavigation = computed(() => isBasicAdmin.value ? basicNavigation.va
     && (!item.review || canReviewMembershipApplications.value)),
 })))
 const pageLabel = computed(() => {
-  if (route.path === '/community-openings') return '社群开户'
-  if (isBasicAdmin.value) return route.path.replace(/\/$/, '').toLowerCase() === '/password' ? '修改密码' : '活动汇总'
-  return route.meta?.title ?? (route.path === '/password' ? '修改密码'
-    : navigation.flatMap(group => group.items).find(item => item.path === route.path)?.label ?? '管理后台')
+  if (isOpeningsPage.value) return '社群开户'
+  if (isBasicAdmin.value) return currentPath.value === '/password' ? '修改密码' : '活动汇总'
+  return route.meta?.title ?? (currentPath.value === '/password' ? '修改密码'
+    : navigation.flatMap(group => group.items).find(item => item.path === currentPath.value)?.label ?? '管理后台')
 })
 
 function loadPlatformBrand() {
@@ -83,6 +85,7 @@ async function logout() {
   finally { loggingOut.value = false }
 }
 watch(() => session.epoch, () => {
+  binding.value = false
   if (ready.value) {
     const redirect = allowedRoute(route.path)
     if (redirect) void router.replace(redirect)
@@ -136,7 +139,10 @@ watch(() => [brand.value.displayName, brand.value.visible], () => {
       正在确认登录状态…
     </p>
   </div>
-  <router-view v-else-if="route.path === '/office'" :key="session.epoch" />
+  <router-view
+    v-else-if="currentPath === '/office'"
+    :key="session.epoch"
+  />
   <router-view
     v-else-if="session.account && isOpeningsPage && !allowedRoute(route.path)"
     :key="`${session.epoch}:${session.account.openingAccess}`"
@@ -234,7 +240,10 @@ watch(() => [brand.value.displayName, brand.value.visible], () => {
         </template>
       </nav>
       <main class="page-main">
-        <router-view v-if="!isOpeningsPage && (!isBasicAdmin || !allowedRoute(route.path))" :key="`${session.epoch}:${route.path}`" />
+        <router-view
+          v-if="!isOpeningsPage && !allowedRoute(route.path)"
+          :key="`${session.epoch}:${route.path}`"
+        />
       </main>
     </div>
   </div>
@@ -242,9 +251,19 @@ watch(() => [brand.value.displayName, brand.value.visible], () => {
     v-else
     class="auth-shell"
   >
-    <router-view :key="session.epoch" />
+    <!-- 退出时会话先于路由变化，等待登录路由就绪，避免再次挂载上一页。 -->
+    <router-view
+      v-if="currentPath === '/login'"
+      :key="session.epoch"
+    />
   </main>
-  <el-dialog v-if="session.account && route.path !== '/office'" v-model="binding" title="绑定个人微信" width="min(420px,94vw)" destroy-on-close>
+  <el-dialog
+    v-if="session.account && currentPath !== '/office'"
+    v-model="binding"
+    title="绑定个人微信"
+    width="min(420px,94vw)"
+    destroy-on-close
+  >
     <OfficeCode v-if="binding" binding @bound="binding = false" />
   </el-dialog>
 </template>

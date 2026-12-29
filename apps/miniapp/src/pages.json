@@ -224,7 +224,7 @@
     {
       "root": "pages/community",
       "pages": [
-        { "path": "join", "style": { "navigationBarTitleText": "社群详情" } },
+        { "path": "join", "style": { "navigationBarTitleText": "社群详情", "enablePullDownRefresh": true } },
         { "path": "discover", "style": { "navigationBarTitleText": "发现社群", "enablePullDownRefresh": true } },
         { "path": "spaces", "style": { "navigationBarTitleText": "我的社群", "enablePullDownRefresh": true } },
         { "path": "identity-display", "style": { "navigationBarTitleText": "社群身份展示", "enablePullDownRefresh": true } },

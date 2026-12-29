@@ -20,7 +20,7 @@ const records={enabled:true,version:1,items:[sample],hasMore:true}
 function setup() {
   const sheet=readFileSync(new URL('../src/modules/communities/OpeningsPage.vue',import.meta.url),'utf8')
   const source=sheet.slice(sheet.indexOf('>')+1,sheet.indexOf('</script>'))
-  const methods='filter,reset,load,loadPlans,actionLabel,decide,execute,applied,offset,loading,data,error,failedPage,tab,name,channel,state,reviewing,reason,formError,show,trial,blocked,detail,canReview'
+  const methods='filter,reset,load,loadPlans,actionLabel,decide,execute,applied,offset,loading,data,error,failedPage,tab,tabs,name,channel,state,reviewing,reason,formError,show,trial,blocked,detail,canReview'
   const code=ts.transpileModule(source+'\nexport { '+methods+' };',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
   const scope=vue.effectScope()
   scopeList.push(scope)
@@ -35,6 +35,7 @@ function setup() {
     reset(key:string):void; filter(key?:string):void;load(offset?:number):Promise<void>;loadPlans():Promise<void>
     actionLabel(row:Opening):string;decide(approve:boolean):void;execute(row:Opening):void
     name:vue.Ref<string>;state:vue.Ref<string>;channel:vue.Ref<string>;tab:vue.Ref<string>
+    tabs:vue.ComputedRef<{key:string;label:string}[]>
     applied:vue.Ref<object>;offset:vue.Ref<number>;loading:vue.Ref<boolean>;data:vue.Ref<typeof records|undefined>
     error:vue.Ref<string>;failedPage:vue.Ref<number>;reviewing:vue.Ref<Opening|undefined>;reason:vue.Ref<string>
     formError:vue.Ref<string>;show:vue.Ref<boolean>;trial:vue.Ref<boolean|undefined>
@@ -250,6 +251,8 @@ describe('platform openings',()=>{
     admin.session.account={...account,openingAccess:'status',role:'basic'}
     const {p,list,plans,decide}=setup()
     p.filter('payment')
+    p.reset('billing')
+    expect(p.tabs.value.map(t=>t.key)).toEqual(['all','pending'])
     await p.loadPlans()
     p.execute(sample)
     p.reviewing.value=sample
@@ -258,6 +261,28 @@ describe('platform openings',()=>{
     expect(list).not.toHaveBeenCalled()
     expect(plans).not.toHaveBeenCalled()
     expect(decide).not.toHaveBeenCalled()
+  })
+  it('keeps the financial queues inside their entry point, including after search and reset',async()=>{
+    admin.session.account={...account}
+    const {p,list}=setup()
+    list.mockResolvedValue(records)
+    const keys=()=>p.tabs.value.map(t=>t.key)
+    p.reset('payment')
+    expect(keys()).toEqual(['all','pending','payment','refund'])
+    for (const key of ['billing','payment','refund','billing']) {
+      p.reset(key)
+      expect(keys()).toEqual(['billing','payment','refund'])
+      expect(p.tab.value).toBe(key)
+      expect(p.applied.value).toMatchObject({billing:key==='billing'?'pending':key})
+      p.name.value='望江'
+      p.filter()
+      expect(p.tabs.value[0]?.label).toBe('全部待办')
+      expect(p.applied.value).toMatchObject({q:'望江',billing:key==='billing'?'pending':key})
+    }
+    p.reset('all')
+    expect(keys()).toEqual(['all','pending','payment','refund'])
+    expect(p.applied.value).toEqual({billing:undefined,state:undefined,q:undefined,channel:undefined})
+    await vi.waitFor(()=>expect(p.loading.value).toBe(false))
   })
   it('uses the applied server query on later pages and retries the failed page without replacing previous records',async()=>{
     admin.session.account={...account}

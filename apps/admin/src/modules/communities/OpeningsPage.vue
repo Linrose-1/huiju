@@ -20,8 +20,12 @@ const canReview = computed(() => !blocked.value && (isSuperAdmin.value || (sessi
 const plans = ref<InstanceType<typeof PlanSettings>>(), handover = ref<InstanceType<typeof AssistedTransfer>>()
 const settings = ref(false), trial = ref<boolean>(), planError = ref(''), updated = ref('')
 type Tab = 'all'|'pending'|'payment'|'refund'|'billing'
+// The payment and refund filters are shared by both navigation entries.
+const billingSection = ref(false)
 const tabs = computed<{key:Tab;label:string}[]>(() => [
-  {key:'all',label:'全部记录'}, {key:'pending',label:'待审核'},
+  ...(billingSection.value && isSuperAdmin.value
+    ? [{key:'billing',label:'全部待办'}] as const
+    : [{key:'all',label:'全部记录'},{key:'pending',label:'待审核'}] as const),
   ...(isSuperAdmin.value ? [{key:'payment',label:'待核款'}, {key:'refund',label:'退款与恢复'}] as const : []),
 ])
 const tab = ref<Tab>('all')
@@ -61,6 +65,7 @@ async function checkAccess() {
   applied.value={}
   channel.value=state.value=undefined
   tab.value='all'
+  billingSection.value=false
   offset.value=0
   try {
     await adminApi.refreshOpeningAccess()
@@ -113,6 +118,7 @@ function refresh() {
 onMounted(refresh)
 function filter(target:Tab=tab.value) {
   if (busy.value || (target!=='all' && target!=='pending' && !isSuperAdmin.value)) return
+  if (target==='billing' || target==='all' || target==='pending') billingSection.value=target==='billing'
   tab.value=target
   applied.value={
     q:name.value.trim() || undefined,
@@ -235,10 +241,10 @@ function decide(approve: boolean) {
     <template #navigation>
       <div class="desk-group">
         <span>社群管理</span>
-        <button class="desk-nav" :class="{active:tab!=='billing'}" :disabled="busy" @click="reset()"><DeskIcon name="office" />社群与开户</button>
+        <button class="desk-nav" :class="{active:!billingSection}" :disabled="busy" @click="reset()"><DeskIcon name="office" />社群与开户</button>
         <template v-if="isSuperAdmin">
           <button class="desk-nav" @click="plans?.edit()"><DeskIcon name="service" />套餐与试用</button>
-          <button class="desk-nav" :class="{active:tab==='billing'}" :disabled="busy" @click="reset('billing')"><DeskIcon name="fees" />收款与退款</button>
+          <button class="desk-nav" :class="{active:billingSection}" :disabled="busy" @click="reset('billing')"><DeskIcon name="fees" />收款与退款</button>
           <button class="desk-nav" @click="handover?.show()"><DeskIcon name="exchange" />协助交接</button>
         </template>
       </div>
@@ -249,7 +255,7 @@ function decide(approve: boolean) {
       </div>
     </template>
     <div class="opening-title">
-      <h1>{{tab==='billing'?'收款与退款':'社群与开户'}}</h1>
+      <h1>{{billingSection?'收款与退款':'社群与开户'}}</h1>
       <button v-if="isSuperAdmin" class="action create" :disabled="busy" @click="start()"><DeskIcon name="plus" />代开社群</button>
     </div>
     <div v-if="isSuperAdmin" class="gate">
@@ -264,8 +270,8 @@ function decide(approve: boolean) {
     </el-alert>
     <section class="desk-card opening-list">
       <div class="desk-tabs">
-        <button v-for="t in tabs" :key="t.key" :class="{chosen:tab===t.key || (tab==='billing' && t.key==='all')}" :disabled="busy"
-          @click="reset(tab==='billing' && t.key==='all'?'billing':t.key)">{{tab==='billing' && t.key==='all'?'全部待办':t.label}}</button>
+        <button v-for="t in tabs" :key="t.key" :class="{chosen:tab===t.key}" :disabled="busy"
+          @click="reset(t.key)">{{t.label}}</button>
         <span v-if="updated" :title="'北京时间 '+updated">更新于 {{updated}}</span>
       </div>
       <form class="query" @submit.prevent="filter()">

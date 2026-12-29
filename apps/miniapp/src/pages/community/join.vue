@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /* global getCurrentPages: readonly */
 import { computed, ref, watch } from 'vue'
-import { onLoad, onShow, onHide, onUnload, onShareAppMessage } from '@dcloudio/uni-app'
+import { onLoad, onShow, onHide, onUnload, onPullDownRefresh, onShareAppMessage } from '@dcloudio/uni-app'
 import { api, errorMessage } from '@/services/api'
 import type { Admission, Invitation, MembershipApplicationState, Space } from '@/services/api/types'
 import { navigate, requireProfile, routes } from '@/services/navigation'
@@ -191,6 +191,13 @@ onShow(() => {
   uni.hideShareMenu({ menus: ['shareTimeline', 'shareAppMessage'], hideShareItems: ['shareTimeline', 'shareAppMessage'] })
   // #endif
   if (!exited.value) void load()
+})
+onPullDownRefresh(async () => {
+  try {
+    if (!busy.value && !exited.value && !inviting.value) await load()
+  } finally {
+    uni.stopPullDownRefresh()
+  }
 })
 onHide(hide)
 onUnload(hide)

@@ -82,8 +82,15 @@ function finishWaiting(allowed:boolean) {
 }
 watch(proofAccess,allowed=>{ if(allowed!==null) finishWaiting(allowed) },{flush:'sync'})
 onUnmounted(()=>{alive=false;finishWaiting(false)})
+function clearRefundPreview(keepNote=false) {
+  if(data.value) data.value.refund=undefined
+  extraReview.value=undefined
+  shownRefund.value=''
+  if(!keepNote) {reason.value='';disputed.value=false}
+}
 function choose(a?:Action) {
   if(busy.value) return
+  clearRefundPreview()
   channel.value=channels.value[0]??'manual'
   action.value=a;tier.value=data.value?.current?.tier??0;months.value=data.value?.current?.months||1
   extra.value=a==='add'||a==='next'?1:0
@@ -153,10 +160,14 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
   const late=order?.state==='closed'
   const refund=data.value.refund
   let result:Data
-  const body:Input={command,id,kind,offset:0,limit:8,reason:reason.value||undefined}
+  const body:Input={command,id,kind,offset:0,limit:8}
+  if(command==='request'||command==='supplement'||command==='restore') body.reason=reason.value||undefined
   busy.value=true;error.value=notice.value='';appendFailed.value=false
   try {
-    if(command==='refundPreview') extraReview.value=id
+    if(command==='refundPreview') {
+      // 新核算开始即撤掉旧报价，失败时也不能把整期和下期的确认按钮混用。
+      clearRefundPreview(refund?.kind===kind && extraReview.value===id)
+    }
     if(command==='proof') {
       if(!order || order.channel!=='bank' || order.proof){error.value='请刷新并核对原订单';return}
       body.payer=(late?latePayers.value[order.quote.id]:payer.value)?.trim()
@@ -172,7 +183,7 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
     }
     if(command==='restore' && !body.reason){error.value='请填写归属和恢复申请说明';return}
     if(command==='request'||command==='supplement') {
-      if (!refund) {error.value='请先重新核算退订金额';return}
+      if (!refund || refund.kind!==kind || extraReview.value!==id) {error.value='请先重新核算退订金额';return}
       body.disputed=disputed.value;body.fingerprint=refund.fingerprint
     }
     if(!['refundPreview','query','pay'].includes(command)) {
@@ -186,7 +197,8 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
       result=await api.subscription(group,{command:'query',id,offset:0,limit:8})
       if(!current()) return
     }
-    if(command!=='refundPreview') {
+    if(command==='refundPreview') extraReview.value=id
+    else {
       if(command==='proof' && id && late) delete latePayers.value[id]
       else payer.value=''
       reason.value='';disputed.value=false

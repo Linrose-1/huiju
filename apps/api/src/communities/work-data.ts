@@ -1,5 +1,5 @@
 import { displayTime } from './board-period.js'
-import { groupLabels, identityLines } from './title-display.js'
+import { officeIdentityLines } from './title-display.js'
 import { and, count, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { activities as a, registrationQuestions as questions } from '../database/schema/activities.js'
@@ -10,7 +10,7 @@ import { members as m } from '../database/schema/members.js'
 import { communityMembers as cm, communityMembershipApplications as apps, communityMembershipFees as fees } from '../database/schema/communities.js'
 import { joinSources as sources } from '../database/schema/community-admission.js'
 import { titleRules, titles } from '../database/schema/titles.js'
-import { currentCommunityMember } from '../flow/community-scope.js'
+import { confirmedCommunityMember, currentCommunityMember } from '../flow/community-scope.js'
 import { readPaymentQr } from '../flow/community-payment-qr.js'
 import { stale } from '../flow/office-membership.js'
 import type { Tx } from './common.js'
@@ -37,7 +37,8 @@ async function roster(tx:Tx,id:string,input:WorkInput,rights:string[],viewer:str
   const values = fields.length && rows.length ? await tx.select().from(answers).where(and(
     inArray(answers.registrationId,rows.map(r=>r.id)),inArray(answers.questionId,fields.map(q=>q.id)))) : []
   const byField = new Map(values.map(v=>[v.registrationId+v.questionId,v.answer]))
-  const labels=input.download?new Map():await groupLabels(tx,viewer,rows.map(r=>r.memberId),[id])
+  const lines=input.download?[]:(await officeIdentityLines(tx,viewer,rows.map(r=>r.memberId),id)).items
+  const labels=new Map(lines.map(row=>[row.group+'/'+row.memberId,row.names.map(name=>row.label+'·'+name)]))
   const showTitle=!input.download && (!!input.status || labels.size>0)
   return {columns:['用户编号','名称','到场',...showTitle?['主要身份']:[],...contact?['报名电话']:[],...fields.map(q=>q.prompt),...input.status?['报名状态','报名时间','到场时间']:[]],
     note:activity.title,hasMore:rows.length>input.limit,items:rows.slice(0,input.limit).map(r=>item(r.id,
@@ -50,7 +51,7 @@ async function engagement(tx:Tx,id:string,input:WorkInput):Promise<WorkPage> {
   const events = tx.select({person:reg.memberId,at:reg.currentRegisteredAt}).from(reg).innerJoin(a,eq(a.id,reg.activityId))
     .where(and(eq(a.communityId,id),ne(a.lifecycle,'draft'),eq(reg.status,'active')))
     .unionAll(tx.select({person:posts.authorId,at:posts.createdAt}).from(posts).where(eq(posts.communityId,id))).as('events')
-  const where = and(eq(cm.communityId,id),currentCommunityMember)
+  const where = and(eq(cm.communityId,id),confirmedCommunityMember)
   const note = '仅统计当前成员在本社群的有效报名和发帖记录'
   if (input.section==='members.active') {
     const [row] = await tx.select({total:sql<number>`COUNT(DISTINCT ${cm.memberId})`}).from(cm)
@@ -83,7 +84,8 @@ export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[],v
   const {section:s,offset,limit} = input
   const page = (columns:string[],rows:WorkRow[],note?:string)=>({columns,items:rows.slice(0,limit),hasMore:rows.length>limit,note})
   const activity = and(eq(a.communityId,id),ne(a.lifecycle,'draft'))
-  const membership = and(eq(cm.communityId,id),currentCommunityMember)
+  // WorkService already verified the read grant and the service period. Retention keeps historical rows.
+  const membership = and(eq(cm.communityId,id),confirmedCommunityMember)
   switch (s) {
     case 'members.stats': {
       const [row]=await tx.select({total:count(),registered:sql<number>`COALESCE(SUM(${cm.isRegistered}),0)`}).from(cm).where(membership)
@@ -109,7 +111,7 @@ export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[],v
       const profile = s==='members.profile'
       // Keep the three counts stable across qualification tabs. Search only community-visible fields.
       const term = input.search?.trim()
-      const match = and(membership, term
+      const match = and(action ? and(eq(cm.communityId,id),currentCommunityMember) : membership, term
         ? sql`(LOCATE(${term}, ${cm.userNumber}) > 0 OR LOCATE(${term}, ${m.displayName}) > 0)`
         : undefined)
       const permitted = action?eq(cm.isRegistered,action==='revoke'):undefined
@@ -125,7 +127,7 @@ export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[],v
           input.qualification?eq(cm.isRegistered,input.qualification==='registered'):undefined))
         .orderBy(cm.sequenceNo).limit(limit+1).offset(offset)
       const showTitles = !action && !input.download
-      const lines = showTitles ? (await identityLines(tx,viewer,rows.map(r=>r.id),[id])).items : []
+      const lines = showTitles ? (await officeIdentityLines(tx,viewer,rows.map(r=>r.id),id)).items : []
       const labels = new Map(lines.map(line=>[line.memberId,line]))
       const columns = ['会员编号','名称','资格',...labels.size?['身份（主要在前）']:[],...profile?['用户编号','行业']:[],...contact?['绑定电话']:[]]
       const results = rows.map(r=>{
