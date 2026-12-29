@@ -4,6 +4,8 @@
 }
 .review-tools, header { justify-content:space-between; color:var(--secondary); }
 .review-tools { flex-wrap:wrap; margin-bottom:24px; }
+.fee-shared { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.review-status.pending { color:#90400c; background:#fff1df; }
 .review-switch { display:flex; max-width:100%; overflow-x:auto; }
 .review-switch button, .review-row, .review-proof, footer button {
   color:var(--ink); background:white; font:inherit; border:1px solid var(--edge);

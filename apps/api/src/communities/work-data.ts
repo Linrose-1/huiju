@@ -42,7 +42,7 @@ async function roster(tx:Tx,id:string,input:WorkInput,rights:string[],viewer:str
   return {columns:['用户编号','名称','到场',...showTitle?['主要身份']:[],...contact?['报名电话']:[],...fields.map(q=>q.prompt),...input.status?['报名状态','报名时间','到场时间']:[]],
     note:activity.title,hasMore:rows.length>input.limit,items:rows.slice(0,input.limit).map(r=>item(r.id,
       [r.number,r.name,activity.state!=='cancelled' && r.status==='active' && r.attended && r.attendedAt && r.attendedAt>=r.registered?'已到场':'未到场',...showTitle?[labels.get(id+'/'+r.memberId)?.[0]]:[],...contact?[r.phone]:[],...fields.map(q=>byField.get(r.id+q.id)??''),...input.status?[activity.state==='cancelled'?'活动已取消':r.status==='active'?'有效报名':'已取消',
-        displayTime(r.registered.getTime()),activity.state!=='cancelled' && r.status==='active' && r.attendedAt && r.attendedAt>=r.registered?displayTime(r.attendedAt.getTime()):'']:[]]))}
+        displayTime(r.registered.getTime()),activity.state!=='cancelled' && r.status==='active' && r.attended && r.attendedAt && r.attendedAt>=r.registered?displayTime(r.attendedAt.getTime()):'']:[]]))}
 }
 
 // Only events that can be attributed to this community. No platform-wide activity or invitation data.
@@ -183,6 +183,7 @@ export async function workData(tx:Tx,id:string,input:WorkInput,rights:string[],v
       const details = s==='activity.list'
       const rows = await tx.select({id:a.id,title:a.title,at:a.startsAt,state:a.moderation,
         ...details?{location:a.location,description:a.description,ends:a.endsAt}:{}}).from(a).where(and(activity,
+          input.activity?eq(a.id,input.activity):undefined,
           input.upcoming?sql`${a.lifecycle}='published' and ${a.startsAt}>=utc_timestamp(3) and ${a.startsAt}<utc_timestamp(3)+interval 24 hour`:undefined))
         .orderBy(desc(a.startsAt),a.id).limit(limit+1).offset(offset)
       return page(['活动','开始时间','展示状态',...details?['结束时间','地点','介绍']:[]],rows.map(r=>item(r.id,

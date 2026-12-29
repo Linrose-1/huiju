@@ -2,15 +2,16 @@
 import { computed,onMounted,onUnmounted,ref } from 'vue'
 import ChairSummary from './ChairSummary.vue'
 import OpsSummary from './OpsSummary.vue'
-import { boardTabs, tabs as workTabs } from './office-menu'
+import { boardTabs } from './office-menu'
 import DeskIcon from './DeskIcon.vue'
 import SubscriptionPanel from './SubscriptionPanel.vue'
-import WorkPanel from './WorkPanel.vue'
+import DailyDesk from './DailyDesk.vue'
+import type { DailyArea } from './daily-work'
 import MemberDesk from './MemberDesk.vue'
 import { officeApi,officeError as message,type OfficeTypes } from '../../services/office'
 import TableDownload from './TableDownload.vue'
 const props=defineProps<{group:string;chair:boolean;permissions:string[];token:string;actor:string;name:string}>()
-const emit=defineEmits<{navigate:[key:'ops'|'service']; denied:[status:number]; people:[active:boolean]}>()
+const emit=defineEmits<{navigate:[key:'ops'|'service']; denied:[status:number]; context:[key?:DailyArea|'members']}>()
 const compare=ref<'previous'|'annual'>('previous')
 const client=officeApi(props.token)
 type Input=OfficeTypes['BoardInput']
@@ -77,15 +78,14 @@ const updated=computed(()=>{
   const stamp=view.value?.updated
   return stamp ? Number(stamp.slice(5,7))+' 月 '+Number(stamp.slice(8,10))+' 日 '+stamp.slice(11,16) : ''
 })
-const isPeople=(key:string)=>key.startsWith('members.') || key==='fees.review'
+const isPeople=(key:string)=>key.startsWith('members.')
+const taskArea=computed(()=> (['activity','circle','fees'] as const).find(area=>task.value.startsWith(area+'.')))
 function back() {
-  emit('people',false)
+  emit('context')
   globalThis.window.scrollTo({top:0})
   return load()
 }
 defineExpose({back})
-const taskLabel=computed(()=>workTabs.find(t=>t.section===task.value)?.label)
-const taskArea=computed(()=>workTabs.find(t=>t.section===task.value)?.area)
 function beginCustom() {
   const dates=view.value?.range.split(' 至 ')
   if (dates?.[0] && dates[1]) {from.value=dates[0];to.value=dates[1]}
@@ -135,7 +135,7 @@ function handleTask(key:string) {
   if(!can(key)) return
   leaveRows()
   task.value=key
-  if(isPeople(key)) emit('people',true)
+  emit('context',isPeople(key)?'members':taskArea.value)
   globalThis.window.scrollTo({top:0})
 }
 async function pulse() {
@@ -158,6 +158,8 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
 <template>
   <MemberDesk v-if="isPeople(task)" :group="group" :actor="actor" :token="token" :name="name" :permissions="permissions"
     :initial="task" @back="back" @denied="emit('denied',$event)" />
+  <DailyDesk v-else-if="taskArea" :area="taskArea" :initial="task" :scope="{actor,group,permissions,token,name}"
+    @context="emit('context',$event)" @denied="emit('denied',$event)" @back="back"/>
   <div v-else class="board">
     <div class="board-head">
       <h1>{{ chair ? '会长看板' : '运营看板' }}</h1>
@@ -182,12 +184,6 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
       </div>
     </div>
     <div v-if="!tabs.length" class="hint">暂未分配可查看的看板模块。</div>
-    <template v-else-if="task">
-      <section class="desk-card task-page">
-        <header><button type="button" class="back" @click="load()">‹ 返回看板并刷新</button><h2>{{ taskLabel }}</h2></header>
-        <WorkPanel :group="group" :permissions="permissions" :initial="task" :area="taskArea" :upcoming="task==='activity.list'" :token="token" />
-      </section>
-    </template>
     <template v-else>
       <div class="desk-tabs">
         <button v-for="t in tabs" :key="t.key" :class="{chosen:t.key===area}" :aria-pressed="t.key===area" @click="move(t.key)">{{t.label}}</button>

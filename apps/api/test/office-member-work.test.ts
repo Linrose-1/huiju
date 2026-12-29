@@ -11,6 +11,7 @@ import { TitlesService } from '../src/communities/titles.js'
 import { Appointment, TitleMembersQuery } from '../src/communities/titles-dto.js'
 import { WorkService } from '../src/communities/work.js'
 import { WorkInput } from '../src/communities/work-dto.js'
+import { setOfficeFees } from '../src/flow/office-membership.js'
 
 const group = 'office-a', actor = 'operator'
 const target = '89f9e7b8-585b-4b25-9999-a22b2813eed7'
@@ -39,11 +40,59 @@ function fixture(results: unknown[][]) {
   const database = { db: { ...tx, transaction: (fn: (arg: typeof tx) => unknown) => fn(tx) } } as unknown as FlowDatabase
   const account = new OfficeAccount(database, {} as never, {} as never, {} as never)
   vi.spyOn(account,'actor').mockResolvedValue(actor)
-  const work = new WorkService(database, account, {} as never, {} as never, {} as never, {} as never)
+  const membership={approve:vi.fn(),proof:vi.fn(),reject:vi.fn()}
+  const work = new WorkService(database, account, membership as never, {} as never, {} as never, {} as never)
   const admission = new AdmissionService(database, account, {} as never)
   const titles = new TitlesService(database, account)
-  return { conditions, select, insert, account, work, admission, titles }
+  return { conditions, select, insert, account, work, admission, titles, membership }
 }
+
+it.each(['activity.list','activity.moderate','activity.roster'] as const)('scopes a direct %s lookup before pagination',async section=>{
+  const f=fixture([...grant(section),[]])
+  const result=await f.work.page(group,{...page,section,activity:target})
+  expect(f.conditions.at(-1)?.params).toEqual([group,'draft',target])
+  expect(result.items).toEqual([])
+  expect(result.columns.includes('地点')).toBe(section==='activity.list')
+  await expect(fixture(grant('activity.stats')).work.page(group,{...page,section,activity:target})).rejects.toMatchObject({status:403})
+})
+
+it('requires a proof read by this reviewer for this exact application before confirming any paid admission',async()=>{
+  const rows=()=>[office,[],...grant('fees.review'),[{applicant:other}]]
+  const unseen=fixture([...rows(),[]])
+  await expect(unseen.work.act(group,{target,action:'paid'})).rejects.toMatchObject({status:409,response:{code:'PAYMENT_PROOF_REQUIRED'}})
+  expect(unseen.conditions.at(-1)?.params).toEqual([group,actor,'proof.view',target])
+  expect(unseen.membership.approve).not.toHaveBeenCalled()
+  const missing=fixture([...rows(),[{id:'viewed'}]])
+  missing.membership.proof.mockRejectedValueOnce(new Error('proof unavailable'))
+  await expect(missing.work.act(group,{target,action:'paid'})).rejects.toThrow('proof unavailable')
+  expect(missing.membership.approve).not.toHaveBeenCalled()
+  const ok=fixture([...rows(),[{id:'viewed'}]])
+  await ok.work.act(group,{target,action:'paid'})
+  expect(ok.membership.approve).toHaveBeenCalledExactlyOnceWith(expect.anything(),group,target,{memberId:actor})
+  const self=fixture([office,[],...grant('fees.review'),[{applicant:actor}]])
+  await expect(self.work.act(group,{target,action:'paid'})).rejects.toMatchObject({status:403})
+  expect(self.membership.proof).not.toHaveBeenCalled()
+})
+
+it('does not expose stale attendance after a cancelled signup or cancelled event',async()=>{
+  for(const cancelled of ['event','signup','neither']){
+    const f=fixture([...grant('activity.roster','activity.export'),[{title:'读书会',state:cancelled==='event'?'cancelled':'published'}],
+      [{id:other,name:'小王',number:'B3',attended:true,attendedAt:new Date('2026-12-27T20:30:00Z'),registered:new Date('2026-12-26T20:30:00Z'),status:cancelled==='signup'?'cancelled':'active'}]])
+    const result=await f.work.page(group,{...page,section:'registrations',activity:target,status:'all',download:true})
+    expect(result.items[0]?.cells.at(-1)).toBe(cancelled==='neither'?'2026-12-28 04:30:00':'')
+    expect(result.columns).not.toContain('主要身份')
+    expect(result.columns).not.toContain('报名电话')
+  }
+})
+
+it.each([['paid','paid','active.png'],['free','paid',null],['paid','free',null]] as const)('only retains a known receiving code when staying paid, %s to %s',async(previous,mode,expected)=>{
+    const version=new Date('2026-12-29T01:01:02.000Z')
+    const read={from:()=>read,where:()=>read,for:()=>[{updatedAt:version,mode:previous,paymentQrFile:'active.png'}]}
+    const set=vi.fn(()=>({where:vi.fn()}))
+    const tx={select:()=>read,update:()=>({set})} as unknown as Parameters<typeof setOfficeFees>[0]
+    await setOfficeFees(tx,group,actor,{version:version.toISOString(),mode,amountCents:mode==='paid'?60000:0,instructions:''})
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({paymentQrFile:expected}))
+  })
 
 it('validates literal search, qualification, scoped detail ids and the batch size', async () => {
   const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true })

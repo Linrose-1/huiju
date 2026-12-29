@@ -6,7 +6,7 @@ import MemberRoster from './MemberRoster.vue'
 import WorkPanel from './WorkPanel.vue'
 import { rosterSources } from './member-roster'
 
-const props=defineProps<{group:string;name:string;token:string;actor:string;permissions:string[];initial?:string}>()
+const props=defineProps<{group:string;name:string;token:string;actor:string;permissions:string[];initial?:string;initialTarget?:string;returnLabel?:string}>()
 const emit=defineEmits<{denied:[status:number];back:[]}>()
 const scope=computed(()=>({group:props.group,token:props.token,actor:props.actor,name:props.name,permissions:props.permissions}))
 const stats=['members.stats','members.active','members.rank','members.links','members.actions']
@@ -20,7 +20,7 @@ const sections=[
 ].filter(t=>t.show)
 const statsAccess=[...stats,'members.export'].filter(can)
 const tab=ref(reviewKeys.includes(props.initial??'')?'review':sections[0]?.key)
-const review=ref<{section?:string;target?:string}>({section:props.initial})
+const review=ref<{section?:string;target?:string}>({section:props.initial,target:props.initialTarget})
 const total=ref<number>(), admissions=ref<InstanceType<typeof AdmissionPanel>>()
 const roster=ref<InstanceType<typeof MemberRoster>>(), insights=ref<InstanceType<typeof WorkPanel>>()
 const visited=ref(tab.value==='list')
@@ -43,7 +43,7 @@ function refresh() {
   <section class="members-desk">
     <header>
       <h1>会员管理</h1>
-      <button v-if="initial" class="desk-link" type="button" @click="emit('back')">‹ 返回看板并刷新</button>
+      <button v-if="initial" class="desk-link" type="button" @click="emit('back')">‹ {{ returnLabel || '返回看板并刷新' }}</button>
       <button type="button" class="refresh" @click="refresh"><DeskIcon name="refresh"/>刷新</button>
     </header>
     <nav class="desk-tabs" aria-label="会员管理">

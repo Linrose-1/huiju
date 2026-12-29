@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
-import { and, eq, ne } from 'drizzle-orm'
-import { chairs, delegates } from '../database/schema/community-office.js'
+import { and, eq, ne, sql } from 'drizzle-orm'
+import { chairs, communityEvents, delegates } from '../database/schema/community-office.js'
 import { communityMembershipApplications as apps } from '../database/schema/communities.js'
 import { members } from '../database/schema/members.js'
 import { activities } from '../database/schema/activities.js'
@@ -101,7 +101,14 @@ export class WorkService {
           eq(apps.current,true),eq(apps.status,'pending_review'),eq(apps.mode,action))).for('update')
         if (!row) return stale()
         if (row.applicant===memberId) return denied()
-        if (action==='paid') await this.membership.proof(tx,id,target)
+        if (action==='paid') {
+          // Proof is immutable per application. A different reviewer or an earlier application cannot satisfy this check.
+          const [seen]=await tx.select({id:communityEvents.id}).from(communityEvents).where(and(
+            eq(communityEvents.communityId,id),eq(communityEvents.memberId,memberId),eq(communityEvents.action,'proof.view'),
+            sql`JSON_UNQUOTE(JSON_EXTRACT(${communityEvents.details}, '$.target')) = ${target}`)).limit(1)
+          if (!seen) return fail('PAYMENT_PROOF_REQUIRED','请先查看该申请的缴费凭证，核实到账后再通过',409)
+          await this.membership.proof(tx,id,target)
+        }
         await this.membership.approve(tx,id,target,{memberId})
       } else if (action==='unpublish' || action==='restore') {
         const [row]=await tx.select({state:activities.moderation}).from(activities).where(and(eq(activities.id,target),

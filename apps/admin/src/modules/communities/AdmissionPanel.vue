@@ -5,9 +5,9 @@ import ReviewDesk from './ReviewDesk.vue'
 
 const props=defineProps<{
   group:string;name:string;token:string;actor:string;permissions:string[]
-  initial?:string;target?:string;visible:boolean;hasMembers:boolean
+  initial?:string;target?:string;visible:boolean;hasMembers:boolean;fees?:boolean
 }>()
-const emit=defineEmits<{denied:[status:number];members:[];total:[value?:number]}>()
+const emit=defineEmits<{denied:[status:number];members:[];total:[value?:number];viewMember:[id?:string]}>()
 const api=officeApi(props.token)
 const queue=ref<InstanceType<typeof ReviewDesk>>()
 const keys=(['members.join','members.free','fees.review'] as const).filter(k=>props.permissions.includes(k))
@@ -45,6 +45,6 @@ recount()
 </script>
 <template>
   <ReviewDesk v-if="visible" ref="queue" :group="group" :name="name" :token="token" :actor="actor" :permissions="permissions"
-    :initial="initial" :target="target" :counts="counts" :has-members="hasMembers"
+    :initial="initial" :target="target" :counts="counts" :has-members="hasMembers" :fees="fees" @view-member="emit('viewMember',$event)"
     @members="emit('members')" @denied="emit('denied',$event)" @count="count" @changed="recount" />
 </template>

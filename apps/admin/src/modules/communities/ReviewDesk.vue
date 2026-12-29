@@ -6,9 +6,9 @@ import { useReviewQueue } from './review-queue'
 
 const props = defineProps<{
   group: string; name: string; token: string; permissions: string[]; actor: string
-  initial?: string; counts: Partial<Record<string,number>>; target?: string; hasMembers?: boolean
+  initial?: string; counts: Partial<Record<string,number>>; target?: string; hasMembers?: boolean; fees?: boolean
 }>()
-const emit = defineEmits<{ denied:[status:number]; changed:[]; count:[key:string,value:number]; members:[] }>()
+const emit = defineEmits<{ denied:[status:number]; changed:[]; count:[key:string,value:number]; members:[]; viewMember:[id?:string] }>()
 const { allowed, current, joined, paid, rows, selected, more, loading, saving, target, error, notice, problem,
   full, defaultTitle, proof, proofBusy, proofRead, confirm, canApprove, load, choose, select, viewProof, decide, submit } =
     useReviewQueue(props, emit)
@@ -50,7 +50,12 @@ defineExpose({ refresh })
     aria-label="入群与在册审核"
   >
     <div class="review-tools">
+      <span v-if="fees" class="fee-shared">
+        与会员管理共用同一份收费在册申请，处理一次即可。
+        <button class="desk-link" :disabled="saving || loading || proofBusy" @click="emit('viewMember',selected?.id)">在会员管理中查看 ›</button>
+      </span>
       <div
+        v-else
         class="review-switch"
         role="group"
         aria-label="申请类型"
@@ -143,7 +148,7 @@ defineExpose({ refresh })
       <article class="desk-card review-detail">
         <template v-if="selected">
           <header>
-            <h3>{{ current.label }}申请</h3><span class="review-status">{{ status }}</span>
+            <h3>{{ current.label }}申请</h3><span class="review-status" :class="{pending:fees}">{{ status }}</span>
           </header>
           <div class="review-main">
             <div class="who">

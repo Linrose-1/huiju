@@ -4,7 +4,7 @@ import { officeApi, officeError, OfficeError, type OfficeTypes } from '../../ser
 import TitleDesk from './TitleDesk.vue'
 import MemberDesk from './MemberDesk.vue'
 import BoardPanel from './BoardPanel.vue'
-import WorkPanel from './WorkPanel.vue'
+import DailyDesk from './DailyDesk.vue'
 import DelegatePanel from './DelegatePanel.vue'
 import PolicyPanel from './PolicyPanel.vue'
 import HandoverList from './HandoverList.vue'
@@ -16,7 +16,8 @@ import DeskIcon from './DeskIcon.vue'
 import SubscriptionPanel from './SubscriptionPanel.vue'
 import { officeMenu, officeRole, type OfficePage } from './office-menu'
 
-const actorId=ref(''), viaBoard=ref(false)
+const actorId=ref(''), nested=ref<OfficePage>()
+const daily=ref<InstanceType<typeof DailyDesk>>()
 const boardPanel=ref<InstanceType<typeof BoardPanel>>()
 type Row = OfficeTypes['OfficeSummaryDto']
 const actor = ref<OfficeTypes['OfficeLoginDto']>(), selected = ref<Row>(), rows = ref<Row[]>([])
@@ -27,7 +28,7 @@ const current = computed(() => {
   const entries = menu.value.flatMap(g=>g.items)
   return entries.find(i=>i.key===active.value) ?? entries[0]
 })
-const highlighted=computed(()=>viaBoard.value?'members':current.value?.key)
+const highlighted=computed(()=>nested.value??current.value?.key)
 const role = computed(() => selected.value ? officeRole(selected.value) : '')
 const groupsOpen = ref(false), notifications = ref(false)
 const noticeBusy=ref(false)
@@ -56,7 +57,7 @@ async function select(row:Row) {
   const id = ++generation
   busy.value = true
   groupTarget = row.communityId
-  viaBoard.value=false
+  nested.value=undefined
   active.value = undefined
   selected.value = undefined
   error.value = ''
@@ -82,8 +83,11 @@ async function select(row:Row) {
   } finally { if (id === generation) busy.value = false }
 }
 function navigate(key:OfficePage) {
-  if (viaBoard.value && key===current.value?.key) void boardPanel.value?.back()
-  viaBoard.value=false
+  if (nested.value && key===current.value?.key) {
+    void boardPanel.value?.back()
+    daily.value?.backToFees()
+  }
+  nested.value=undefined
   active.value = key
   globalThis.window.scrollTo({ top:0 })
 }
@@ -104,7 +108,7 @@ function openPlatform() {
 }
 function reset() {
   actorId.value=''
-  viaBoard.value=false
+  nested.value=undefined
   changed.value=''
   groupTarget=undefined
   nextGroupOffset=0
@@ -130,7 +134,7 @@ async function load(append = false) {
   busy.value = true
   const previous = selected.value?.communityId ?? groupTarget
   if (!append) {
-    viaBoard.value=false
+    nested.value=undefined
     groupTarget=previous
     groupsOpen.value=false
     selected.value=undefined; rows.value=[]; more.value=false; nextGroupOffset=0
@@ -241,7 +245,7 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
       </section>
       <BoardPanel v-else-if="current.key==='chair' || current.key==='ops'" ref="boardPanel" :key="current.key" :group="selected.communityId"
         :actor="actorId" :name="selected.name" :token="actor.token" :permissions="selected.permissions" :chair="current.key==='chair'"
-        @navigate="navigate" @denied="onDenied" @people="viaBoard=$event" />
+        @navigate="navigate" @denied="onDenied" @context="nested=$event" />
       <MemberDesk v-else-if="current.key==='members'" :group="selected.communityId" :name="selected.name" :actor="actorId"
         :permissions="selected.permissions" :token="actor.token" @denied="onDenied" />
       <TitleDesk v-else-if="current.key==='titles'" :group="selected.communityId" :name="selected.name" :actor="actorId"
@@ -251,10 +255,12 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
         @notifications="notifications=true" @denied="onDenied" />
       <PolicyPanel v-else-if="current.key==='settings' && selected.owner" :group="selected.communityId"
         :name="selected.name" :actor="actorId" :token="actor.token" @loaded="policyLoaded" @saved="policyLoaded" @denied="onDenied" />
+      <DailyDesk v-else-if="current.key==='activity' || current.key==='circle' || current.key==='fees'" ref="daily"
+        :key="current.key" :area="current.key"
+        :scope="{group:selected.communityId,permissions:selected.permissions,actor:actorId,token:actor.token,name:selected.name}"
+        @denied="onDenied" @context="nested=$event" />
       <section v-else :key="current.key" class="desk-card work">
         <h1>{{ current.label }}</h1>
-        <WorkPanel v-if="current.area" initial="first" :area="current.area" :permissions="selected.permissions" :group="selected.communityId"
-          :token="actor.token" :name="selected.name" :actor="actorId" @denied="onDenied" />
         <SubscriptionPanel v-if="current.key==='service' && selected.role==='chair'" :group="selected.communityId" :token="actor.token" />
       </section>
     </article>

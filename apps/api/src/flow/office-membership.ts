@@ -38,7 +38,9 @@ export async function setOfficeFees(tx:Tx,id:string,actor:string,input:OfficeFee
   if ((old?.updatedAt.toISOString() || '')!==input.version) return stale()
   const paid = input.mode==='paid'
   if (paid ? !input.amountCents : input.amountCents || input.qr) fail('INVALID_FEE','请核对收费方式及金额',400)
-  let paymentQrFile = old?.paymentQrFile ?? null
+  // A free configuration does not expose a receiving code. Switching back to paid
+  // must never silently activate an old, unseen payee. Keep stored files intact.
+  let paymentQrFile = paid && old?.mode==='paid' ? old.paymentQrFile : null
   if (input.qr) {
     const bytes = await validAvatar(input.qr)
     paymentQrFile = randomUUID()+(input.qr.mimeType==='image/png'?'.png':'.jpg')
@@ -50,5 +52,5 @@ export async function setOfficeFees(tx:Tx,id:string,actor:string,input:OfficeFee
     paymentQrFile,updatedByMember:actor,updatedBy:null,updatedAt:new Date()}
   if (old) await tx.update(fees).set(values).where(eq(fees.communityId,id))
   else await tx.insert(fees).values({communityId:id,...values})
-  return {previous:old?.amountCents,amount:values.amountCents,mode:input.mode,changedQr:!!input.qr}
+  return {previous:old?.amountCents,amount:values.amountCents,mode:input.mode,changedQr:paymentQrFile!==(old?.paymentQrFile??null)}
 }
