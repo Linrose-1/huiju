@@ -4,7 +4,7 @@ import ChairSummary from './ChairSummary.vue'
 import OpsSummary from './OpsSummary.vue'
 import { boardTabs } from './office-menu'
 import DeskIcon from './DeskIcon.vue'
-import SubscriptionPanel from './SubscriptionPanel.vue'
+import OfficeSubscription from './OfficeSubscription.vue'
 import DailyDesk from './DailyDesk.vue'
 import type { DailyArea } from './daily-work'
 import MemberDesk from './MemberDesk.vue'
@@ -188,7 +188,7 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
       <div class="desk-tabs">
         <button v-for="t in tabs" :key="t.key" :class="{chosen:t.key===area}" :aria-pressed="t.key===area" @click="move(t.key)">{{t.label}}</button>
       </div>
-      <SubscriptionPanel v-if="area==='service' && chair" :group="group" :token="token" />
+      <OfficeSubscription v-if="area==='service' && chair" embedded :scope="{group,actor,name,token}" @denied="emit('denied',$event)"/>
       <ChairSummary v-else-if="chair && showSummary && view && !detail" :view="view" :compare="compare"
         @move="move" @task="handleTask" @navigate="emit('navigate',$event)" />
       <OpsSummary v-else-if="showSummary && view && !detail" :view="view" :permissions="permissions" :period="period"

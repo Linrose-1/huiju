@@ -154,8 +154,11 @@ export async function reviewAction(tx:Tx,id:string,actor:Actor,owner:boolean,inp
   return changed()
 }
 
-export async function history(tx:Tx,id:string,admin:boolean,input:PlanRequest) {
-  const rows=await tx.select().from(reviews).where(eq(reviews.communityId,id))
+export async function history(tx:Tx,id:string,admin:boolean,input:PlanRequest,archived=false) {
+  // Apply archive visibility before the cursor. Older recovery requests must
+  // remain reachable even when a full page of unrelated refunds is hidden.
+  const rows=await tx.select().from(reviews).where(and(eq(reviews.communityId,id),
+    archived?or(eq(reviews.kind,'restore'),eq(reviews.state,'waiting')):undefined))
     .orderBy(desc(reviews.createdAt),desc(reviews.id)).offset(input.offset).limit(input.limit+1)
   const result:ReviewView[]=[]
   const all=rows.length?await tx.select({line:refunds,payer:orders.payer,receipt:orders.receipt}).from(refunds)

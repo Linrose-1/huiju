@@ -140,7 +140,9 @@ export class SubscriptionService {
       const list=await tx.select({order:orders,termEnd:terms.end,phase:terms.phase,stopped:terms.stopped,voucher:vouchers.id}).from(orders).leftJoin(terms,eq(terms.id,orders.termId)).leftJoin(vouchers,
         and(eq(vouchers.communityId,orders.communityId),eq(vouchers.id,sql`coalesce(${orders.proofRevision},${orders.id})`)))
         .where(eq(orders.communityId,id)).orderBy(desc(orders.createdAt),desc(orders.id)).offset(input.offset).limit(input.limit+1).for('share')
-      const alerts=fresh.until?[fresh.cause+' · '+(fresh.status==='已归档'?'已归档，须通过人工恢复审核后才可重新购买':'可自助恢复至 '+fresh.until)]:reminders(fresh,fresh.grace)
+      const archiveNotice=fresh.recovery==='approved'?'恢复审核已通过，请重新购买套餐。':
+        fresh.recovery==='waiting'?'恢复申请正在审核，通过前请勿付款。':'已归档，需由社群负责人申请恢复，审核通过后再购买套餐。'
+      const alerts=fresh.until?[fresh.cause+' · '+(fresh.status==='已归档'?archiveNotice:'可自助恢复至 '+fresh.until)]:reminders(fresh,fresh.grace)
       if(fresh.until && owner && fresh.status==='保留期' && days(fresh.today,fresh.until)<=31)
         alerts.push('保留期含今天剩 '+days(fresh.today,fresh.until)+' 天，请及时重新开通或导出。')
       if(fresh.paused && !alerts.some(a=>a.includes('退订审核中'))) alerts.push('退订审核中，暂停新增在册、发活动和帖子、续费与增购。')
@@ -148,11 +150,11 @@ export class SubscriptionService {
       const archived=!admin && fresh.status==='已归档' && fresh.recovery!=='approved'
       const [version]=waiting?.channel==='bank'?await tx.select().from(catalogs).where(eq(catalogs.version,waiting.quote.version)):[]
       const bankAccount=version?.settings.billing?.account
-      const records=await history(tx,id,admin,input)
-      if(archived) records.reviews=records.reviews.filter(r=>r.kind==='restore'||r.state==='waiting')
+      const records=await history(tx,id,admin,input,archived)
       return {...extras,...records,owner,bankAccount,recovery:fresh.recovery,until:fresh.until,pendingChannel:waiting?.channel,name:group.name,today:fresh.today,status:fresh.status,used:fresh.used,current:fresh.current,next:fresh.next,
         catalog:settings,alerts,trialAvailable:fresh.trialAvailable && settings.trial && (admin || settings.self),
-        orders:archived?[]:list.slice(0,input.limit).map(r=>orderView(r.order,r.termEnd,fresh.today,admin,!!r.voucher,r.phase,r.stopped)),hasMore:!archived && (list.length>input.limit||records.moreReviews),
+        orders:archived?[]:list.slice(0,input.limit).map(r=>orderView(r.order,r.termEnd,fresh.today,admin,!!r.voucher,r.phase,r.stopped)),
+        hasMore:(!archived && list.length>input.limit)||records.moreReviews,
         pending:waiting?.quote,preview}
     }
     const command=input.command

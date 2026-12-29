@@ -13,7 +13,7 @@ import OfficeGroups from './OfficeGroups.vue'
 
 import CommunityShell from './CommunityShell.vue'
 import DeskIcon from './DeskIcon.vue'
-import SubscriptionPanel from './SubscriptionPanel.vue'
+import OfficeSubscription from './OfficeSubscription.vue'
 import { officeMenu, officeRole, type OfficePage } from './office-menu'
 
 const actorId=ref(''), nested=ref<OfficePage>()
@@ -259,10 +259,8 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
         :key="current.key" :area="current.key"
         :scope="{group:selected.communityId,permissions:selected.permissions,actor:actorId,token:actor.token,name:selected.name}"
         @denied="onDenied" @context="nested=$event" />
-      <section v-else :key="current.key" class="desk-card work">
-        <h1>{{ current.label }}</h1>
-        <SubscriptionPanel v-if="current.key==='service' && selected.role==='chair'" :group="selected.communityId" :token="actor.token" />
-      </section>
+      <OfficeSubscription v-else-if="current.key==='service' && selected.role==='chair'"
+        :scope="{group:selected.communityId,actor:actorId,name:selected.name,token:actor.token}" @denied="onDenied" />
     </article>
     <el-drawer v-model="notifications" class="office-notices" title="我的交接通知" size="min(590px,100vw)" destroy-on-close
       :close-on-click-modal="!noticeBusy" :close-on-press-escape="!noticeBusy" :show-close="!noticeBusy">
@@ -283,7 +281,6 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
 .group-name span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mode { padding:4px 11px; white-space:nowrap; background:var(--mint); border-radius:5px; font-size:14px; margin-inline:6px 16px; color:#25483e; }
 .switch { white-space:nowrap; gap:8px; font-size:16px; color:var(--pine); }
-.work { font-size:14px; }
 .el-alert { margin-bottom:12px; }
 @media(max-width:1100px) {
   .group-name { font-size:16px; gap:5px; }
