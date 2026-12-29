@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { communityMembers } from '../database/schema/communities.js'
 import { chairs, delegates as d, communityEvents as e } from '../database/schema/community-office.js'
 import { members } from '../database/schema/members.js'
@@ -12,11 +12,14 @@ import { OfficeAccount, requireChair } from './account.js'
 import { lockOffice } from './handover.js'
 import { authority, catalog, delegated } from './rights.js'
 import { record, type Tx } from './common.js'
-import type { DelegateChange, DelegatePage, GrantHistory, DelegateCandidatesPage, DelegateCandidatesQuery } from './delegation-dto.js'
+import type { DelegateChange, DelegatePage, GrantHistory, DelegateCandidatesPage, DelegateCandidatesQuery, DelegateListQuery } from './delegation-dto.js'
 
 const actions:Record<string,string> = {
   'chair.appoint':'任命会长','chair.remove':'解除会长','grant.appoint':'任命','grant.edit':'调整授权',
   'grant.clear':'清空权限','grant.remove':'解除任命',
+}
+function permissionCount(value:unknown) {
+  if (value && typeof value==='object' && 'permissions' in value && Array.isArray(value.permissions)) return value.permissions.length
 }
 function summary(value:unknown) {
   if (typeof value==='string') return value
@@ -62,30 +65,39 @@ export class DelegationService {
     return this.manage(id,header,false,async tx=>{
       const term = page.search?.trim()
       // Apply the same eligibility as personFor/complete before pagination. Selection and saving still recheck it.
-      const rows = await tx.select({
-        name:members.displayName, number:members.memberNumber, communityNumber:communityMembers.userNumber,
-      }).from(communityMembers)
-        .innerJoin(members,eq(members.id,communityMembers.memberId))
-        .leftJoin(chairs,and(eq(chairs.communityId,communityMembers.communityId),eq(chairs.memberId,members.id)))
-        .leftJoin(d,and(eq(d.communityId,communityMembers.communityId),eq(d.memberId,members.id)))
-        .where(and(
+      const membership=eq(members.id,communityMembers.memberId)
+      const chair=and(eq(chairs.communityId,communityMembers.communityId),eq(chairs.memberId,members.id))
+      const delegate=and(eq(d.communityId,communityMembers.communityId),eq(d.memberId,members.id))
+      const eligible=and(
           eq(communityMembers.communityId,id),currentCommunityMember,
           isNull(chairs.memberId),isNull(d.memberId),eq(members.kind,'member'),
           eq(members.avatarSetByUser,true),eq(members.nameSetByUser,true),
           sql`length(${members.boundPhone}) > 0 and length(${members.avatarUrl}) > 0 and ${members.displayName} regexp '[^[:space:]]'`,
           term ? sql`(locate(${term}, ${members.displayName}) > 0 or locate(${term}, ${communityMembers.userNumber}) > 0
             or locate(${term}, ${members.memberNumber}) > 0)` : undefined,
-        ))
+        )
+      const [stats]=await tx.select({total:count()}).from(communityMembers)
+        .innerJoin(members,membership).leftJoin(chairs,chair).leftJoin(d,delegate).where(eligible)
+      const rows = await tx.select({
+        name:members.displayName, number:members.memberNumber, communityNumber:communityMembers.userNumber,
+      }).from(communityMembers)
+        .innerJoin(members,membership).leftJoin(chairs,chair).leftJoin(d,delegate).where(eligible)
         .orderBy(communityMembers.sequenceNo).limit(page.limit+1).offset(page.offset)
-      return {items:rows.slice(0,page.limit).map(row=>({...row,name:row.name!})),hasMore:rows.length>page.limit}
+      return {total:stats!.total,items:rows.slice(0,page.limit).map(row=>({...row,name:row.name!})),hasMore:rows.length>page.limit}
     })
   }
-  list(id:string,page:PageQuery,header?:string):Promise<DelegatePage> {
+  list(id:string,page:DelegateListQuery,header?:string):Promise<DelegatePage> {
     return this.manage(id,header,false,async tx=>{
+      const term=page.search?.trim()
+      const match=and(eq(d.communityId,id),term
+        ?sql`(locate(${term}, ${members.displayName}) > 0 or locate(${term}, ${members.memberNumber}) > 0)`:undefined)
+      const [stats]=await tx.select({total:count(),operators:sql`coalesce(sum(${d.role} = 'operator'),0)`.mapWith(Number)})
+        .from(d).innerJoin(members,eq(members.id,d.memberId)).where(match)
       const rows = await tx.select({number:members.memberNumber,name:members.displayName,role:d.role,
         permissions:d.permissions,revision:d.revision}).from(d).innerJoin(members,eq(members.id,d.memberId))
-        .where(eq(d.communityId,id)).orderBy(desc(d.appointedAt),d.memberId).limit(page.limit+1).offset(page.offset)
-      return {catalog,items:rows.slice(0,page.limit).map(row=>({...row,name:row.name || '会员'})),hasMore:rows.length>page.limit}
+        .where(and(match,page.role?eq(d.role,page.role):undefined))
+        .orderBy(desc(d.appointedAt),d.memberId).limit(page.limit+1).offset(page.offset)
+      return {...stats!,catalog,items:rows.slice(0,page.limit).map(row=>({...row,name:row.name || '会员'})),hasMore:rows.length>page.limit}
     })
   }
   change(id:string,input:DelegateChange,header?:string) {
@@ -115,11 +127,14 @@ export class DelegationService {
   }
   history(id:string,page:PageQuery,header?:string):Promise<GrantHistory> {
     return this.manage(id,header,false,async tx=>{
+      const condition=and(eq(e.communityId,id),inArray(e.action,Object.keys(actions)))
+      const [stats]=await tx.select({total:count()}).from(e).where(condition)
       const rows = await tx.select({id:e.id,action:e.action,name:members.displayName,number:members.memberNumber,
         time:e.createdAt,details:e.details}).from(e).leftJoin(members,eq(members.id,e.memberId))
-        .where(and(eq(e.communityId,id),inArray(e.action,Object.keys(actions)))).orderBy(desc(e.createdAt),desc(e.id))
+        .where(condition).orderBy(desc(e.createdAt),desc(e.id))
         .limit(page.limit+1).offset(page.offset)
-      return {hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(({id,action,name,number,time,details})=>({
+      return {total:stats!.total,hasMore:rows.length>page.limit,items:rows.slice(0,page.limit).map(({id,action,name,number,time,details})=>({
+        beforeCount:permissionCount(details.before),afterCount:permissionCount(details.after),
         id,action:actions[action]!,actor:(name || '管理员')+' '+(number || ''),time:time.toISOString(),
         target:String(details.name || '会员')+' '+String(details.number || details.targetId),
         before:summary(details.before),after:summary(details.after),

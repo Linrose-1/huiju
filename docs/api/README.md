@@ -10,6 +10,8 @@
 | 社群登录 | 小程序通过 `/office/password` 设置电脑密码。电脑通过 `/office/login` 或 `/office/code` 和 `/office/poll` 获得社群专用令牌。扫码者通过 `/office/preview` 核对再 `/office/confirm`。旧账号关联使用 `/admin/office-binding`，需要近期平台登录、手机确认和原电脑会话复核。 |
 | 社群管理 | 两端通过 `/office/communities` 获取授权社群，按 `/{id}/chairs`、`/{id}/handovers`、`/{id}/policy` 操作。交接通知使用本人 `/office/handovers`，人工登记及复核使用 `/admin/handovers`。平台管理员写入必须使用平台会话及 CSRF 令牌。 |
 | 管理员选人 | 本群会长管理员通过 `GET /office/communities/{id}/candidates` 查询可任命的本群成员。支持 `search`、`offset`、`limit`，每项只返回姓名 `name`、平台用户编号 `number` 和社群会员编号 `communityNumber`。选定后用平台用户编号调用 `/{id}/candidate?number=…` 复核，任命仍走原有 `delegates` 或 `chairs` 接口。 |
+| 管理员名单 | 本群会长管理员通过 `GET /office/communities/{id}/delegates` 按姓名或用户编号搜索，可用 `role=operator` 或 `role=assistant` 筛选。搜索为字面匹配。`total` 和 `operators` 分别是本次搜索匹配的管理员人数（不含会长）和运营人数，均在角色筛选和分页前计算。`items` 和 `hasMore` 按当前角色筛选结果返回。 |
+| 会长与授权记录 | 同一社群下 `candidates`、`chairs`、`history` 均返回分页前的 `total`。仅负责人查询 `chairs` 时可获得本人发起、尚未过期且待接收的自主交接对象编号 `pendingNumber`。授权记录按已有权限快照提供 `beforeCount`、`afterCount`，无快照时省略，清空权限后为 0。 |
 | 套餐日期提醒 | 会长看板总览及实时刷新沿用 `current` 中的 `area=service` 项。无下期且临近结束时显示「试用至」或「到期日」，宽限期和保留期分别显示「宽限至」「保留至」。原有服务到期日和订阅规则不变。 |
 | 会员管理 | `/office/communities` 在电脑端会话返回操作者 `actorId`，供本地草稿按账号和社群分开保存。`POST /office/communities/{id}/work` 支持本群名单分页前按 `search` 字面匹配姓名或会员编号、按 `qualification` 筛选在册或普通成员。名单 `total` 和 `registered` 按搜索结果、资格筛选前统计。`titleNames` 中主职在前。详情 `target` 为会员 ID，按权限提示待审状态，只有对应审核人可获取 `pendingId` 和 `pendingSection`。 |
 | 入群与在册审核 | `GET /admissions/{id}/queue?target=申请ID` 查询入群待审详情，`order=newest` 按新到旧排序，默认仍按先到先审。免费在册或缴费核对使用 `work`，此时 `target` 为申请 ID。队列按权限提示 `seatFull`、`defaultTitle`，行内的 `ownApplication` 和 `alreadyRegistered` 提示本人申请或在册状态已变更。提交时服务端重新核验资格、权限和名额。 |

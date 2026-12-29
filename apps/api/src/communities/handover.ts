@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
-import { and, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm'
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/mysql-core'
 import { delegated } from './rights.js'
 import { chairs, delegates, offices } from '../database/schema/community-office.js'
@@ -66,10 +66,16 @@ export class HandoverService {
     const memberId = await this.account.actor(header)
     return this.db.db.transaction(async tx => {
       const office = await requireChair(tx, id, memberId)
+      const [stats]=await tx.select({total:count()}).from(chairs).where(eq(chairs.communityId,id))
+      const [pending]=office.ownerId===memberId
+        ?await tx.select({number:members.memberNumber}).from(h).innerJoin(members,eq(members.id,h.nextId))
+          .where(and(eq(h.communityId,id),eq(h.previousId,memberId),eq(h.state,'invited'),
+            isNull(h.evidence),gt(h.expiresAt,new Date()))).limit(1)
+        :[]
       const rows = await tx.select({ name: members.displayName, number: members.memberNumber, person: members.id })
         .from(chairs).innerJoin(members, eq(members.id, chairs.memberId)).where(eq(chairs.communityId, id))
         .orderBy(chairs.appointedAt, chairs.memberId).limit(query.limit + 1).offset(query.offset)
-      return { hasMore: rows.length > query.limit, items: rows.slice(0, query.limit).map(row =>
+      return { total:stats!.total, pendingNumber:pending?.number, hasMore: rows.length > query.limit, items: rows.slice(0, query.limit).map(row =>
         ({ name: row.name || '会员', number: row.number, owner: row.person === office.ownerId, self: row.person === memberId })) }
     })
   }

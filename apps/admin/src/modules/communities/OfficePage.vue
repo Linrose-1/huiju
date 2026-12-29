@@ -7,7 +7,7 @@ import BoardPanel from './BoardPanel.vue'
 import WorkPanel from './WorkPanel.vue'
 import DelegatePanel from './DelegatePanel.vue'
 import PolicyPanel from './PolicyPanel.vue'
-import ChairsPanel from './ChairsPanel.vue'
+import HandoverList from './HandoverList.vue'
 import OfficeLogin from './OfficeLogin.vue'
 import OfficeGroups from './OfficeGroups.vue'
 
@@ -30,6 +30,23 @@ const current = computed(() => {
 const highlighted=computed(()=>viaBoard.value?'members':current.value?.key)
 const role = computed(() => selected.value ? officeRole(selected.value) : '')
 const groupsOpen = ref(false), notifications = ref(false)
+const noticeBusy=ref(false)
+const admins=ref<InstanceType<typeof DelegatePanel>>()
+function policyLoaded(policy:OfficeTypes['PolicyDto']) {
+  const row=selected.value
+  if (!row) return
+  row.operatingMode=policy.mode
+  const stored=rows.value.find(item=>item.communityId===row.communityId)
+  if (stored) stored.operatingMode=policy.mode
+}
+function handoverChanged(group:string,action:OfficeTypes['HandoverReply']['action']){
+  notifications.value=false
+  noticeBusy.value=false
+  if (admins.value && action==='withdraw' && group===selected.value?.communityId) {
+    admins.value.refresh(true)
+    void checkRights()
+  } else void load()
+}
 // Only the first sign-in may pick a default. Keep the intended ID through failed refreshes.
 let groupTarget:string|null|undefined, nextGroupOffset=0
 async function select(row:Row) {
@@ -93,6 +110,7 @@ function reset() {
   nextGroupOffset=0
   active.value = undefined
   groupsOpen.value = notifications.value = false
+  noticeBusy.value=false
   generation++
   actor.value = selected.value = undefined
   rows.value = []
@@ -228,20 +246,22 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
         :permissions="selected.permissions" :token="actor.token" @denied="onDenied" />
       <TitleDesk v-else-if="current.key==='titles'" :group="selected.communityId" :name="selected.name" :actor="actorId"
         :permissions="selected.permissions" :token="actor.token" :chair="selected.role==='chair'" @denied="onDenied" />
+      <DelegatePanel v-else-if="current.key==='admins' && selected.role==='chair'" ref="admins" :group="selected.communityId"
+        :name="selected.name" :token="actor.token" :owner="selected.owner" :actor="actorId" :actor-name="actor.displayName"
+        @notifications="notifications=true" @denied="onDenied" />
+      <PolicyPanel v-else-if="current.key==='settings' && selected.owner" :group="selected.communityId"
+        :name="selected.name" :actor="actorId" :token="actor.token" @loaded="policyLoaded" @saved="policyLoaded" @denied="onDenied" />
       <section v-else :key="current.key" class="desk-card work">
         <h1>{{ current.label }}</h1>
         <WorkPanel v-if="current.area" initial="first" :area="current.area" :permissions="selected.permissions" :group="selected.communityId"
           :token="actor.token" :name="selected.name" :actor="actorId" @denied="onDenied" />
-        <PolicyPanel v-if="current.key==='settings' && selected.owner" :group="selected.communityId" :token="actor.token" @saved="load()" />
-        <template v-if="current.key==='admins' && selected.role==='chair'">
-          <DelegatePanel :token="actor.token" :group="selected.communityId" />
-          <ChairsPanel :token="actor.token" :group="selected.communityId" :owner="selected.owner" @changed="load()" />
-        </template>
         <SubscriptionPanel v-if="current.key==='service' && selected.role==='chair'" :group="selected.communityId" :token="actor.token" />
       </section>
     </article>
-    <el-drawer v-model="notifications" title="我的交接通知" size="min(560px,96vw)" destroy-on-close>
-      <ChairsPanel v-if="notifications" :token="actor.token" @changed="notifications=false;load()" />
+    <el-drawer v-model="notifications" class="office-notices" title="我的交接通知" size="min(590px,100vw)" destroy-on-close
+      :close-on-click-modal="!noticeBusy" :close-on-press-escape="!noticeBusy" :show-close="!noticeBusy">
+      <HandoverList v-if="notifications" :token="actor.token" @busy="noticeBusy=$event" @changed="handoverChanged" @denied="onDenied" />
+      <template #footer><el-button :disabled="noticeBusy" @click="notifications=false">关闭</el-button></template>
     </el-drawer>
   </CommunityShell>
 </template>

@@ -3,7 +3,7 @@ import { ElMessageBox } from 'element-plus'
 
 // Mount the form after checking access and loading the current record. Scope is
 // captured once so a late confirmation cannot write to the next person's form.
-export function useOfficeDraft<T>(owner:{actor:string;group:string},key:string,value:Ref<T>) {
+export function useOfficeDraft<T>(owner:{actor:string;group:string},key:string,value:Ref<T>,context?:string) {
   const ready=ref(false), warning=ref('')
   const storageKey=owner.actor && owner.group
     ? 'office-form-v1:'+JSON.stringify([owner.actor,owner.group,key]) : ''
@@ -33,7 +33,10 @@ export function useOfficeDraft<T>(owner:{actor:string;group:string},key:string,v
       try { last=globalThis.localStorage.getItem(storageKey) } catch { unavailable() }
     }
     if (last!==null) {
-      const restore=await ElMessageBox.confirm('上次填写的内容还未提交，是否恢复草稿？','发现未提交的草稿',{
+      const message=context ? context+'。恢复后可以继续编辑，确认保存前，已生效的设置保持不变。' : '上次填写的内容还未提交，是否恢复草稿？'
+      const title=context ? '恢复上次未提交的草稿？' : '发现未提交的草稿'
+      const restore=await ElMessageBox.confirm(message,title,{
+        dangerouslyUseHTMLString:false,
         confirmButtonText:'恢复草稿',cancelButtonText:'放弃草稿',closeOnClickModal:false,
         showClose:false,closeOnPressEscape:false,
       }).then(()=>true,()=>false)

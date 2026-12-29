@@ -18086,6 +18086,28 @@
             }
           },
           {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "管理员姓名或平台用户编号",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "operator",
+                "assistant"
+              ]
+            }
+          },
+          {
             "name": "authorization",
             "required": true,
             "in": "header",
@@ -29539,6 +29561,9 @@
       "DelegateCandidatesPage": {
         "type": "object",
         "properties": {
+          "total": {
+            "type": "number"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -29550,6 +29575,7 @@
           }
         },
         "required": [
+          "total",
           "items",
           "hasMore"
         ]
@@ -29584,6 +29610,14 @@
       "DelegatePage": {
         "type": "object",
         "properties": {
+          "total": {
+            "type": "number",
+            "description": "搜索匹配的管理员总数，未按角色过滤"
+          },
+          "operators": {
+            "type": "number",
+            "description": "搜索匹配的运营管理员人数"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -29601,6 +29635,8 @@
           }
         },
         "required": [
+          "total",
+          "operators",
           "items",
           "catalog",
           "hasMore"
@@ -29656,6 +29692,12 @@
       "GrantEvent": {
         "type": "object",
         "properties": {
+          "beforeCount": {
+            "type": "number"
+          },
+          "afterCount": {
+            "type": "number"
+          },
           "id": {
             "type": "string"
           },
@@ -29691,6 +29733,9 @@
       "GrantHistory": {
         "type": "object",
         "properties": {
+          "total": {
+            "type": "number"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -29702,6 +29747,7 @@
           }
         },
         "required": [
+          "total",
           "items",
           "hasMore"
         ]
@@ -30150,6 +30196,13 @@
       "ChairsDto": {
         "type": "object",
         "properties": {
+          "total": {
+            "type": "number"
+          },
+          "pendingNumber": {
+            "type": "string",
+            "description": "仅负责人可见，尚未过期的主动交接接收人编号"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -30161,6 +30214,7 @@
           }
         },
         "required": [
+          "total",
           "items",
           "hasMore"
         ]

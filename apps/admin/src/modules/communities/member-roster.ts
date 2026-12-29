@@ -27,8 +27,8 @@ export function rosterSources(permissions:string[]) {
 export function cell(page:Page,row:Person,label:string) {
   return row.cells[page.columns.indexOf(label)]
 }
-export function pages(current:number,total:number) {
-  const count=Math.ceil(total/pageSize)
+export function pages(current:number,total:number,size=pageSize) {
+  const count=Math.ceil(total/size)
   const edge=current<4?1:Math.min(current-1,count-2)
   return Array.from(new Set([1,edge,edge+1,edge+2,count])).filter(i=>i>0 && i<=count).sort((a,b)=>a-b)
 }

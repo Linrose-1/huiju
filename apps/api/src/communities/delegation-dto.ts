@@ -23,6 +23,7 @@ export class DelegateCandidateDto extends DelegateNumber {
   @ApiProperty() communityNumber!:string
 }
 export class DelegateCandidatesPage {
+  @ApiProperty() total!:number
   @ApiProperty({type:[DelegateCandidateDto]}) items!:DelegateCandidateDto[]
   @ApiProperty() hasMore!:boolean
 }
@@ -39,12 +40,22 @@ export class DelegateDto extends DelegateNumber {
   @ApiProperty({type:[String]}) permissions!:string[]
   @ApiProperty() revision!:string
 }
+export class DelegateListQuery extends PageQuery {
+  @ApiPropertyOptional({maxLength:100,description:'管理员姓名或平台用户编号'})
+  @IsOptional() @IsString() @MaxLength(100) search?:string
+  @ApiPropertyOptional({enum:['operator','assistant']})
+  @IsOptional() @IsIn(['operator','assistant']) role?:'operator'|'assistant'
+}
 export class DelegatePage {
+  @ApiProperty({description:'搜索匹配的管理员总数，未按角色过滤'}) total!:number
+  @ApiProperty({description:'搜索匹配的运营管理员人数'}) operators!:number
   @ApiProperty({type:[DelegateDto]}) items!:DelegateDto[]
   @ApiProperty({type:[OfficePermissionDto]}) catalog!:OfficePermissionDto[]
   @ApiProperty() hasMore!:boolean
 }
 export class GrantEvent {
+  @ApiPropertyOptional() beforeCount?:number
+  @ApiPropertyOptional() afterCount?:number
   @ApiProperty() id!:string
   @ApiProperty() actor!:string
   @ApiProperty() target!:string
@@ -54,6 +65,7 @@ export class GrantEvent {
   @ApiProperty() time!:string
 }
 export class GrantHistory {
+  @ApiProperty() total!:number
   @ApiProperty({type:[GrantEvent]}) items!:GrantEvent[]
   @ApiProperty() hasMore!:boolean
 }

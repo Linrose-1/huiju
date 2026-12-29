@@ -1,0 +1,104 @@
+.policy-layout {
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,24vw,368px);gap:22px;
+  align-items:start;line-height:1.5;overflow-wrap:anywhere;
+}
+.policy-layout h2 { font-size:17px;line-height:24px;margin:0; }
+.policy-layout small,.policy-modal small { display:block;color:var(--secondary);font-size:14px;line-height:1.65; }
+.policy-layout .policy-form { padding:0 clamp(18px,2vw,28px); }
+.policy-block { padding:23px 0;border-bottom:1px solid var(--edge); }
+.policy-block h2 { margin-bottom:14px; }
+.policy-block>small { margin-top:10px; }
+.policy-options,.policy-home,.policy-modes label,.policy-options label,.policy-actions,.policy-preview header,.policy-preview dl>div,.policy-tip {
+  display:flex;align-items:center;gap:12px;
+}
+.policy-modes { display:grid;grid-template-columns:1fr 1fr;gap:16px; }
+.policy-modes label {
+  align-items:flex-start;border:1px solid #ccd8d4;border-radius:8px;padding:17px 19px;cursor:pointer;
+}
+.policy-modes label.active { border-color:#59947f;background:#f0f7f3; }
+.policy-modes label.active b,.policy-options label.active { color:var(--pine);font-weight:600; }
+.policy-modes small { margin-top:6px; }
+.policy-modes input,.policy-options input {
+  appearance:none;flex:none;width:16px;height:16px;border:1px solid #889e95;border-radius:50%;
+  margin:0;background:white;cursor:pointer;
+}
+.policy-modes input { margin-top:4px; }
+.policy-block input:checked { border:5px solid var(--pine); }
+.policy-block input:focus-visible,.policy-btn:focus-visible { outline:2px solid #158261;outline-offset:3px; }
+.policy-options { flex-wrap:wrap;gap:10px clamp(14px,1.9vw,27px);min-height:28px; }
+.policy-options label { cursor:pointer;gap:8px; }
+.policy-options label:hover { color:var(--pine); }
+.policy-home { flex-wrap:wrap;gap:7px 12px; }
+.policy-home input { width:214px;max-width:100%;padding:0 13px;height:40px;font-size:15px;border:1px solid #cddad6;border-radius:6px;color:var(--ink); }
+.policy-home input[aria-invalid=true] { border-color:#ad472d; }
+.policy-error,.policy-layout .policy-error { color:#92412b; }
+.policy-form div.policy-error { padding:14px 0; }
+.policy-error button { display:inline-block; }
+.policy-actions { justify-content:flex-end;flex-wrap:wrap;padding-block:21px; }
+.policy-actions small { margin-right:auto; }
+.policy-btn {
+  display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:6px 18px;background:white;color:var(--pine);
+  border:1px solid #c9d9d4;border-radius:7px;font-size:15px;font-weight:500;cursor:pointer;
+}
+.policy-btn:hover:enabled { border-color:#85ab9d;background:var(--mint); }
+.policy-btn.primary { background:var(--pine);border-color:var(--pine);color:white; }
+.policy-btn.primary:hover:enabled { background:#005837; }
+.policy-btn:disabled { background:#f1f5f4;color:#748580;border-color:var(--edge);cursor:default; }
+.policy-layout aside { display:grid;gap:17px;min-width:0; }
+.policy-layout aside .desk-card { padding:23px; }
+.policy-preview header,.policy-preview dl>div { justify-content:space-between; }
+.policy-preview h2 { font-size:20px; }
+.policy-preview header span { font-size:14px;padding:3px 10px;background:var(--mint);color:var(--pine);border-radius:5px; }
+.policy-preview header .pending { color:#805339;background:#f9f2ec; }
+.policy-preview dl { margin:17px 0 13px; }
+.policy-preview dl>div { min-height:50px;border-bottom:1px solid #e5ece9;font-size:15px; }
+.policy-preview dt { flex:none;color:var(--secondary); }
+.policy-preview dd { margin:0;font-weight:600;text-align:right; }
+.policy-layout aside p { color:#425a55;font-size:15px;line-height:1.75;margin:0; }
+.policy-visibility h2,.policy-layout .policy-visibility p { margin-bottom:12px; }
+
+.el-overlay.policy-overlay { background-color:rgba(19,42,38,.19); }
+.el-dialog.policy-modal {
+  --pine:#066844;--ink:#111f2b;--mint:#e7f5ee;--secondary:#415363;--edge:#dce7e4;
+  --el-color-primary:var(--pine);--el-text-color-primary:var(--ink);
+  border-radius:12px;overflow-wrap:anywhere;padding:0;
+}
+.policy-modal .el-dialog__header { padding:20px 50px 20px 26px;border-bottom:1px solid var(--edge); }
+.policy-modal .el-dialog__title { font-size:20px;font-weight:700; }
+.policy-modal .el-dialog__headerbtn { top:7px;right:6px; }
+.policy-modal .el-dialog__body { padding:24px 28px 27px;line-height:1.65;font-size:16px;color:var(--ink); }
+.policy-modal .el-dialog__footer { padding:0 28px;border-top:1px solid var(--edge); }
+.policy-modal .policy-actions { padding-block:17px; }
+.policy-modal p { margin:0; }
+.policy-target { font-size:14px;color:var(--secondary); }
+.policy-compare { width:100%;border-spacing:0;border:1px solid var(--edge);border-radius:7px;overflow:hidden;margin:20px 0;table-layout:fixed;font-size:15px; }
+.policy-compare tr:not(:last-child)>*,.policy-compare thead th { border-bottom:1px solid var(--edge); }
+.policy-compare th,.policy-compare td { padding:12px;text-align:left;font-weight:400;vertical-align:top; }
+.policy-compare th:first-child { width:24%; }
+.policy-compare thead { background:#f0f5f2;font-size:14px;color:var(--secondary); }
+.policy-compare .different { color:var(--pine); }
+.policy-tip { color:#335b50;padding:14px 17px;border-radius:7px;background:#f0f6f3;align-items:flex-start;font-size:15px; }
+.policy-tip .desk-icon { margin-top:3px; }
+.policy-tip.switching { color:#764734;background:#f9f2ec; }
+
+@media(max-width:1220px) {
+  .policy-layout { gap:16px; }
+  .policy-options { gap:10px 14px; }
+  .policy-layout aside .desk-card { padding:18px; }
+  .policy-modes label { padding:15px 13px; }
+}
+@media(max-width:1150px) {
+  .policy-layout { grid-template-columns:1fr; }
+  .policy-layout aside { grid-template-columns:1fr 1fr;align-items:start; }
+}
+@media(max-width:700px) {
+  .policy-layout aside,.policy-modes { grid-template-columns:1fr;gap:10px; }
+  .policy-layout .policy-form { padding-inline:15px; }
+  .policy-block { padding-block:16px; }
+  .policy-block h2 { margin-bottom:10px; }
+  .policy-options { gap:13px 20px;font-size:15px; }
+  .policy-actions { gap:10px; }
+  .policy-actions small { width:100%; }
+  .policy-modal .el-dialog__body,.policy-modal .el-dialog__footer { padding-inline:14px; }
+  .policy-compare th,.policy-compare td { padding:9px 6px;font-size:14px; }
+}

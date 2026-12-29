@@ -1,0 +1,69 @@
+.admin-desk {color:var(--ink);line-height:1.5;min-width:0}
+.admin-desk>header,.ad-button,.ad-bar,.ad-filters,.ad-user,.ad-action,.ad-hint,.ad-empty,.ad-face{display:flex;align-items:center}
+.admin-desk>header{justify-content:space-between;gap:12px;margin:0 0 15px}
+.admin-desk>.desk-tabs{margin-bottom:20px}
+.admin-desk .ad-sheet{padding:0;overflow:hidden}
+.ad-button,.ad-filters button{font:inherit;font-size:15px;flex:none;min-height:40px;border:1px solid #cbdcd6;background:white;padding:0 17px;border-radius:6px;color:var(--pine);gap:8px;justify-content:center}
+.ad-button.primary{background:var(--pine);border-color:var(--pine);color:white;font-weight:600}
+.ad-button:enabled:hover{background:var(--mint)}
+.ad-button.primary:enabled:hover{background:#075436}
+.admin-desk .ad-button:disabled{opacity:.6}
+.ad-bar{padding:20px 22px;gap:12px;min-height:82px;flex-wrap:wrap}
+.ad-bar .admin-search{width:290px;max-width:100%}
+.ad-filters{margin-right:auto}
+.ad-filters button{color:var(--secondary);border-radius:0;margin-left:-1px}
+.ad-filters button b{margin-left:7px}
+.ad-filters button:first-child{border-radius:6px 0 0 6px;margin:0}
+.ad-filters button:last-child{border-radius:0 6px 6px 0}
+.ad-filters button:hover,.ad-filters button[aria-pressed=true]{background:var(--mint);color:var(--pine);border-color:#77a693;position:relative;font-weight:600}
+.ad-row{font:inherit;font-size:15px;display:grid;width:100%;grid-template-columns:1.06fr 1.1fr .95fr .98fr 1fr 118px;gap:13px;align-items:center;padding:10px 23px;background:white;border:0;border-top:1px solid #e0ebe7;text-align:left;color:inherit;min-height:70px;overflow-wrap:anywhere}
+.ad-head{background:#f5f9f8;color:var(--secondary);min-height:46px;font-size:14px}
+.ad-row:enabled:hover{background:#f0f8f5}
+.ad-row:focus-visible{outline-offset:-2px!important}
+.ad-user{gap:12px;font-size:16px;line-height:1.5}
+.ad-face{color:#12614b;background:#ebf4f0;width:34px;height:34px;flex:none;border-radius:50%;font-size:16px;justify-content:center;font-weight:650}
+.ad-action{color:var(--pine);gap:6px}
+.ad-action svg{width:15px;height:15px}
+.ad-chip{font-size:14px;padding:4px 10px;border-radius:5px;background:#f0f3f3;color:#465b63}
+.ad-chip.risk{color:#915228;background:#fbf2e9}
+.ad-hint{font-size:14px;line-height:1.6;gap:8px;color:#50616a}
+.admin-desk p.ad-hint{margin:16px 0 0}
+.ad-empty{padding:65px 16px;gap:12px;text-align:center;color:var(--secondary);flex-direction:column}
+.ad-error{color:#95422b;padding:15px 22px;background:#fff8f1}
+.ad-empty button,.ad-error button{font:inherit;border:0;background:none;color:var(--pine)}
+.ad-history .ad-row{grid-template-columns:1.1fr 1.17fr .75fr 1.17fr 1.3fr 76px}
+.admin-history dl{display:grid;grid-template-columns:105px 1fr;gap:18px;margin:8px 0 24px}
+.admin-history .el-drawer__body{padding:20px 26px;overflow-wrap:anywhere}
+.admin-history dt{color:#526471}
+.admin-history dd{margin:0}
+.admin-history h3{border-top:1px solid #dae7e2;margin:0;padding:18px 0 0;font-size:17px}
+.admin-history p{line-height:1.85;margin:12px 0 22px}
+@media(max-width:1200px){
+  .ad-row{padding-inline:17px;gap:10px;grid-template-columns:1.1fr 1.1fr 1fr .78fr .78fr 100px}
+  .ad-bar .admin-search{flex:1;min-width:205px}
+  .ad-filters button{padding-inline:12px}
+}
+@media(max-width:960px){
+ .ad-row,.ad-history .ad-row{grid-template-columns:1.2fr 1fr 1fr;gap:7px 10px;font-size:14px;padding:14px 17px}
+ .ad-head{display:none}
+ .ad-normal:before{content:'常规 '}
+ .ad-sensitive:before{content:'敏感 '}
+ .ad-actor:before{content:'操作人 '}
+ .ad-action{justify-self:end}
+}
+@media(max-width:700px){
+ .ad-filters{order:1;width:100%}
+ .ad-filters button{flex:1;min-width:0}
+ .ad-bar{padding:14px 12px;gap:10px}
+ .ad-button{padding-inline:10px;font-size:14px}
+ .ad-bar .admin-search{min-width:126px;padding-inline:7px}
+ .ad-bar .admin-search input{font-size:14px}
+ .ad-user{gap:6px}
+ .ad-face{width:28px;height:28px;font-size:14px}
+ .ad-row,.ad-history .ad-row{grid-template-columns:1fr 1fr;padding:13px;gap:10px}
+ .ad-number,.ad-actor,.ad-normal{justify-self:end}
+ .ad-hint{align-items:flex-start}
+ .admin-desk>header{margin-bottom:8px}
+ .admin-desk>.desk-tabs{margin-bottom:13px;gap:18px}
+ .admin-desk>.desk-tabs button{font-size:15px}
+}

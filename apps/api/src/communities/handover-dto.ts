@@ -9,6 +9,8 @@ export class ChairDto {
   @ApiProperty() self!: boolean
 }
 export class ChairsDto {
+  @ApiProperty() total!: number
+  @ApiPropertyOptional({description:'仅负责人可见，尚未过期的主动交接接收人编号'}) pendingNumber?:string
   @ApiProperty({ type: [ChairDto] }) items!: ChairDto[]
   @ApiProperty() hasMore!: boolean
 }

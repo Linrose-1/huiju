@@ -4,7 +4,7 @@ import { OkDto } from '../flow/dto.js'
 import { PageQuery } from '../flow/pagination.js'
 import { OfficeRightsDto } from './account-dto.js'
 import { DelegationService } from './delegation.js'
-import { DelegateDto, DelegateNumber, DelegatePage, DelegateChange, GrantHistory, DelegateCandidatesPage, DelegateCandidatesQuery } from './delegation-dto.js'
+import { DelegateDto, DelegateNumber, DelegatePage, DelegateChange, GrantHistory, DelegateCandidatesPage, DelegateCandidatesQuery, DelegateListQuery } from './delegation-dto.js'
 
 @ApiTags('office') @ApiBearerAuth()
 @Controller('office/communities/:id')
@@ -23,7 +23,7 @@ export class DelegationController {
     return this.service.candidates(id,input,header)
   }
   @Get('delegates') @Header('Cache-Control','no-store') @ApiOkResponse({ type:DelegatePage })
-  list(@Param('id') id:string, @Query() input:PageQuery, @Headers('authorization') header?:string) {
+  list(@Param('id') id:string, @Query() input:DelegateListQuery, @Headers('authorization') header?:string) {
     return this.service.list(id,input,header)
   }
   @Post('delegates') @HttpCode(200) @ApiOkResponse({ type:OkDto })

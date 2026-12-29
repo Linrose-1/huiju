@@ -5912,6 +5912,7 @@ export interface components {
             communityNumber: string;
         };
         DelegateCandidatesPage: {
+            total: number;
             items: components["schemas"]["DelegateCandidateDto"][];
             hasMore: boolean;
         };
@@ -5923,6 +5924,10 @@ export interface components {
             sensitive: boolean;
         };
         DelegatePage: {
+            /** @description 搜索匹配的管理员总数，未按角色过滤 */
+            total: number;
+            /** @description 搜索匹配的运营管理员人数 */
+            operators: number;
             items: components["schemas"]["DelegateDto"][];
             catalog: components["schemas"]["OfficePermissionDto"][];
             hasMore: boolean;
@@ -5938,6 +5943,8 @@ export interface components {
             confirmed: string[];
         };
         GrantEvent: {
+            beforeCount?: number;
+            afterCount?: number;
             id: string;
             actor: string;
             target: string;
@@ -5947,6 +5954,7 @@ export interface components {
             time: string;
         };
         GrantHistory: {
+            total: number;
             items: components["schemas"]["GrantEvent"][];
             hasMore: boolean;
         };
@@ -6065,6 +6073,9 @@ export interface components {
             self: boolean;
         };
         ChairsDto: {
+            total: number;
+            /** @description 仅负责人可见，尚未过期的主动交接接收人编号 */
+            pendingNumber?: string;
             items: components["schemas"]["ChairDto"][];
             hasMore: boolean;
         };
@@ -17195,6 +17206,9 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                /** @description 管理员姓名或平台用户编号 */
+                search?: string;
+                role?: "operator" | "assistant";
             };
             header: {
                 authorization: string;
