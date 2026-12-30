@@ -8,6 +8,7 @@ type Change = OfficeTypes['DelegateChange']
 type Form = Pick<Change, 'role' | 'permissions'>
 type Preview = { request: Change; added: string[]; removed: string[]; sensitive: Permission[] }
 export type GrantProps = {
+  readOnly?: boolean
   actor: string; group: string; token: string; name: string; target: Row; catalog: Permission[]
 }
 export const grantRoles = { operator: '运营管理员', assistant: '助理管理员' } as const
@@ -57,7 +58,7 @@ export function useGrantEditor(props: GrantProps, saved: () => void, denied: (st
       warning.value = '草稿与当前权限目录不一致，已恢复到编辑前。'
     }
   }, { immediate:true, flush:'sync' })
-  const locked = computed(() => !ready.value || busy.value || needsReload.value || !!preview.value)
+  const locked = computed(() => !!props.readOnly || !ready.value || busy.value || needsReload.value || !!preview.value)
 
   function select(role:Row['role']) {
     if (locked.value || form.value.role === role) return
@@ -101,7 +102,7 @@ export function useGrantEditor(props: GrantProps, saved: () => void, denied: (st
   }
   async function submit(sensitiveConfirmed = false) {
     const decision = preview.value
-    if (!current() || !decision || busy.value || needsReload.value) return
+    if (props.readOnly || !current() || !decision || busy.value || needsReload.value) return
     if (decision.sensitive.length) {
       if (!confirmingRisk.value) {
         confirmingRisk.value = true

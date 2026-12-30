@@ -20,7 +20,7 @@ const defaultLabel=computed(()=>options.value.find(t=>t.id===form.value.defaultI
 const example=computed(()=>options.value.slice(0,2).map(t=>t.name).join('、')||'会员')
 watch(saving,value=>emit('busy',value),{flush:'sync'})
 function review() {
-  if (!ready.value || saving.value || uncertain.value || stale.value || loading.value || reviewed.value) return
+  if (props.readOnly || !ready.value || saving.value || uncertain.value || stale.value || loading.value || reviewed.value) return
   error.value=''
   if (form.value.automatic && !defaultLabel.value) {error.value='请先选择启用中的默认职务';return}
   const rule=form.value
@@ -28,7 +28,7 @@ function review() {
   reviewed.value={input,summary:titleSummary(input,props.name,defaultLabel.value)}
 }
 async function submit() {
-  if (!reviewed.value || saving.value || stale.value) return
+  if (props.readOnly || !reviewed.value || saving.value || stale.value) return
   const {input}=reviewed.value
   await save(()=>officeApi(props.token).titleSettings(props.group,input))
   reviewed.value=undefined
@@ -41,17 +41,17 @@ async function submit() {
     <form class="td-form" @submit.prevent="review">
       <h2>身份展示</h2>
       <label>社群简称
-        <input v-model="form.shortName" maxlength="32" placeholder="留空使用社群全称" :disabled="!ready || saving">
+        <input v-model="form.shortName" maxlength="32" placeholder="留空使用社群全称" :disabled="readOnly || !ready || saving">
       </label>
       <label>身份可见范围
-        <select v-model="form.scope" :disabled="!ready || saving">
+        <select v-model="form.scope" :disabled="readOnly || !ready || saving">
           <option v-for="(label,key) in visibility" :key="key" :value="key">{{ label }}</option>
         </select>
       </label>
-      <label class="td-check"><input v-model="form.circle" type="checkbox" :disabled="!ready || saving">在商友圈帖子和评论中展示</label>
+      <label class="td-check"><input v-model="form.circle" type="checkbox" :disabled="readOnly || !ready || saving">在商友圈帖子和评论中展示</label>
       <h2>新会员默认职务</h2>
-      <label class="td-check"><input v-model="form.automatic" type="checkbox" :disabled="!ready || saving">新成为正式在册会员时自动分配主职</label>
-      <select v-model="form.defaultId" aria-label="入会默认职务" :disabled="!form.automatic || saving || !ready">
+      <label class="td-check"><input v-model="form.automatic" type="checkbox" :disabled="readOnly || !ready || saving">新成为正式在册会员时自动分配主职</label>
+      <select v-model="form.defaultId" aria-label="入会默认职务" :disabled="readOnly || !form.automatic || saving || !ready">
         <option value="">选择启用中的职务</option>
         <option v-if="missing" :value="form.defaultId" :disabled="!defaultLabel">{{ defaultLabel || '请重新选择默认职务' }}</option>
         <option v-for="item in options" :key="item.id" :value="item.id">{{ item.name }}</option>
@@ -61,7 +61,7 @@ async function submit() {
       </button>
       <small>仅影响此后新入会或重新入会的人，不会更换已有会员的职务。</small>
       <div v-if="failed || warning || error" role="alert" class="td-error">{{ failed }} {{ warning }} {{ error }}</div>
-      <div><button type="submit" class="td-btn primary" :disabled="!ready || saving || loading || uncertain">保存设置</button></div>
+      <div><button type="submit" class="td-btn primary" :disabled="readOnly || !ready || saving || loading || uncertain">保存设置</button></div>
     </form>
     <aside>
       <h3>展示示例</h3>

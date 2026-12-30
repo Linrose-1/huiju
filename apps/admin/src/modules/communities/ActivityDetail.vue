@@ -69,7 +69,13 @@ void refresh()
         <header>
           <h2>{{event.cells[0]}}</h2>
           <span class="daily-status" :class="{muted:event.cells[2]==='已下架'}">{{event.cells[2]}}</span>
-          <button v-if="action" class="daily-button" :class="{danger:action.action==='unpublish'}" @click="decision=action">
+          <button
+            v-if="action"
+            :disabled="scope.readOnly"
+            class="daily-button"
+            :class="{danger:action.action==='unpublish'}"
+            @click="decision=action"
+          >
             {{action.action==='unpublish'?'下架活动':'恢复活动'}}
           </button>
         </header>

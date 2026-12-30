@@ -14,6 +14,17 @@ const currentPath = computed(() => routeKey(route.path))
 const isOpeningsPage = computed(() => currentPath.value === '/community-openings')
 const ready = ref(false)
 const startupError = ref('')
+// A route chunk can fail before the session request finishes. In that case
+// isReady() would wait for a navigation that the user cannot initiate.
+const pageLoadFailed = ref(false)
+const loadFailure = '页面资源加载失败，请检查网络后重新加载。'
+onScopeDispose(router.onError(() => {
+  if (ready.value) ElMessage.error(loadFailure)
+  else pageLoadFailed.value = true
+}))
+function reloadPage() {
+  globalThis.window.location.reload()
+}
 const loggingOut = ref(false)
 const restoring = ref(false)
 const brand = computed(() => isBasicAdmin.value ? { displayName: '有聚点', visible: true, logoUrl: null } : platformBrand)
@@ -64,7 +75,11 @@ async function restore() {
   catch (error) {
     if (!(error instanceof AdminRequestError && error.status === 401)) startupError.value = errorMessage(error)
   }
-  if (!startupError.value) {
+  if (startupError.value || pageLoadFailed.value) {
+    restoring.value = false
+    return
+  }
+  try {
     await router.isReady()
     if (session.account && !isBasicAdmin.value) {
       if (route.meta?.membershipReview) await refreshMembershipReviewAccess()
@@ -74,8 +89,11 @@ async function restore() {
     await router.replace(allowedRoute(route.path) ?? route.fullPath ?? route.path)
     ready.value = true
     loadPlatformBrand()
+  } catch {
+    pageLoadFailed.value = true
+  } finally {
+    restoring.value = false
   }
-  restoring.value = false
 }
 async function logout() {
   if (loggingOut.value) return
@@ -88,7 +106,7 @@ watch(() => session.epoch, () => {
   binding.value = false
   if (ready.value) {
     const redirect = allowedRoute(route.path)
-    if (redirect) void router.replace(redirect)
+    if (redirect) void router.replace(redirect).catch(() => { /* router.onError reports a failed page load */ })
     if (session.account && !isBasicAdmin.value) {
       void refreshMembershipReviewAccess()
       loadPlatformBrand()
@@ -119,17 +137,17 @@ watch(() => [brand.value.displayName, brand.value.visible], () => {
     class="startup"
   >
     <h1>{{ brand.visible ? brand.displayName + ' ' : '' }}管理后台</h1>
-    <template v-if="startupError">
+    <template v-if="startupError || pageLoadFailed">
       <el-alert
-        :title="startupError"
+        :title="pageLoadFailed ? loadFailure : startupError"
         type="error"
         :closable="false"
       />
       <el-button
-        :loading="restoring"
-        @click="restore"
+        :loading="restoring && !pageLoadFailed"
+        @click="pageLoadFailed ? reloadPage() : restore()"
       >
-        重新连接
+        {{ pageLoadFailed ? '重新加载' : '重新连接' }}
       </el-button>
     </template>
     <p

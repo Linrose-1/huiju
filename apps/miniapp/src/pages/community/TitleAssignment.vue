@@ -5,7 +5,7 @@ import { API_BASE_URL } from '@/services/api/environment'
 import type { OfficeTypes } from '@/services/api/types'
 import { useSessionStore } from '@/stores/session'
 
-const props = defineProps<{group:string;name:string;bottom:number;mode:string;target:string}>()
+const props = defineProps<{readOnly?:boolean; group:string;name:string;bottom:number;mode:string;target:string}>()
 const emit = defineEmits<{
   (event:'open', mode:string, target?:string):void
   (event:'saved', count:number):void
@@ -23,7 +23,7 @@ const solo = computed(() => picked.value.length === 1 ? picked.value[0] : undefi
 const editing = ref(false), confirming = ref(false), saving = ref(false), busy = ref(false)
 const canClear = ref(false), stale = ref(false), more = ref(false), ready = ref(false)
 const error = ref(''), warning = ref('')
-const allowSave = computed(() => editing.value && ready.value && !busy.value && !stale.value && !saving.value &&
+const allowSave = computed(() => !props.readOnly && editing.value && ready.value && !busy.value && !stale.value && !saving.value &&
   (selected.value.length > 0 || canClear.value))
 const summary = computed(() => selected.value.map((t,i) => (i ? '兼任 ' : '主要 ') + t.name).join('、') || '清空全部当前职务')
 let turn = 0, version = 0, rosterOffset = 0, catalogOffset = 0, rosterMore = false
@@ -259,14 +259,28 @@ onUnmounted(reset)
     </template>
     <template v-else-if="mode !== 'edit'">
       <view class="people-heading">
-        <text>{{ batch ? '选择有权调整的在册会员' : '选择一名在册会员' }}</text>
-        <button v-if="!batch" class="people-btn people-next" @click="emit('open','batch')">批量设置职务<image class="people-arrow" src="/static/self-ui/right.png" /></button>
+        <text>{{ readOnly ? '在册会员职务' : batch ? '选择有权调整的在册会员' : '选择一名在册会员' }}</text>
+        <button
+          v-if="!batch"
+          :class="{'is-locked':readOnly}"
+          :disabled="readOnly"
+          class="people-btn people-next"
+          @click="emit('open','batch')"
+        >
+          批量设置职务<image class="people-arrow" src="/static/self-ui/right.png" />
+        </button>
       </view>
-      <view v-if="!batch" class="people-secondary intro">仅显示你有权调整职务的会员。</view>
+      <view v-if="!batch && !readOnly" class="people-secondary intro">仅显示你有权调整职务的会员。</view>
       <view v-if="rows.length" class="people-card">
-        <button v-for="(person,index) in rows" :key="person.memberId" class="people-btn people-person"
-          :class="{'people-rule':index>0, 'batch-row':batch}" :disabled="stale"
-          hover-class="people-btn-hover" @click="batch ? pick(person) : emit('open','edit',person.memberId)">
+        <button
+          v-for="(person,index) in rows"
+          :key="person.memberId"
+          class="people-btn people-person"
+          :class="{'people-rule':index>0, 'batch-row':batch, 'is-locked':readOnly}"
+          :disabled="readOnly || stale"
+          hover-class="people-btn-hover"
+          @click="batch ? pick(person) : emit('open','edit',person.memberId)"
+        >
           <text v-if="!batch" class="people-portrait">{{ person.name.slice(0,1) }}</text>
           <view class="people-info">
             <view class="people-name">{{ person.name }}</view>
@@ -281,7 +295,7 @@ onUnmounted(reset)
           <view v-if="batch" class="tick" :class="{checked:pickedIds.includes(person.memberId)}">
             {{ pickedIds.includes(person.memberId) ? '✓' : '' }}
           </view>
-          <view v-else class="people-next single-next">调整职务<image class="people-arrow" src="/static/self-ui/right.png" /></view>
+          <view v-else-if="!readOnly" class="people-next single-next">调整职务<image class="people-arrow" src="/static/self-ui/right.png" /></view>
         </button>
       </view>
     </template>
@@ -328,6 +342,8 @@ onUnmounted(reset)
 </template>
 <style scoped>
 @import './people-base.css';
+.people-next.is-locked { color:#616d7d }
+.people-person.is-locked { opacity:1; background:transparent; color:#172832 }
 .docked { padding-bottom: calc(180rpx + env(safe-area-inset-bottom)) }
 .intro { margin: 0 0 20rpx }
 .batch-row { align-items: center }

@@ -18,7 +18,7 @@ const {title,id,action,excerpt}=props.target
 const [verb,impact]=copy[action]
 const reason=ref(''), check=ref(false), busy=ref(false), error=ref(''), uncertain=ref(false)
 const draft=useOfficeDraft(props.scope,'moderate:'+action+':'+id,reason,'在「'+props.scope.name+'」尚有「'+verb+'」的处理原因')
-const allowed=computed(()=>draft.ready.value && typeof reason.value==='string' && !!reason.value.trim() && Array.from(reason.value).length<=500)
+const allowed=computed(()=>!props.scope.readOnly && draft.ready.value && typeof reason.value==='string' && !!reason.value.trim() && Array.from(reason.value).length<=500)
 let active=true
 onScopeDispose(()=>{active=false})
 function close() {

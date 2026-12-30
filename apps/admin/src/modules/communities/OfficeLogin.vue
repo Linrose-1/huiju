@@ -140,7 +140,7 @@ a:hover, .alternate:enabled:hover { text-decoration: underline; }
   bottom: 0;
   width: min(calc(100% - var(--right) - var(--card-width) + 45px), 104vh);
   aspect-ratio: 1551 / 1014;
-  background: url('./office-lake.png') left bottom / contain no-repeat;
+  background: url('./office-lake.webp') left bottom / contain no-repeat;
   mask-image: linear-gradient(to bottom, transparent, black 10%), linear-gradient(to right, black 78%, transparent 100%);
   mask-composite: intersect;
 }

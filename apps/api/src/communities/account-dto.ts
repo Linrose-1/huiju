@@ -39,7 +39,14 @@ export class OfficePollDto {
   @ApiPropertyOptional() displayName?: string
   @ApiPropertyOptional() token?: string
 }
+export class OfficeRestrictionDto {
+  @ApiProperty({ enum: ['保留期', '已归档'] }) status!: '保留期' | '已归档'
+  @ApiProperty({ enum: ['整体退订', '宽限结束', '试用结束'] }) cause!: '整体退订' | '宽限结束' | '试用结束'
+  @ApiProperty({ format: 'date', description: '按北京时间计算，含自助重新开通的最后一天' }) until!: string
+}
 export class OfficeRightsDto {
+  @ApiPropertyOptional({ type: OfficeRestrictionDto, description: '业务只读或已归档，不改变原角色和权限' })
+  restriction?: OfficeRestrictionDto
   @ApiProperty({enum:['chair','operator','assistant']}) role!: 'chair'|'operator'|'assistant'
   @ApiProperty({type:[String]}) permissions!: string[]
   @ApiProperty() revision!: string

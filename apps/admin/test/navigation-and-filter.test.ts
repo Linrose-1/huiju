@@ -8,6 +8,7 @@ import * as admin from '../src/services/admin'
 import { routeKey } from '../src/services/access'
 import { useRequestScope } from '../src/services/request-scope'
 import { router, allowedRoute } from '../src/router'
+import MembersPage from '../src/modules/members/MembersPage.vue'
 
 vi.mock('vue-router', async importOriginal => ({
   ...await importOriginal<typeof import('vue-router')>(),
@@ -28,7 +29,7 @@ function pageScript(path: string, exported: string, dependencies: Record<string,
   return result
 }
 function app(refreshBrand = async () => {}) {
-  return pageScript('../src/App.vue', 'restore, ready, startupError, visibleNavigation', {
+  return pageScript('../src/App.vue', 'restore, ready, startupError, pageLoadFailed, restoring, visibleNavigation', {
     './services/admin': admin,
     './services/brand': { brand: vue.reactive({ displayName: '有聚点', visible: true }), refreshBrand },
     './router': { router, allowedRoute },
@@ -38,7 +39,7 @@ function app(refreshBrand = async () => {}) {
       get fullPath() { return router.currentRoute.value.fullPath },
     }) },
     'element-plus': { ElMessage: { error: vi.fn() } },
-  }) as { restore(): Promise<void>; ready: vue.Ref<boolean>; startupError: vue.Ref<string>; visibleNavigation: vue.Ref<{ items: { path: string }[] }[]> }
+  }) as { restore(): Promise<void>; ready: vue.Ref<boolean>; startupError: vue.Ref<string>; pageLoadFailed: vue.Ref<boolean>; restoring: vue.Ref<boolean>; visibleNavigation: vue.Ref<{ items: { path: string }[] }[]> }
 }
 beforeEach(() => {
   clearSession()
@@ -72,12 +73,51 @@ describe('admin page navigation and filtering', () => {
   })
 
   it('waits for initial navigation when cookie restoration resolves immediately', async () => {
-    const navigation = router.push('/members')
+    // Hold the real router at the end of navigation. This isolates the race from
+    // Vitest's first compilation of a .vue file and checks both sides of the wait.
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const remove = router.beforeResolve(() => {
+      entered.resolve()
+      return release.promise
+    })
     const root = app()
     vi.spyOn(adminApi, 'restore').mockImplementation(async () => { session.account = { ...account } })
-    await Promise.all([navigation, root.restore()])
+    const navigation = router.push('/members')
+    const bootstrap = root.restore()
+    try {
+      await entered.promise
+      expect(root.ready.value).toBe(false)
+    } finally {
+      remove()
+      release.resolve()
+    }
+    await Promise.all([navigation, bootstrap])
     expect(root.ready.value).toBe(true)
     expect(router.currentRoute.value.path).toBe('/members')
+    expect(router.currentRoute.value.matched[0]?.components?.default).toBe(MembersPage)
+  })
+
+  it('opens the public root without analytics and preserves signed-in landing pages', async () => {
+    await router.push('/')
+    expect(router.currentRoute.value.path).toBe('/login')
+    session.account = { ...account }
+    await router.push('/')
+    expect(router.currentRoute.value.path).toBe('/analytics')
+    session.account = { ...account, role: 'basic' }
+    await router.push('/')
+    expect(router.currentRoute.value.path).toBe('/activities')
+  })
+
+  it('offers a fresh page load if a lazy route fails during startup', async () => {
+    const root = app()
+    vi.spyOn(adminApi, 'restore').mockResolvedValue(undefined)
+    vi.spyOn(router, 'isReady').mockRejectedValueOnce(new Error('chunk'))
+    await root.restore()
+    expect(root.ready.value).toBe(false)
+    expect(root.restoring.value).toBe(false)
+    expect(root.pageLoadFailed.value).toBe(true)
+    expect(root.startupError.value).toBe('')
   })
 
   it('allows a basic administrator to open only the summary and own password routes without startup extras', async () => {

@@ -57,6 +57,10 @@ export function officeRole(row:OfficeTypes['OfficeSummaryDto']) {
 export function officeMenu(row:OfficeTypes['OfficeSummaryDto']) {
   const can = (key:string) => row.permissions.includes(key)
   const chair = row.role === 'chair'
+  if (row.restriction?.status === '已归档') {
+    const items: Item[] = chair ? [{ key:'service', label:'套餐与订阅' }] : []
+    return items.length ? [{ label:'社群管理', items }] : []
+  }
   const boards:Item[] = [], daily:Item[] = [], settings:Item[] = []
   if (chair && can('board.entry')) boards.push({ key:'chair', label:'会长看板' })
   if (boardTabs(row.permissions,false).length) boards.push({ key:'ops', label:'运营看板' })

@@ -36,7 +36,7 @@ function updated() {
 }
 async function submit() {
   const action=pending.value
-  if(!action || busy.value || !allowed(action)) return
+  if(props.readOnly || !action || busy.value || !allowed(action)) return
   lock(true)
   error.value=''
   try {
@@ -58,6 +58,12 @@ async function submit() {
   <section v-else class="member-bio">
     <header><h2>会员详情</h2><button class="desk-link" :disabled="busy" aria-label="关闭会员详情" @click="emit('close')"><DeskIcon name="close"/></button></header>
     <div class="member-body">
+      <p
+        v-if="readOnly"
+        class="member-error"
+      >
+        社群处于保留期，仅可查看会员资料。
+      </p>
       <section class="member-avatar">
         <span>{{ Array.from(row.cells[1]??'')[0] }}</span>
         <div><h2>{{ row.cells[1] }} <span class="member-status" :class="{plain:!registered}">{{ row.cells[2] }}</span></h2>
@@ -99,13 +105,13 @@ async function submit() {
     </div>
     <div v-if="error" class="member-error" role="alert">{{ error }} <button class="desk-link" @click="emit('reload')">重新核对</button></div>
     <footer>
-      <button v-if="allowed('revoke')" class="desk-link danger" :disabled="busy" @click="pending='revoke'">撤销在册资格</button>
-      <button v-if="allowed('remove')" class="desk-link danger" :disabled="busy" @click="pending='remove'">移出社群</button>
+      <button v-if="allowed('revoke')" class="desk-link danger" :disabled="readOnly || busy" @click="pending='revoke'">撤销在册资格</button>
+      <button v-if="allowed('remove')" class="desk-link danger" :disabled="readOnly || busy" @click="pending='remove'">移出社群</button>
       <button class="member-btn close" :disabled="busy" @click="emit('close')">关闭</button>
       <button v-if="row.pendingSection && row.pendingId && can(row.pendingSection)" class="member-btn main"
         @click="emit('review',row.pendingSection,row.pendingId)">查看待审申请</button>
-      <button v-else-if="registered && can('members.title')" class="member-btn main" :disabled="busy" @click="editing=true">设置职务</button>
-      <button v-else-if="allowed('register')" class="member-btn main" :disabled="busy" @click="pending='register'">认定为在册会员</button>
+      <button v-else-if="registered && can('members.title')" class="member-btn main" :disabled="readOnly || busy" @click="editing=true">设置职务</button>
+      <button v-else-if="allowed('register')" class="member-btn main" :disabled="readOnly || busy" @click="pending='register'">认定为在册会员</button>
     </footer>
     <el-dialog v-model="modal" :title="pending?actions[pending][0]:''" width="min(470px,94%)"
       append-to-body :show-close="!busy" :close-on-click-modal="false" :close-on-press-escape="!busy">

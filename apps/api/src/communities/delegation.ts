@@ -10,6 +10,7 @@ import { currentCommunityMember } from '../flow/community-scope.js'
 import type { PageQuery } from '../flow/pagination.js'
 import { OfficeAccount, requireChair } from './account.js'
 import { lockOffice } from './handover.js'
+import { officeRestrictions } from './opening-status.js'
 import { authority, catalog, delegated } from './rights.js'
 import { record, type Tx } from './common.js'
 import type { DelegateChange, DelegatePage, GrantHistory, DelegateCandidatesPage, DelegateCandidatesQuery, DelegateListQuery } from './delegation-dto.js'
@@ -43,7 +44,11 @@ export class DelegationService {
   constructor(private readonly db:FlowDatabase,private readonly accounts:OfficeAccount) {}
   async access(id:string,header?:string) {
     const actor = await this.accounts.actor(header)
-    return this.db.db.transaction(tx=>authority(tx,id,actor))
+    return this.db.db.transaction(async tx => {
+      const grant = await authority(tx,id,actor)
+      const restrictions = await officeRestrictions(tx, [id])
+      return { ...grant, restriction: restrictions.get(id) }
+    })
   }
   private async manage<T>(id:string,header:string|undefined,write:boolean,fn:(tx:Tx,actor:string)=>Promise<T>) {
     const actor = await this.accounts.actor(header)

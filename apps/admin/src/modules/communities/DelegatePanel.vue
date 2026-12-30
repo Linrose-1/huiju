@@ -11,7 +11,7 @@ import GrantEditor from './GrantEditor.vue'
 import GrantHistory from './GrantHistory.vue'
 import './admin-desk.css'
 
-const props=defineProps<{group:string;actor:string;owner:boolean;actorName:string;name:string;token:string}>()
+const props=defineProps<{readOnly?:boolean;group:string;actor:string;owner:boolean;actorName:string;name:string;token:string}>()
 const emit=defineEmits<{notifications:[];denied:[status:number]}>()
 type Row=OfficeTypes['DelegateDto']
 const api=officeApi(props.token)
@@ -21,7 +21,7 @@ const tab=ref<typeof tabs[number]>(tabs[0])
 const size=6,target=ref<Row>(),picking=ref(false)
 const chairs=ref<InstanceType<typeof ChairsPanel>>(),history=ref<InstanceType<typeof GrantHistory>>()
 const visitedChairs=ref(false)
-const scope=computed(()=>({group:props.group,token:props.token,name:props.name,actor:props.actor}))
+const scope=computed(()=>({readOnly:props.readOnly,group:props.group,token:props.token,name:props.name,actor:props.actor}))
 const {data,page,search,role,total,busy,error,load,retry,filter,invalidate}=useAdminList(size,
   (offset,limit,term,filter)=>api.delegates(props.group,offset,limit,term||undefined,filter),denied,roleCount)
 const rows=computed(()=>data.value?.items.map(row=>({row,...permissionSummary(row,data.value!.catalog)}))??[])
@@ -79,7 +79,7 @@ void load()
             </button>
           </div>
           <AdminSearch v-model="search" hint="搜索姓名或用户编号" @submit="load(1)"/>
-          <button class="ad-button primary" :disabled="busy||!data?.catalog.length" @click="picking=true">
+          <button class="ad-button primary" :disabled="readOnly||busy||!data?.catalog.length" @click="picking=true">
             <DeskIcon name="plus"/>添加管理员
           </button>
         </div>
@@ -93,7 +93,7 @@ void load()
             <span v-if="row.permissions.length" class="ad-normal">{{ normal }} 项</span>
             <span v-else><span class="ad-chip">暂无权限</span></span>
             <span class="ad-sensitive"><span v-if="sensitive" class="ad-chip risk">{{ sensitive }} 项</span><template v-else>—</template></span>
-            <span class="ad-action">调整权限 <DeskIcon name="right"/></span>
+            <span class="ad-action">{{ readOnly ? '查看权限' : '调整权限' }} <DeskIcon name="right"/></span>
           </button>
           <div v-if="!data&&busy" role="status" class="ad-empty">正在加载管理员…</div>
           <div v-else-if="!total&&!error" role="status" class="ad-empty">
@@ -106,14 +106,26 @@ void load()
         <AdminPager v-if="data" :page="page" :total="total" :size="size" unit="人" :busy="busy" @change="load"/>
       </section>
       <p class="ad-hint"><DeskIcon name="info"/>管理权限与会员职务分开设置。更改权限后，小程序和电脑后台同步生效。</p>
-      <AdminPicker v-if="picking" :token="token" :group="group" @select="choose" @close="picking=false" @denied="denied"/>
+      <AdminPicker v-if="picking && !readOnly" :token="token" :group="group" @select="choose" @close="picking=false" @denied="denied"/>
       <GrantEditor v-if="target&&data" :key="JSON.stringify([group,actor,target.number,target.revision])" v-bind="scope"
         :catalog="data.catalog" :target="target" @close="target=undefined" @reselect="target=undefined;picking=true"
         @saved="done" @stale="target=undefined;load()" @denied="denied"/>
     </template>
-    <ChairsPanel v-if="visitedChairs" v-show="tab===tabs[1]" ref="chairs" :active="tab===tabs[1]" :group="group"
-      :token="token" :name="name" :actor-name="actorName" :owner="owner" @changed="invalidate"
-      @notifications="emit('notifications')" @denied="denied"/>
+    <ChairsPanel
+      v-if="visitedChairs"
+      v-show="tab===tabs[1]"
+      ref="chairs"
+      :read-only="readOnly"
+      :active="tab===tabs[1]"
+      :group="group"
+      :token="token"
+      :name="name"
+      :actor-name="actorName"
+      :owner="owner"
+      @changed="invalidate"
+      @notifications="emit('notifications')"
+      @denied="denied"
+    />
     <GrantHistory v-if="tab===tabs[2]" ref="history" :group="group" :token="token" @denied="denied"/>
   </section>
 </template>

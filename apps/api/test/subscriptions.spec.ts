@@ -1,6 +1,31 @@
 import { describe,it,expect } from 'vitest'
+import { lifecycle } from '../src/communities/subscription-state.js'
 import { defaults,lastDay,price,reminders,serviceDeadline,validateCatalog,type Periods } from '../src/communities/subscription-pricing.js'
 import type { PlanRequest, PlanTerm } from '../src/communities/subscription-dto.js'
+describe('社群管理的服务限制与账单日期一致', () => {
+  const paid = { months: 1, end: '2026-04-30', paidEnd: '2026-04-30', stopped: null, keep: null }
+  const policy = async () => ({ grace: 7, retention: 3 })
+  it('不把未订阅、服务中、赠送期和宽限期误判成只读', async () => {
+    for (const row of [undefined, paid, { ...paid, paidEnd: '2026-04-15' }]) {
+      expect((await lifecycle(row, '2026-04-30', policy)).restriction).toBeUndefined()
+    }
+    expect(await lifecycle(paid, '2026-05-07', policy)).toMatchObject({ status: '续费宽限', restriction: undefined })
+  })
+  it('使用阶段开始时的政策，保留期最后一天仍可恢复，次日归档', async () => {
+    const history = async (day: string) => ({ grace: day === '2026-05-01' ? 7 : 2, retention: day === '2026-05-08' ? 3 : 90 })
+    const last = { status: '保留期', until: '2026-05-10', cause: '宽限结束' }
+    for (const day of ['2026-05-08', '2026-05-10']) {
+      expect((await lifecycle(paid, day, history)).restriction).toEqual(last)
+    }
+    expect((await lifecycle(paid, '2026-05-11', history)).restriction).toEqual({ ...last, status: '已归档' })
+  })
+  it('试用结束次日起保留，已退订按当日和原定期限算', async () => {
+    expect((await lifecycle({ ...paid, months: 0, paidEnd: null }, '2026-05-01', policy)).restriction)
+      .toEqual({ status: '保留期', until: '2026-05-03', cause: '试用结束' })
+    expect((await lifecycle({ ...paid, stopped: '2026-04-15', keep: 2 }, '2026-04-15', policy)).restriction)
+      .toEqual({ status: '保留期', until: '2026-04-16', cause: '整体退订' })
+  })
+})
 const c=defaults()
 c.trial=true;c.seats=100
 c.tiers.forEach((t,i)=>{

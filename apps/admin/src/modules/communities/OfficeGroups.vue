@@ -28,7 +28,7 @@ function icon(name:string) {
         :aria-current="row===selected ? 'true' : undefined" @click="$emit('select',row)">
         <i><DeskIcon :name="icon(row.name)" /></i>
         <span class="text"><b>{{ row.name }}</b>
-          <small>{{ officeRole(row) }} <em v-if="!officeMenu(row).length">暂未分配权限</em></small>
+          <small>{{ officeRole(row) }} <em v-if="row.restriction">{{ row.restriction.status }}</em><em v-else-if="!officeMenu(row).length">暂未分配权限</em></small>
         </span>
         <span class="action"><template v-if="!selected">{{ officeMenu(row).length ? '进入社群' : '查看状态' }}</template>
           <DeskIcon :name="row===selected?'check':'right'" />

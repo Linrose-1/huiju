@@ -5,7 +5,7 @@ import type { OfficeTypes } from '@/services/api/types'
 import { useSessionStore } from '@/stores/session'
 import TitleAssignment from './TitleAssignment.vue'
 
-const props = defineProps<{
+const props = defineProps<{readOnly?:boolean;
   group:string; name:string; permissions:string[]; bottom:number; mode:string; target:string
   section:string; search?:string; qualification?:string
 }>()
@@ -125,7 +125,7 @@ const operations = {
 }
 async function change(action:keyof typeof operations) {
   const member = person.value
-  if (!detail.value || !member || busy.value || saving.value || !can(action) || member.registered !== (action === 'revoke')) return
+  if (props.readOnly || !detail.value || !member || busy.value || saving.value || !can(action) || member.registered !== (action === 'revoke')) return
   const id = turn, group = props.group
   const [title,description,success] = operations[action]
   saving.value = true
@@ -177,8 +177,17 @@ onUnmounted(stop)
 </script>
 
 <template>
-  <TitleAssignment v-if="titleMode && can('title')" :group="group" :name="name" :bottom="bottom"
-    :mode="mode" :target="target" @open="openTitles" @saved="saved" />
+  <TitleAssignment
+    v-if="titleMode && can('title')"
+    :read-only="readOnly"
+    :group="group"
+    :name="name"
+    :bottom="bottom"
+    :mode="mode"
+    :target="target"
+    @open="openTitles"
+    @saved="saved"
+  />
   <view v-else-if="titleMode || !section" class="people-tail">当前没有这项管理权限</view>
   <view v-else class="people">
     <template v-if="!detail">
@@ -196,7 +205,13 @@ onUnmounted(stop)
       </view>
       <view class="people-heading">
         <text>{{ actionLabel }}</text>
-        <button v-if="assignmentEntry" class="people-btn people-next" @click="emit('open',assignmentEntry.mode)">
+        <button
+          v-if="assignmentEntry"
+          :class="{'is-locked':readOnly && assignmentEntry.mode==='batch'}"
+          :disabled="readOnly && assignmentEntry.mode==='batch'"
+          class="people-btn people-next"
+          @click="emit('open',assignmentEntry.mode)"
+        >
           {{ assignmentEntry.label }}<image class="people-arrow" src="/static/self-ui/right.png" />
         </button>
       </view>
@@ -232,7 +247,13 @@ onUnmounted(stop)
       <view v-if="person.registered && (person.titles || can('title'))" class="people-card detail-block">
         <view class="people-heading">
           <text>本社群职务</text>
-          <button v-if="can('title')" class="people-btn people-next" :disabled="saving" @click="emit('open','edit',person.id)">
+          <button
+            v-if="can('title')"
+            class="people-btn people-next"
+            :class="{'is-locked':readOnly}"
+            :disabled="readOnly || saving"
+            @click="emit('open','edit',person.id)"
+          >
             设置职务<image class="people-arrow" src="/static/self-ui/right.png" />
           </button>
         </view>
@@ -253,16 +274,35 @@ onUnmounted(stop)
         <view class="people-heading">在册资格</view>
         <view class="people-rule fields">
           <view class="people-pair"><text class="people-label">当前状态</text><text>{{ person.registered ? '正式在册' : '普通成员' }}</text></view>
-          <button v-if="person.registered && can('revoke')" class="people-btn people-next revoke" :disabled="saving" @click="change('revoke')">
+          <button
+            v-if="person.registered && can('revoke')"
+            class="people-btn people-next revoke"
+            :class="{'is-locked':readOnly}"
+            :disabled="readOnly || saving"
+            @click="change('revoke')"
+          >
             撤销在册资格<image class="people-arrow" src="/static/self-ui/right.png" />
           </button>
           <template v-else-if="!person.registered && can('register')">
-            <view v-if="can('title')" class="people-secondary">认定为正式在册会员后，可以为其设置职务。</view>
-            <button class="people-btn people-action filled register" :disabled="saving" @click="change('register')">认定在册</button>
+            <view v-if="can('title') && !readOnly" class="people-secondary">认定为正式在册会员后，可以为其设置职务。</view>
+            <button
+              class="people-btn people-action filled register"
+              :class="{'is-locked':readOnly}"
+              :disabled="readOnly || saving"
+              @click="change('register')"
+            >
+              认定在册
+            </button>
           </template>
         </view>
       </view>
-      <button v-if="!person.registered && can('remove')" class="people-btn people-heading remove" :disabled="saving" @click="change('remove')">
+      <button
+        v-if="!person.registered && can('remove')"
+        class="people-btn people-heading remove"
+        :class="{'is-locked':readOnly}"
+        :disabled="readOnly || saving"
+        @click="change('remove')"
+      >
         移出社群<image class="people-arrow" src="/static/self-ui/right.png" />
       </button>
       <view v-if="notice" class="people-error">{{ notice }}</view>
@@ -281,6 +321,7 @@ onUnmounted(stop)
 
 <style scoped>
 @import './people-base.css';
+.people-btn.is-locked { color:#616d7d; background:transparent }
 .search-box { min-height: 76rpx; padding: 0 18rpx; background: #fff; border: 1rpx solid #d9e0dd; border-radius: 14rpx }
 .search-icon { width: 34rpx; height: 34rpx; flex: none }
 .search-input { flex: 1; min-width: 0; height: 74rpx; font-size: 27rpx }

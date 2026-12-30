@@ -76,6 +76,29 @@ describe('community desk access',()=>{
   const group:OfficeTypes['OfficeSummaryDto']={communityId:'g',name:'社群',owner:false,role:'assistant',permissions:[],revision:'1',operatingMode:'private',registered:false,joined:true}
   const batch={items:Array.from({length:20},(_,i)=>({...group,communityId:String(i+1)})),hasMore:true}
   const last={items:[{...group,communityId:'21',owner:true,role:'chair',permissions:['board.entry','members.list']}],hasMore:false}
+  it('keeps historical rights, catches a service-only change, and clears a stale restriction when switching',async()=>{
+    const {p,groups,officeAccess,doc}=office()
+    const active={...group,permissions:['members.list','members.export']}
+    const retained={...active,restriction:{cause:'试用结束',until:'2027-01-03',status:'保留期'} as const}
+    groups.mockResolvedValueOnce({items:[active],hasMore:false}).mockResolvedValueOnce({items:[retained],hasMore:false})
+    await p.load()
+    doc.hidden=false
+    officeAccess.mockResolvedValueOnce(retained)
+    await p.checkRights()
+    expect(p.selected.value?.restriction).toEqual(retained.restriction)
+    expect(p.current.value?.key).toBe('members')
+    expect(p.selected.value?.permissions).toEqual(active.permissions)
+    expect(officeMenu(retained).flatMap(g=>g.items).map(i=>i.key)).not.toContain('service')
+    const archived={...retained,restriction:{...retained.restriction,status:'已归档' as const}}
+    expect(officeMenu(archived)).toEqual([])
+    expect(officeMenu({...archived,role:'chair'}).flatMap(g=>g.items).map(i=>i.key)).toEqual(['service'])
+    const {p:other,groups:choices,officeAccess:check}=office()
+    choices.mockResolvedValueOnce({items:[retained,...last.items],hasMore:false})
+    await other.load()
+    check.mockResolvedValueOnce(active)
+    await other.select(other.rows.value[0])
+    expect(other.selected.value?.restriction).toBeUndefined()
+  })
   it('opens a sole group even without rights and skips a board that has no usable tabs',async()=>{
     const {p,groups}=office()
     groups.mockResolvedValueOnce({items:[group],hasMore:false})

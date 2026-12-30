@@ -1,24 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { allowedRoute, isMembershipApplicationsRoute, membershipApplicationsPath } from '../services/access'
 import { refreshMembershipReviewAccess, session } from '../services/admin'
-import LoginPage from '../modules/auth/LoginPage.vue'
-import PasswordPage from '../modules/auth/PasswordPage.vue'
-import AccountsPage from '../modules/accounts/AccountsPage.vue'
-import MembersPage from '../modules/members/MembersPage.vue'
-import FeedbackPage from '../modules/feedback/FeedbackPage.vue'
-import AnalyticsPage from '../modules/analytics/AnalyticsPage.vue'
-import EngagementPage from '../modules/analytics/EngagementPage.vue'
-import ContentPage from '../modules/content/ContentPage.vue'
-import ActivitiesRoute from '../modules/activities/ActivitiesRoute.vue'
-import ActivityDetailPage from '../modules/activities/ActivityDetailPage.vue'
-import ActivityRegistrationsPage from '../modules/activities/ActivityRegistrationsPage.vue'
-import CirclePage from '../modules/circle/CirclePage.vue'
-import AdvertisingPage from '../modules/advertising/AdvertisingPage.vue'
-import BrandPage from '../modules/brand/BrandPage.vue'
-import LegalSettingsPage from '../modules/legal/LegalSettingsPage.vue'
-import McpSettingsPage from '../modules/mcp/McpSettingsPage.vue'
-import MembershipFeesPage from '../modules/membership/MembershipFeesPage.vue'
-import MembershipApplicationsPage from '../modules/membership/MembershipApplicationsPage.vue'
 
 export { allowedRoute, isMembershipApplicationsRoute, membershipApplicationsPath } from '../services/access'
 
@@ -28,26 +10,28 @@ export const router = createRouter({
     if (to.path !== from.path && to.matched.some(record => record.meta.activityPage)) return savedPosition ?? { top: 0 }
   },
   routes: [
-    { path: '/analytics', component: AnalyticsPage },
-    { path: '/engagement', component: EngagementPage },
-    { path: '/content', component: ContentPage },
-    { path: '/advertising', component: AdvertisingPage },
+    // The public root should not fetch an analytics dashboard before the session check.
+    { path: '/', redirect: () => allowedRoute('/login') ?? '/login' },
+    { path: '/analytics', component: () => import('../modules/analytics/AnalyticsPage.vue') },
+    { path: '/engagement', component: () => import('../modules/analytics/EngagementPage.vue') },
+    { path: '/content', component: () => import('../modules/content/ContentPage.vue') },
+    { path: '/advertising', component: () => import('../modules/advertising/AdvertisingPage.vue') },
     { path: '/community-openings', component: () => import('../modules/communities/OpeningsPage.vue') },
-    { path: '/brand', component: BrandPage },
-    { path: '/legal', component: LegalSettingsPage, meta: { title: '协议管理' } },
-    { path: '/mcp-settings', component: McpSettingsPage },
-    { path: '/membership-fees', component: MembershipFeesPage },
-    { path: membershipApplicationsPath, component: MembershipApplicationsPage, meta: { membershipReview: true } },
+    { path: '/brand', component: () => import('../modules/brand/BrandPage.vue') },
+    { path: '/legal', component: () => import('../modules/legal/LegalSettingsPage.vue'), meta: { title: '协议管理' } },
+    { path: '/mcp-settings', component: () => import('../modules/mcp/McpSettingsPage.vue') },
+    { path: '/membership-fees', component: () => import('../modules/membership/MembershipFeesPage.vue') },
+    { path: membershipApplicationsPath, component: () => import('../modules/membership/MembershipApplicationsPage.vue'), meta: { membershipReview: true } },
     { path: '/office', component: () => import('../modules/communities/OfficePage.vue') },
-    { path: '/login', component: LoginPage },
-    { path: '/password', component: PasswordPage },
-    { path: '/feedback', component: FeedbackPage },
-    { path: '/activities', name: 'activity-list', component: ActivitiesRoute, meta: { activityPage: true } },
-    { path: '/activities/:id', name: 'activity-detail', component: ActivityDetailPage, meta: { activityPage: true, title: '活动详情' } },
-    { path: '/activities/:id/registrations', name: 'activity-registrations', component: ActivityRegistrationsPage, meta: { activityPage: true, title: '报名名单' } },
-    { path: '/circle', component: CirclePage },
-    { path: '/members', component: MembersPage },
-    { path: '/accounts', component: AccountsPage },
+    { path: '/login', component: () => import('../modules/auth/LoginPage.vue') },
+    { path: '/password', component: () => import('../modules/auth/PasswordPage.vue') },
+    { path: '/feedback', component: () => import('../modules/feedback/FeedbackPage.vue') },
+    { path: '/activities', name: 'activity-list', component: () => import('../modules/activities/ActivitiesRoute.vue'), meta: { activityPage: true } },
+    { path: '/activities/:id', name: 'activity-detail', component: () => import('../modules/activities/ActivityDetailPage.vue'), meta: { activityPage: true, title: '活动详情' } },
+    { path: '/activities/:id/registrations', name: 'activity-registrations', component: () => import('../modules/activities/ActivityRegistrationsPage.vue'), meta: { activityPage: true, title: '报名名单' } },
+    { path: '/circle', component: () => import('../modules/circle/CirclePage.vue') },
+    { path: '/members', component: () => import('../modules/members/MembersPage.vue') },
+    { path: '/accounts', component: () => import('../modules/accounts/AccountsPage.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/analytics' },
   ],
 })

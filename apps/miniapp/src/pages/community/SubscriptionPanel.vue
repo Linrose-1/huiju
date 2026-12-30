@@ -67,6 +67,11 @@ const available=computed(()=>{
   }
   return items
 })
+const currentLabel=computed(()=>{
+  const plan=data.value
+  if (plan?.until || plan?.status==='已归档' || plan?.status==='保留期') return '上期'
+  return plan?.status==='续费宽限' ? '到期套餐' : '本期'
+})
 const periods=computed(()=>[data.value?.current,data.value?.next].filter((v):v is OfficeTypes['PlanTerm']=>!!v))
 const itemText=(q:OfficeTypes['PlanQuote'])=>[actions[q.action]+' · '+q.name+' '+cycle(q.months),q.start+' 至 '+q.end,
   '基础 '+q.base+' 人 · 增购后共 '+(q.base+q.extra)+' 人',
@@ -215,7 +220,7 @@ async function settle(command:Input['command'],id?:string,kind?:Input['kind']) {
     <template v-if="data">
       <view>{{data.name}} · {{data.status}} · 正式在册 {{data.used}} 人</view>
       <view v-for="(t,i) in periods" :key="t.id" class="card">
-        <view class="title">{{i?'下期 · 待生效':'本期'}} · {{t.name}} {{cycle(t.months)}}</view>
+        <view class="title">{{ i ? '下期 · 待生效' : currentLabel }} · {{t.name}} {{cycle(t.months)}}</view>
         <view>{{t.start}} 至 {{t.end}}</view>
         <view v-if="t.paidEnd && t.paidEnd!==t.end">付费至 {{t.paidEnd}}，其后为赠送期</view>
         <view>基础 {{t.base}} 人 ＋ 增购 {{t.extra}} 人</view>

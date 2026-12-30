@@ -53,7 +53,11 @@
 		"appid": "wx0797ad5030ad418e",
 		"libVersion": "3.17.6",
 		"uniStatistics": { "enable": false },
+		"lazyCodeLoading": "requiredComponents",
 		"setting": {
+			"minified": true,
+			"minifyWXSS": true,
+			"minifyWXML": true,
 			"urlCheck": false
 		},
 		"usingComponents": true,

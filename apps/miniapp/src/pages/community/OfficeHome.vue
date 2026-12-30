@@ -2,6 +2,7 @@
 import {computed, ref, watch} from 'vue'
 import type {OfficeList} from '@/services/api/types'
 import {canOpenPanel,workMenu} from './work-menu'
+import ServiceNotice from './ServiceNotice.vue'
 import OfficeOverview from './OfficeOverview.vue'
 const props=defineProps<{row:OfficeList['items'][number];role:string;busy:boolean}>()
 const emit=defineEmits<{open:[panel:string,target?:string,section?:string];invite:[];switch:[]}>()
@@ -10,14 +11,15 @@ const chair=computed(()=>props.row.role==='chair')
 const deadline=ref('')
 const overviewKey=computed(()=>[props.row.communityId,props.row.revision,props.row.role,props.row.permissions.join(',')].join(':'))
 watch(overviewKey,()=>{deadline.value=''}, {flush:'sync'})
-const menu=computed(()=>workMenu(props.row.permissions))
+const archived=computed(()=>props.row.restriction?.status==='已归档')
+const menu=computed(()=>archived.value ? [] : workMenu(props.row.permissions))
 const areas={会员:'members',活动:'events',商友圈:'posts',会费:'fees'}
 const links=computed(()=>[
   {name:'管理员与权限',icon:'shield',panel:'admins',show:chair.value},
   {name:'社群设置',icon:'settings',panel:'settings',show:props.row.owner},
   {name:'社群服务与套餐',icon:'package',panel:'plan',show:chair.value && board.value},
   {name:'电脑端管理',icon:'',panel:'computer',show:canOpenPanel('computer','','',props.row)},
-].filter(t=>t.show))
+].filter(t=>t.show && (!archived.value || t.panel==='plan' || t.panel==='computer')))
 function open(panel:string,target='',section=''){emit('open',panel,target,section)}
 </script>
 <template>
@@ -37,13 +39,18 @@ function open(panel:string,target='',section=''){emit('open',panel,target,sectio
       </view>
       <view class="line home-line member">
         <text>我的会员状态 · {{row.registered?'正式在册':row.joined?'普通成员':'未加入'}}</text>
-        <button v-if="row.permissions.length" class="link cluster invite" :disabled="busy" @click="emit('invite')">
+        <button v-if="row.permissions.length" class="link cluster invite" :disabled="busy || !!row.restriction" @click="emit('invite')">
           {{row.joined?'邀请成员':'本人加入或邀请成员'}}<image class="arrow" src="/static/self-ui/right.png"/>
         </button>
       </view>
     </view>
+    <ServiceNotice
+      v-if="row.restriction"
+      :row="row"
+      @plan="open('plan')"
+    />
     <OfficeOverview
-      v-if="board"
+      v-if="board && !archived"
       :key="overviewKey"
       :group="row.communityId"
       :chair="chair"
@@ -75,7 +82,7 @@ function open(panel:string,target='',section=''){emit('open',panel,target,sectio
         <image class="arrow" src="/static/self-ui/right.png"/>
       </button>
     </view>
-    <view v-else-if="row.permissions.length" class="hint end">{{menu.length || board?'已显示本社群授权给你的全部功能':'暂未分配可用的管理页面，请联系会长管理员'}}</view>
+    <view v-else-if="!archived && row.permissions.length" class="hint end">{{menu.length || board?'已显示本社群授权给你的全部功能':'暂未分配可用的管理页面，请联系会长管理员'}}</view>
   </view>
 </template>
 <style scoped>

@@ -1,19 +1,12 @@
 <script setup lang="ts">
 import { computed,ref, onUnmounted } from 'vue'
 import { officeApi, officeError, OfficeError, type OfficeTypes } from '../../services/office'
-import TitleDesk from './TitleDesk.vue'
-import MemberDesk from './MemberDesk.vue'
-import BoardPanel from './BoardPanel.vue'
-import DailyDesk from './DailyDesk.vue'
-import DelegatePanel from './DelegatePanel.vue'
-import PolicyPanel from './PolicyPanel.vue'
-import HandoverList from './HandoverList.vue'
+import { BoardPanel, MemberDesk, TitleDesk, DelegatePanel, PolicyPanel, DailyDesk, HandoverList, OfficeSubscription } from './office-views'
 import OfficeLogin from './OfficeLogin.vue'
 import OfficeGroups from './OfficeGroups.vue'
 
 import CommunityShell from './CommunityShell.vue'
 import DeskIcon from './DeskIcon.vue'
-import OfficeSubscription from './OfficeSubscription.vue'
 import { officeMenu, officeRole, type OfficePage } from './office-menu'
 
 const actorId=ref(''), nested=ref<OfficePage>()
@@ -30,6 +23,14 @@ const current = computed(() => {
 })
 const highlighted=computed(()=>nested.value??current.value?.key)
 const role = computed(() => selected.value ? officeRole(selected.value) : '')
+const restriction = computed(() => selected.value?.restriction)
+const readOnly = computed(() => !!restriction.value)
+const archived = computed(() => restriction.value?.status === '已归档')
+const historyHint = computed(() => {
+  const rights = selected.value?.permissions ?? []
+  if (!rights.length) return ''
+  return rights.some(key => key.endsWith('.export')) ? '可按原权限查询、导出历史数据。' : '可按原权限查看历史数据。'
+})
 const groupsOpen = ref(false), notifications = ref(false)
 const noticeBusy=ref(false)
 const admins=ref<InstanceType<typeof DelegatePanel>>()
@@ -67,7 +68,7 @@ async function select(row:Row) {
   try {
     const rights = await officeApi(actor.value.token).officeAccess(row.communityId)
     if (generation !== id) return
-    const fresh = { ...row, ...rights }
+    const fresh = { ...row, ...rights, restriction: rights.restriction }
     rows.value = rows.value.map(item => item === row ? fresh : item)
     selected.value = fresh
   } catch (e) {
@@ -182,7 +183,13 @@ async function checkRights() {
   checking = row
   try {
     const state = await officeApi(actor.value.token).officeAccess(row.communityId)
-    if (selected.value===row && (state.revision!==row.revision || state.owner!==row.owner || state.role!==row.role)) {
+    if (selected.value !== row) return
+    if (state.restriction?.status !== row.restriction?.status || state.restriction?.until !== row.restriction?.until ||
+        state.restriction?.cause !== row.restriction?.cause) {
+      changed.value='「'+row.name+'」的服务状态已更新'
+      await load()
+    } else if (state.revision!==row.revision || state.owner!==row.owner || state.role!==row.role ||
+        state.permissions.join(',')!==row.permissions.join(',')) {
       changed.value='「'+row.name+'」的管理权限已变更，已更新可用功能'
       await load()
     }
@@ -221,7 +228,7 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
       <el-dropdown-item divided @click="logout"><DeskIcon name="logout" />退出登录</el-dropdown-item>
     </template>
     <template #navigation>
-      <span v-if="!menu.length" class="no-functions">暂无可用功能</span>
+      <span v-if="!menu.length" class="no-functions">{{ archived ? '服务已归档' : '暂无可用功能' }}</span>
       <div v-for="group in menu" :key="group.label" class="desk-group">
         <span>{{ group.label }}</span>
         <button v-for="item in group.items" :key="item.key" type="button" class="desk-nav" :class="{active:highlighted===item.key}"
@@ -234,7 +241,29 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
     <OfficeGroups v-if="!selected" :rows="rows" :name="actor.displayName" :busy="busy" :more="more" :error="error"
       @select="select" @load="load(!!rows.length)" @logout="logout" @notifications="notifications=true" />
     <article v-else :key="selected.communityId+'-'+selected.revision">
-      <section v-if="!current" class="desk-card no-access">
+      <aside
+        v-if="restriction && current?.key!=='service'"
+        class="service-notice"
+        role="status"
+      >
+        <div>
+          <strong>{{ restriction.cause }} · {{ archived ? '社群已归档' : '保留期内仅可查看' }}</strong>
+          <p v-if="archived">
+            已过自助恢复期限，请由负责人申请恢复。归档期间无法查阅业务数据。
+          </p>
+          <p v-else>
+            保留至 {{ restriction.until }}（含当天）。{{ historyHint }}{{ selected.role==='chair' ? '' : '请联系负责人或会长管理员重新开通。' }}
+          </p>
+        </div>
+        <el-button
+          v-if="selected.role==='chair'"
+          type="primary"
+          @click="navigate('service')"
+        >
+          {{ archived ? '查看恢复' : '重新开通' }}
+        </el-button>
+      </aside>
+      <section v-if="!current && !archived" class="desk-card no-access">
         <DeskIcon name="lock" />
         <h1>暂未分配管理权限</h1>
         <p>请联系{{ selected.name }}的会长管理员。获得授权后，可以刷新权限。</p>
@@ -243,23 +272,71 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
           <el-button @click="groupsOpen=true"><DeskIcon name="exchange" />切换社群</el-button>
         </div>
       </section>
-      <BoardPanel v-else-if="current.key==='chair' || current.key==='ops'" ref="boardPanel" :key="current.key" :group="selected.communityId"
-        :actor="actorId" :name="selected.name" :token="actor.token" :permissions="selected.permissions" :chair="current.key==='chair'"
-        @navigate="navigate" @denied="onDenied" @context="nested=$event" />
-      <MemberDesk v-else-if="current.key==='members'" :group="selected.communityId" :name="selected.name" :actor="actorId"
-        :permissions="selected.permissions" :token="actor.token" @denied="onDenied" />
-      <TitleDesk v-else-if="current.key==='titles'" :group="selected.communityId" :name="selected.name" :actor="actorId"
-        :permissions="selected.permissions" :token="actor.token" :chair="selected.role==='chair'" @denied="onDenied" />
-      <DelegatePanel v-else-if="current.key==='admins' && selected.role==='chair'" ref="admins" :group="selected.communityId"
-        :name="selected.name" :token="actor.token" :owner="selected.owner" :actor="actorId" :actor-name="actor.displayName"
-        @notifications="notifications=true" @denied="onDenied" />
-      <PolicyPanel v-else-if="current.key==='settings' && selected.owner" :group="selected.communityId"
-        :name="selected.name" :actor="actorId" :token="actor.token" @loaded="policyLoaded" @saved="policyLoaded" @denied="onDenied" />
-      <DailyDesk v-else-if="current.key==='activity' || current.key==='circle' || current.key==='fees'" ref="daily"
+      <BoardPanel
+        v-if="current && (current.key==='chair' || current.key==='ops')"
+        ref="boardPanel"
+        :key="current.key"
+        :read-only="readOnly"
+        :group="selected.communityId"
+        :actor="actorId"
+        :name="selected.name"
+        :token="actor.token"
+        :permissions="selected.permissions"
+        :chair="current.key==='chair'"
+        @navigate="navigate"
+        @denied="onDenied"
+        @context="nested=$event"
+      />
+      <MemberDesk
+        v-else-if="current?.key==='members'"
+        :read-only="readOnly"
+        :group="selected.communityId"
+        :name="selected.name"
+        :actor="actorId"
+        :permissions="selected.permissions"
+        :token="actor.token"
+        @denied="onDenied"
+      />
+      <TitleDesk
+        v-else-if="current?.key==='titles'"
+        :read-only="readOnly"
+        :group="selected.communityId"
+        :name="selected.name"
+        :actor="actorId"
+        :permissions="selected.permissions"
+        :token="actor.token"
+        :chair="selected.role==='chair'"
+        @denied="onDenied"
+      />
+      <DelegatePanel
+        v-else-if="current?.key==='admins' && selected.role==='chair'"
+        ref="admins"
+        :read-only="readOnly"
+        :group="selected.communityId"
+        :name="selected.name"
+        :token="actor.token"
+        :owner="selected.owner"
+        :actor="actorId"
+        :actor-name="actor.displayName"
+        @notifications="notifications=true"
+        @denied="onDenied"
+      />
+      <PolicyPanel
+        v-else-if="current?.key==='settings' && selected.owner"
+        :read-only="readOnly"
+        :group="selected.communityId"
+        :name="selected.name"
+        :actor="actorId"
+        :token="actor.token"
+        @loaded="policyLoaded"
+        @saved="policyLoaded"
+        @denied="onDenied"
+      />
+      <DailyDesk v-else-if="current && (current.key==='activity' || current.key==='circle' || current.key==='fees')" ref="daily"
         :key="current.key" :area="current.key"
-        :scope="{group:selected.communityId,permissions:selected.permissions,actor:actorId,token:actor.token,name:selected.name}"
+        :scope="{readOnly,group:selected.communityId,permissions:selected.permissions,actor:actorId,token:actor.token,name:selected.name}"
         @denied="onDenied" @context="nested=$event" />
-      <OfficeSubscription v-else-if="current.key==='service' && selected.role==='chair'"
+      <OfficeSubscription v-else-if="current?.key==='service' && selected.role==='chair'"
         :scope="{group:selected.communityId,actor:actorId,name:selected.name,token:actor.token}" @denied="onDenied" />
     </article>
     <el-drawer v-model="notifications" class="office-notices" title="我的交接通知" size="min(590px,100vw)" destroy-on-close
@@ -270,6 +347,8 @@ onUnmounted(()=>{globalThis.window.clearInterval(timer);globalThis.window.remove
   </CommunityShell>
 </template>
 <style scoped>
+.service-notice { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:18px; padding:15px 20px; border-radius:10px; background:#fff1ec; color:#b14e32 }
+.service-notice p { margin:5px 0 0; color:var(--secondary); line-height:1.6; font-size:14px }
 .no-access { min-height:60vh; display:grid; place-content:center; justify-items:center; text-align:center; color:var(--secondary); }
 .no-access > .desk-icon { padding:22px; width:80px; height:80px; border-radius:50%; color:var(--pine); background:var(--mint); }
 .no-access h1 { margin-top:24px; font-size:22px; }

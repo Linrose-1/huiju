@@ -6,7 +6,7 @@ type ChairAction = OfficeTypes['ChairInput']['action']
 type Handover = OfficeTypes['HandoverDto']
 type Reply = OfficeTypes['HandoverReply']['action']
 type Target = Pick<Chair, 'name'|'number'>
-export type ChairScope = { token:string; group:string; owner:boolean; name:string; actorName:string; active:boolean }
+export type ChairScope = { readOnly?:boolean; token:string; group:string; owner:boolean; name:string; actorName:string; active:boolean }
 const size = 4
 
 export function expired(row:Handover, now:number) {
@@ -40,7 +40,7 @@ export function useChairs(scope:ChairScope, denied:(status:number)=>void, change
   const loading=ref(false), writing=ref(false), busy=computed(()=>loading.value || writing.value)
   const error=ref(''), choosing=ref(false), dialogError=ref(''), password=ref('')
   const dialog=ref<{ action:ChairAction; person:Target }>(), confirming=ref(false)
-  const canManage=computed(()=>!!data.value && scope.active && scope.owner && !busy.value && !error.value)
+  const canManage=computed(()=>!scope.readOnly && !!data.value && scope.active && scope.owner && !busy.value && !error.value)
   let sequence=0
   function resetDialog() {
     password.value=''

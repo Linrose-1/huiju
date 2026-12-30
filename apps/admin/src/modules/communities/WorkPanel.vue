@@ -5,7 +5,7 @@ import TableDownload from './TableDownload.vue'
 import { ElMessageBox } from 'element-plus'
 import { officeApi, OfficeError, officeError as message, type OfficeTypes } from '../../services/office'
 import { tabs } from './office-menu'
-const props = defineProps<{area?:string;group:string;permissions:string[];token:string;initial?:string;upcoming?:boolean;name?:string;actor?:string}>()
+const props = defineProps<{readOnly?:boolean;area?:string;group:string;permissions:string[];token:string;initial?:string;upcoming?:boolean;name?:string;actor?:string}>()
 const emit=defineEmits<{denied:[status:number]}>()
 const topics=computed(()=>props.area==='会员')
 const reviewing=computed(()=>section.value==='fees.review')
@@ -74,6 +74,7 @@ function choose(next:Section,id?:string) {
 async function start(row:Row) {
   if (busy.value || !row.action) return
   if (row.action==='open') return choose('registrations',row.id)
+  if (props.readOnly && row.action!=='paid' && row.action!=='free') return
   close(); notice.value=''; target.value=row
   if (row.action!=='paid') return
   busy.value=true
@@ -82,6 +83,7 @@ async function start(row:Row) {
   finally { busy.value=false }
 }
 async function submit() {
+  if (props.readOnly) return
   const row=target.value
   if (!row?.action || row.action==='open' || busy.value || (row.action==='paid' && !proof.value)) return
   if (needReason.value && !reason.value.trim()) {error.value='请填写处理原因';return}
@@ -95,6 +97,7 @@ async function submit() {
   await load()
 }
 async function saveFee() {
+  if (props.readOnly) return
   if (busy.value) return
   if (paid.value && (!/^\d{1,8}(\.\d{1,2})?$/.test(amount.value) || Number(amount.value)<=0)) {error.value='请输入正确的收费金额';return}
   const input:Fee={mode:paid.value?'paid':'free',amountCents:paid.value?Math.round(Number(amount.value)*100):0,
@@ -183,8 +186,20 @@ if (props.initial) {
     </div>
     <div v-if="reviewing" class="fee-review">
       <button type="button" @click="admissions?.refresh()">刷新申请</button>
-      <AdmissionPanel v-if="permissions.includes('fees.review')" ref="admissions" :group="group" :actor="actor??''" :name="name??''" :token="token"
-        :permissions="['fees.review']" visible :has-members="false" initial="fees.review" @denied="emit('denied',$event)" />
+      <AdmissionPanel
+        v-if="permissions.includes('fees.review')"
+        ref="admissions"
+        :read-only="readOnly"
+        :group="group"
+        :actor="actor??''"
+        :name="name??''"
+        :token="token"
+        :permissions="['fees.review']"
+        visible
+        :has-members="false"
+        initial="fees.review"
+        @denied="emit('denied',$event)"
+      />
     </div>
     <div v-else-if="section" class="entry">
       <div v-if="!target && (!topics || error || canExport)" class="bar">
@@ -203,28 +218,28 @@ if (props.initial) {
         <div class="title">{{ verbs[target.action] }}</div>
         <div v-for="(value,index) in target.cells" :key="index">{{ columns[index] }} · {{ value }}</div>
         <img alt="缴费凭证" v-if="proof" class="picture" :src="proof" />
-        <textarea v-if="needReason" v-model="reason" placeholder="填写处理原因" :maxlength="500" />
+        <textarea v-if="needReason" v-model="reason" :disabled="readOnly" placeholder="填写处理原因" :maxlength="500" />
         <div class="bar">
-          <button v-if="target.action!=='paid'||proof" class="primary" :disabled="busy" @click="submit">{{ verbs[target.action] }}</button>
+          <button v-if="target.action!=='paid'||proof" class="primary" :disabled="readOnly || busy" @click="submit">{{ verbs[target.action] }}</button>
           <button v-else :disabled="busy" @click="start(target)">重新加载凭证</button>
           <button :disabled="busy" @click="close">返回列表</button>
         </div>
       </div>
       <div v-else-if="section==='fees.settings' && ready">
         <div class="bar">
-          <button :disabled="busy" :class="{primary:!paid}" @click="paid=false">免费入会</button>
-          <button :disabled="busy" :class="{primary:paid}" @click="paid=true">收费入会</button>
+          <button :disabled="readOnly || busy" :class="{primary:!paid}" @click="paid=false">免费入会</button>
+          <button :disabled="readOnly || busy" :class="{primary:paid}" @click="paid=true">收费入会</button>
         </div>
         <template v-if="paid">
           <div>每人会费（元）</div>
-          <input v-model="amount" placeholder="请输入金额" :maxlength="11" />
+          <input v-model="amount" :disabled="readOnly" placeholder="请输入金额" :maxlength="11" />
           <div>线下收款说明</div>
-          <textarea v-model="instructions" placeholder="请填写缴费方式及核对说明" :maxlength="1000" />
+          <textarea v-model="instructions" :disabled="readOnly" placeholder="请填写缴费方式及核对说明" :maxlength="1000" />
           <div>收款码</div>
           <img alt="收款码" v-if="qr" :src="qr" class="picture" />
-          <input type="file" :disabled="busy" accept="image/png,image/jpeg" @change="pickImage" />
+          <input type="file" :disabled="readOnly || busy" accept="image/png,image/jpeg" @change="pickImage" />
         </template>
-        <div class="bar"><button :disabled="busy" class="primary" @click="saveFee">保存会费设置</button></div>
+        <div class="bar"><button :disabled="readOnly || busy" class="primary" @click="saveFee">保存会费设置</button></div>
       </div>
       <template v-else-if="ready && topics">
         <div class="topic-table">
@@ -241,7 +256,7 @@ if (props.initial) {
           <div class="grid">
             <div v-for="(value,index) in row.cells" :key="index"><span class="desc">{{ columns[index] }} · </span>{{ value }}</div>
           </div>
-          <div v-if="row.action" class="bar"><button :disabled="busy" @click="start(row)">{{ row.action==='paid'?'核对凭证':verbs[row.action] }}</button></div>
+          <div v-if="row.action" class="bar"><button :disabled="busy || (readOnly && row.action!=='open' && row.action!=='paid' && row.action!=='free')" @click="start(row)">{{ row.action==='paid'?'核对凭证':verbs[row.action] }}</button></div>
         </div>
         <button v-if="more" :disabled="busy" @click="load(true)">{{error?'重试加载':'加载更多'}}</button>
         <div v-else-if="!busy" class="desc">{{ rows.length?'已显示全部':'暂无记录' }}</div>

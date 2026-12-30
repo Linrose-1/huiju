@@ -7,7 +7,7 @@ import AdmissionPanel from './AdmissionPanel.vue'
 import { api as client,errorMessage as message } from '@/services/api'
 import type { OfficeTypes } from '@/services/api/types'
 import type { BoardSelection } from './work-menu'
-const props=defineProps<{group:string;chair:boolean;permissions:string[];bottom:number}>()
+const props=defineProps<{readOnly?:boolean; group:string;chair:boolean;permissions:string[];bottom:number}>()
 const emit=defineEmits<{picking:[value:boolean];review:[section:string]}>()
 type Input=OfficeTypes['BoardInput']
 type View=OfficeTypes['BoardResult']
@@ -187,8 +187,23 @@ onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
     <view v-if="!tabs.length" class="hint">暂未分配可查看的看板模块。</view>
     <template v-else-if="task">
       <button class="board-btn back" @click="load()">‹ 返回看板并刷新</button>
-      <AdmissionPanel v-if="task==='members.join'" :group="group" :bottom="bottom" />
-      <WorkPanel v-else :group="group" :permissions="permissions" @picking="emit('picking',$event)" @review="handleTask" :initial="task" :upcoming="task==='activity.list'" :bottom="bottom" />
+      <AdmissionPanel
+        v-if="task==='members.join'"
+        :read-only="readOnly"
+        :group="group"
+        :bottom="bottom"
+      />
+      <WorkPanel
+        v-else
+        :read-only="readOnly"
+        :group="group"
+        :permissions="permissions"
+        :initial="task"
+        :upcoming="task==='activity.list'"
+        :bottom="bottom"
+        @picking="emit('picking',$event)"
+        @review="handleTask"
+      />
     </template>
     <template v-else>
       <view v-if="!main && !detail" class="topics">

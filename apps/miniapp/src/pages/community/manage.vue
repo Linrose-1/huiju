@@ -80,7 +80,7 @@ function switchGroup(){
     fail:()=>{releaseSwitch();uni.showToast({title:'页面打开失败，请重试',icon:'none'})}})
 }
 function roleName(row:Row){
-  return row.permissions.length===1 && row.permissions[0]==='members.title'?'仅可设置会员职务':
+  return row.permissions.length===1 && row.permissions[0]==='members.title'?(row.restriction?'会员职务管理':'仅可设置会员职务'):
     (row.owner?'负责人 · ':'')+roles[row.role]
 }
 let generation = 0, epoch = -1, last = '', offset = 0, picking = false, checking = false
@@ -135,7 +135,7 @@ function clearOffice() {
 }
 function select(row: Row) {
   if (panel.value === 'board') {
-    const next = JSON.stringify([session.epoch,session.member?.id,row.communityId,row.role,row.owner,row.revision,row.permissions])
+    const next = JSON.stringify([session.epoch,session.member?.id,row.communityId,row.role,row.owner,row.revision,row.permissions,row.restriction])
     if (next !== boardScope) boardReturn.value = undefined
     boardScope = next
   }
@@ -231,7 +231,7 @@ async function pick(next: Row) {
       }else navigate(routes.communityManagement+'?group='+encodeURIComponent(next.communityId),true)
       return
     }
-    select(Object.assign(next, state))
+    select(Object.assign(next, state, { restriction: state.restriction }))
     uni.pageScrollTo({scrollTop:0, duration:0})
   } catch (e) {
     if (id === generation) {
@@ -244,7 +244,7 @@ async function pick(next: Row) {
 }
 async function groupEntry() {
   const row = selected.value, id = generation
-  if (!row?.permissions.length || busy.value || epoch !== session.epoch) return
+  if (row?.restriction || !row?.permissions.length || busy.value || epoch !== session.epoch) return
   if (row.joined) { navigate(routes.joinGroup + '?id=' + encodeURIComponent(row.communityId) + '&invite=1'); return }
   busy.value = true
   try {
@@ -291,6 +291,12 @@ async function checkRights() {
   try {
     const state = await api.officeAccess(row.communityId)
     if (version !== rightsVersion || selected.value !== row || epoch !== session.epoch) return false
+    if (state.restriction?.status !== row.restriction?.status || state.restriction?.until !== row.restriction?.until ||
+        state.restriction?.cause !== row.restriction?.cause) {
+      changed.value = '「' + row.name + '」的服务状态已更新'
+      await load()
+      return false
+    }
     if (state.revision !== row.revision || state.owner !== row.owner || state.role !== row.role ||
         state.permissions.join(',')!==row.permissions.join(',')) {
       changed.value = '「' + row.name + '」的管理权限已变更，已更新可用功能'
@@ -386,7 +392,7 @@ onUnload(() => { visible = false; boardReturn.value = undefined; releaseSwitch()
         <button v-for="row in rows" :key="row.communityId" class="jump" :disabled="busy" @click="pick(row)">
           <view class="main">
             <view class="strong">{{row.name}}</view>
-            <view class="sub">{{roleName(row)}}</view>
+            <view class="sub">{{ roleName(row) }}{{ row.restriction ? ' · '+row.restriction.status : '' }}</view>
           </view>
           <image v-if="selected?.communityId===row.communityId" class="icon" src="/static/self-ui/check.png"/>
           <image v-else class="arrow" src="/static/self-ui/right.png"/>
@@ -405,7 +411,7 @@ onUnload(() => { visible = false; boardReturn.value = undefined; releaseSwitch()
       <view class="inner line">
         <button class="link cluster" @click="switchGroup">切换社群<image class="arrow" src="/static/self-ui/switch.png"/></button>
         <button class="link" :disabled="busy" @click="open('computer')">电脑端管理</button>
-        <button class="link" :disabled="busy" @click="groupEntry">{{selected.joined?'邀请成员':'加入或邀请成员'}}</button>
+        <button class="link" :disabled="busy || !!selected.restriction" @click="groupEntry">{{selected.joined?'邀请成员':'加入或邀请成员'}}</button>
       </view>
       <OfficeContent :row="selected" panel="titles" target="" section="" :bottom="bottom" tab="" search="" qualification="" @open="open"/>
     </template>

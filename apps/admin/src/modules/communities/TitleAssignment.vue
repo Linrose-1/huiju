@@ -45,10 +45,10 @@ function selected(row:Person) {
   return picked.value.some(person=>person.memberId===row.memberId)
 }
 function choose(row:Person) {
-  if (!waiting.value) picked.value=toggleTarget(picked.value,row)
+  if (!props.readOnly && !waiting.value) picked.value=toggleTarget(picked.value,row)
 }
 function start(people:Person[]) {
-  if (waiting.value || !people.length || saving.value) return
+  if (props.readOnly || waiting.value || !people.length || saving.value) return
   globalThis.clearTimeout(delay)
   notice.value=''
   editing.value=[...people]
@@ -75,7 +75,7 @@ onMounted(()=>load())
         <DeskIcon name="search" />
         <input v-model="search" aria-label="搜索姓名或会员编号" type="search" maxlength="60" placeholder="搜索姓名或会员编号" @keydown.enter.prevent="find">
       </label>
-      <button class="td-btn primary" :disabled="waiting || !picked.length" @click="start(picked)">
+      <button class="td-btn primary" :disabled="readOnly || waiting || !picked.length" @click="start(picked)">
         批量设置{{ picked.length?'（'+picked.length+'）':'' }}
       </button>
     </div>
@@ -93,13 +93,13 @@ onMounted(()=>load())
           <tr v-for="person in data.items" :key="person.memberId" :class="{picked:selected(person)}" @click="choose(person)">
             <td>
               <input type="checkbox" :aria-label="'选择'+person.name+' '+person.number" :checked="selected(person)"
-                :disabled="waiting || (picked.length>=assignmentLimit && !selected(person))" @click.stop @change="choose(person)">
+                :disabled="readOnly || waiting || (picked.length>=assignmentLimit && !selected(person))" @click.stop @change="choose(person)">
             </td>
             <td><div class="td-person"><span class="td-avatar">{{ Array.from(person.name)[0] }}</span><b>{{ person.name }}</b></div></td>
             <td>{{ person.number }}</td>
             <td>{{ person.titles[0]?.name || '未设置' }}</td>
             <td>{{ person.titles.slice(1).map(t=>t.name).join('、') || '—' }}</td>
-            <td><button :disabled="waiting" class="desk-link" @click.stop="start([person])">设置职务</button></td>
+            <td><button :disabled="readOnly || waiting" class="desk-link" @click.stop="start([person])">设置职务</button></td>
           </tr>
         </tbody>
       </table>

@@ -41,12 +41,12 @@ const consequence = computed(() => {
 </script>
 
 <template>
-  <el-drawer v-if="ready" :model-value="true" :with-header="false" :title="editing?'调整权限':'设置管理员权限'"
+  <el-drawer v-if="ready" :model-value="true" :with-header="false" :title="readOnly?'查看权限':editing?'调整权限':'设置管理员权限'"
     class="grant-drawer" modal-class="grant-screen" size="min(720px,100%)" :close-on-click-modal="!busy && !preview"
     :close-on-press-escape="!busy && !preview" @close="emit('close')">
     <div class="grant-editor">
       <header>
-        <h2>{{ editing?'调整权限':'设置管理员权限' }}</h2>
+        <h2>{{ readOnly?'查看权限':editing?'调整权限':'设置管理员权限' }}</h2>
         <button class="desk-link" type="button" aria-label="关闭权限设置" :disabled="busy" @click="emit('close')">
           <DeskIcon name="close"/>
         </button>
@@ -66,7 +66,8 @@ const consequence = computed(() => {
             <button v-for="(label,role) in grantRoles" :key="role" type="button" :disabled="locked"
               :aria-pressed="form.role===role" @click="select(role)">{{ label }}</button>
           </div>
-          <small v-if="editing">更换角色后须重新勾选权限。</small>
+          <small v-if="readOnly">保留期内仅可查看已授权的功能。</small>
+          <small v-else-if="editing">更换角色后须重新勾选权限。</small>
           <small v-else-if="form.role==='assistant'">默认无权限，可逐项勾选。</small>
           <small v-else>默认预选 {{ preset.length }} 项常规权限，可调整。</small>
         </div>
@@ -103,12 +104,18 @@ const consequence = computed(() => {
         <button v-if="needsReload" class="desk-link" type="button" @click="emit('stale')">刷新名单</button>
       </div>
       <footer>
-        <div v-if="editing">
+        <div v-if="editing && !readOnly">
           <button type="button" class="desk-link" :disabled="locked" @click="ask('clear')">清空权限</button>
           <button type="button" class="desk-link" :disabled="locked" @click="ask('remove')">解除任命</button>
         </div>
-        <button type="button" class="grant-btn" :disabled="busy" @click="emit('close')">取消</button>
-        <button type="button" class="grant-btn primary" :disabled="locked" @click="ask(editing?'edit':'appoint')">
+        <button type="button" class="grant-btn" :disabled="busy" @click="emit('close')">{{ readOnly ? '关闭' : '取消' }}</button>
+        <button
+          v-if="!readOnly"
+          type="button"
+          class="grant-btn primary"
+          :disabled="locked"
+          @click="ask(editing?'edit':'appoint')"
+        >
           {{ editing?'保存授权':'确认任命' }}
         </button>
       </footer>

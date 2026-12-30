@@ -1,7 +1,7 @@
 import { onScopeDispose, ref, shallowRef } from 'vue'
 import { officeApi, officeError, OfficeError, type OfficeTypes } from '../../services/office'
 
-export type DailyScope = { actor:string; group:string; name:string; permissions:string[]; token:string }
+export type DailyScope = { readOnly?:boolean; actor:string; group:string; name:string; permissions:string[]; token:string }
 export type DailyArea = 'activity'|'circle'|'fees'
 export type WorkQuery = Pick<OfficeTypes['WorkInput'],'section'|'activity'|'status'|'upcoming'>
 export type DailyRow = OfficeTypes['WorkRow']

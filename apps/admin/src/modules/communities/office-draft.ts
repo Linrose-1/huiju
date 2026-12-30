@@ -3,8 +3,13 @@ import { ElMessageBox } from 'element-plus'
 
 // Mount the form after checking access and loading the current record. Scope is
 // captured once so a late confirmation cannot write to the next person's form.
-export function useOfficeDraft<T>(owner:{actor:string;group:string},key:string,value:Ref<T>,context?:string) {
+export function useOfficeDraft<T>(owner:{actor:string;group:string;readOnly?:boolean},key:string,value:Ref<T>,context?:string) {
   const ready=ref(false), warning=ref('')
+  // A read-only viewer must see the saved record, not replace it with a draft or discard a pending edit.
+  if (owner.readOnly) {
+    ready.value = true
+    return { ready, warning, clear: () => {} }
+  }
   const storageKey=owner.actor && owner.group
     ? 'office-form-v1:'+JSON.stringify([owner.actor,owner.group,key]) : ''
   const initial=JSON.stringify(value.value)

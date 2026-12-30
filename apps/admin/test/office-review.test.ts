@@ -19,13 +19,32 @@ beforeEach(() => { vi.resetAllMocks() })
 afterEach(() => { scopes.splice(0).forEach(scope => scope.stop()) })
 
 function setup(permissions:string[], initial?:string, target?:string) {
-  const props = reactive({group:'south', actor:'secretary', token:'session', permissions, initial, target})
+  const props = reactive({readOnly:false,group:'south', actor:'secretary', token:'session', permissions, initial, target})
   const scope = effectScope(), emit = vi.fn()
   scopes.push(scope)
   return { q:scope.run(() => useReviewQueue(props, emit))!, props, emit, scope }
 }
 
 describe('community application review desk', () => {
+  it.each([join,free,paid])('keeps %s available for reading but refuses approval and rejection during retention',async section=>{
+    calls.joinQueue.mockResolvedValue({...empty,items:[request]})
+    calls.officeWork.mockResolvedValue(membership)
+    const {q,props}=setup([section],section)
+    await nextTick()
+    expect(q.selected.value?.id).toBe(section===join?'a':'b')
+    q.proofRead.value=true
+    q.decide(true)
+    const pending=q.confirm.value
+    expect(pending).toBeDefined()
+    props.readOnly=true
+    await q.submit(pending!)
+    expect(calls.officeAct).not.toHaveBeenCalled()
+    expect(calls.decideJoin).not.toHaveBeenCalled()
+    q.confirm.value=undefined
+    q.decide(false)
+    expect(q.confirm.value).toBeUndefined()
+    expect(q.canApprove.value).toBe(false)
+  })
   it.each([join,free,paid])('never offers a decision for a personal application in %s',async section=>{
     calls.joinQueue.mockResolvedValue({...empty,items:[{...request,ownApplication:true}]})
     calls.officeWork.mockResolvedValue({...membership,items:[{...item,ownApplication:true}]})

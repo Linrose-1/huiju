@@ -10,7 +10,7 @@ test('社群管理卡片不继承全局大面板高度，组件样式使用微�
   const source = path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
   const office = name => source('pages/community/' + name)
   const components = ['AdmissionPanel', 'AdminMemberPicker', 'ChairOverview', 'BoardPanel', 'ChairsPanel', 'DelegatePanel', 'PolicyPanel',
-    'SubscriptionPanel', 'TitleAssignment', 'WorkPanel'].map(name => office(name + '.vue'))
+    'ServiceNotice', 'OfficePeople', 'SubscriptionPanel', 'TitleAssignment', 'WorkPanel'].map(name => office(name + '.vue'))
   components.push(source('components/business/MemberTitles.vue'))
   const styles = [office('office.css'), ...components.map(file => file.split('<style scoped>')[1])]
   for (const style of styles) {
@@ -562,6 +562,121 @@ function office(api,options={},runtime={}) {
 }
 const officeSummary=(id,permissions=['board.entry','board.summary'])=>({
   communityId:id,name:'社群'+id,permissions,registered:false,joined:true,owner:false,role:'operator',revision:'a',operatingMode:'private',
+})
+test('服务状态改变不需要权限版本变化，返回时不沿用旧限制',async()=>{
+  const current=officeSummary('A')
+  const restricted={...current,restriction:{status:'保留期',cause:'整体退订',until:'2027-01-10'}}
+  let state=current
+  const api={offices:async()=>({items:[state],hasMore:false}),officeAccess:async()=>state}
+  const h=office(api,{group:'A'})
+  await h.lifecycle.show()
+  assert.equal(h.page.selected.value.restriction,undefined)
+  state=restricted
+  await h.page.checkRights()
+  assert.deepEqual(h.page.selected.value.restriction,restricted.restriction)
+  assert.match(h.page.changed.value,/服务状态/)
+  state=current
+  await h.page.pick(h.page.rows.value[0])
+  assert.equal(h.page.selected.value.restriction,undefined)
+  assert.equal(workMenu.canOpenPanel('plan','','',restricted),false)
+  assert.equal(workMenu.canOpenPanel('plan','','',{...restricted,role:'chair'}),true)
+  h.lifecycle.unload()
+})
+
+test('保留期与归档提示只为有订阅入口的会长显示办理操作，切换社群时不残留',()=>{
+  const restriction={status:'保留期',cause:'试用结束',until:'2027-04-16'}
+  const {page,props}=panel('ServiceNotice','restriction,archived,canManage',{},[],[],{
+    row:{role:'chair',permissions:['board.entry'],restriction},
+  })
+  assert.deepEqual(page.restriction.value,restriction)
+  assert.equal(page.archived.value,false)
+  assert.equal(page.canManage.value,true)
+  props.row.permissions=[]
+  assert.equal(page.canManage.value,false)
+  for(const role of ['operator','assistant']) {
+    props.row={role,permissions:['board.entry'],restriction}
+    assert.equal(page.canManage.value,false)
+  }
+  props.row={role:'chair',permissions:['board.entry'],restriction:{...restriction,status:'已归档'}}
+  assert.equal(page.archived.value,true)
+  props.row={role:'operator',permissions:['board.entry']}
+  assert.equal(page.restriction.value,undefined)
+  assert.equal(page.archived.value,false)
+})
+
+test('保留期直达编辑页不打开写入表单，职务历史和会员详情仍可读',()=>{
+  const restriction={status:'保留期',cause:'整体退订',until:'2027-04-16'}
+  const {page,props}=panel('OfficeContent','readOnly,unavailable,blockedEdit',{},[],[],{
+    row:{permissions:['members.title'],restriction},panel:'batch',
+  })
+  for (const [path,blocked] of [['batch',true],['edit',true],['titles',false],['person',false]]) {
+    props.panel=path
+    assert.equal(page.readOnly.value,true)
+    assert.equal(page.blockedEdit.value,blocked)
+    assert.equal(page.unavailable.value,false)
+  }
+  props.row.restriction.status='已归档'
+  assert.equal(page.unavailable.value,true)
+  props.panel='plan'
+  assert.equal(page.unavailable.value,false)
+  props.panel='edit'
+  props.row.restriction=undefined
+  assert.equal(page.readOnly.value,false)
+  assert.equal(page.blockedEdit.value,false)
+})
+
+test('保留期管理员仍可核对授权，选角色、勾选、全选、清空和解除均不生效',async()=>{
+  const changes=[]
+  const {page,messages,dispose}=panel('DelegatePanel','role,checked,edit,select,toggle,batch,save',{
+    delegates:async()=>({catalog,items:[],hasMore:false}),
+    changeDelegate:async(...args)=>changes.push(args),
+  },[],[],{readOnly:true})
+  await vue.nextTick()
+  page.edit({...sample,role:'operator',revision:'granted',permissions:['members.list']})
+  page.select('assistant')
+  page.toggle('members.contact')
+  page.batch('会员',true)
+  page.batch('会员',false)
+  for(const action of ['edit','clear','remove']) await page.save(action)
+  assert.equal(page.role.value,'operator')
+  assert.deepEqual(page.checked.value,['members.list'])
+  assert.deepEqual([changes,messages],[[],[]])
+  dispose()
+})
+
+test('保留期保留凭证和名单查询，禁止审核、设置会费和处置内容',async()=>{
+  const requests=[]
+  const {page,messages,dispose}=panel('WorkPanel','start,submit,saveFee,pickImage,target,proof',{
+    officeAct:async()=>requests.push('act'),officeFee:async()=>requests.push('fee'),
+    officeProof:async()=>{requests.push('proof');return {image:'receipt'}},
+  },['circle.moderate','fees.review','fees.settings'],[true],{readOnly:true})
+  await page.start({id:'post',cells:['帖子'],action:'removePost'})
+  assert.equal(page.target.value,undefined)
+  await page.start({id:'payment',cells:['王女士'],action:'paid'})
+  assert.equal(page.proof.value,'receipt')
+  await page.submit()
+  await page.saveFee()
+  await page.pickImage()
+  assert.deepEqual(requests,['proof'])
+  assert.deepEqual(messages,[])
+  dispose()
+})
+
+test('保留期只读运营设置时保留未提交草稿，不触发恢复确认',async()=>{
+  const calls=[]
+  const original={version:1,mode:'private',join:'default',invite:'default',circleName:''}
+  const {page,messages,dispose}=panel('PolicyPanel','load,form,save',{
+    policy:async()=>({...original}),savePolicy:async()=>calls.push('save'),
+  },[],[],{readOnly:true},{session:{member:{id:'owner'}},storage:{
+    getStorageSync(){calls.push('read');return JSON.stringify({...original,join:'review'})},
+    setStorageSync(){calls.push('write')},removeStorageSync(){calls.push('clear')},
+  }})
+  await page.load()
+  await page.save()
+  assert.deepEqual(page.form.value,original)
+  assert.deepEqual(calls,[])
+  assert.deepEqual(messages,[])
+  dispose()
 })
 test('看板审核返回仅恢复本页选择，按最新权限和原周期重新取数',async()=>{
   const row={...officeSummary('A',['board.entry','board.summary','board.tasks','members.join','members.free','fees.review']),role:'chair'}

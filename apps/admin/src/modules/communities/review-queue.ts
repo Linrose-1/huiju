@@ -15,6 +15,7 @@ export type Decision = {
   applicant: Applicant; kind: Kind; label: string; approve: boolean
 }
 type Scope = {
+  readOnly?: boolean
   group: string; token: string; permissions: string[]; actor: string; initial?: string; target?: string
 }
 type Events = {
@@ -48,7 +49,7 @@ export function useReviewQueue(props: Scope, emit: Events) {
   const full = computed(() => seatsFull.value && !selected.value?.alreadyRegistered)
   const proof = ref(''), proofBusy = ref(false), proofRead = ref(false)
   const confirm = ref<Decision>()
-  const canApprove = computed(() => !!selected.value && !selected.value.ownApplication && !full.value && (!paid.value || proofRead.value))
+  const canApprove = computed(() => !props.readOnly && !!selected.value && !selected.value.ownApplication && !full.value && (!paid.value || proofRead.value))
   let generation = 0, offset = 0, proofRequest = 0
   onScopeDispose(() => { generation++; proofRequest++ })
 
@@ -156,14 +157,14 @@ export function useReviewQueue(props: Scope, emit: Events) {
   }
 
   function decide(approve: boolean) {
-    if (!current.value || !selected.value || selected.value.ownApplication || saving.value || proofBusy.value || proof.value || confirm.value ||
+    if (props.readOnly || !current.value || !selected.value || selected.value.ownApplication || saving.value || proofBusy.value || proof.value || confirm.value ||
       (approve ? !canApprove.value : selected.value.alreadyRegistered)) return
     problem.value = notice.value = ''
     confirm.value = { applicant:selected.value, kind:current.value.key, label:current.value.label, approve }
   }
 
   async function submit(decision: Decision, reason = '', clear?: () => void) {
-    if (saving.value || confirm.value !== decision || decision.kind !== current.value?.key ||
+    if (props.readOnly || saving.value || confirm.value !== decision || decision.kind !== current.value?.key ||
         selected.value !== decision.applicant || decision.applicant.ownApplication || (decision.approve && !canApprove.value)) return
     const { applicant, approve } = decision
     const rejection = !approve && !joined.value

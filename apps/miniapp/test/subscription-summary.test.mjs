@@ -51,6 +51,21 @@ function panel(t, data) {
   }
 }
 
+test('过期套餐标清上期，宽限期、有效期和待生效的下期各自显示', t => {
+  const current = { id:'first', name:'基础档', months:1, start:'2026-11-11', end:'2026-12-10', base:100, extra:0 }
+  const p = panel(t, { status:'保留期', current, until:'2027-06-15' })
+  assert.match(p.text(), /上期 · 基础档/)
+  assert.doesNotMatch(p.text(), /本期 · 基础档/)
+  p.ctx.data.status = '已归档'
+  assert.match(p.text(), /上期 · 基础档/)
+  p.ctx.data.until = undefined
+  p.ctx.data.status = '续费宽限'
+  assert.match(p.text(), /到期套餐 · 基础档/)
+  p.ctx.data.status = '生效中'
+  p.ctx.data.next = { ...current, id:'second', name:'成长档' }
+  assert.match(p.text(), /本期 · 基础档.*下期 · 待生效 · 成长档/)
+})
+
 const base = { paid: 20000, remaining: 19, duration: 31, amount: 12258, order: 'order-first', channel: 'manual', explanation: '套餐按付费日折算' }
 const addon = { paid: 1200, remaining: 5, duration: 15, amount: 400, order: 'order-second', channel: 'bank', explanation: '按增购服务期折算' }
 

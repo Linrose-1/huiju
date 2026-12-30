@@ -4,7 +4,7 @@ import { api as client, errorMessage as message } from '@/services/api'
 import type { OfficeTypes } from '@/services/api/types'
 import { useSessionStore } from '@/stores/session'
 import { tabs, workMenu } from './work-menu'
-const props = defineProps<{area?:string;group:string;permissions:string[];bottom:number;initial?:string;upcoming?:boolean;analysis?:boolean}>()
+const props = defineProps<{readOnly?:boolean; area?:string;group:string;permissions:string[];bottom:number;initial?:string;upcoming?:boolean;analysis?:boolean}>()
 const session=useSessionStore()
 async function confirmAction(title:string,content:string) {
   return (await uni.showModal({title,content,confirmText:'确认',cancelText:'取消'})).confirm
@@ -86,11 +86,15 @@ function choose(next:Section,id?:string) {
   section.value=next; activity.value=id; notice.value=''
   void load()
 }
+function canInspect(row:Row) {
+  return row.action==='open' || row.action==='paid' || row.action==='free'
+}
 async function start(row:Row) {
   if (!active || busy.value || !row.action) return
   if (row.action==='free' && !props.permissions.includes('members.free')) return
   if (row.action==='paid' && !props.permissions.includes('fees.review')) return
   if (row.action==='open') return choose('registrations',row.id)
+  if (props.readOnly && !canInspect(row)) return
   close(); notice.value=''; target.value=row
   if (row.action!=='paid') return
   const turn=revision.value
@@ -117,11 +121,12 @@ function proofRendered(turn:number|string, success:boolean) {
   }
 }
 function setRejecting(value:boolean) {
-  if (busy.value || !reviewing.value || !canDecide.value) return
+  if (props.readOnly || busy.value || !reviewing.value || !canDecide.value) return
   rejecting.value=value
   reason.value=error.value=''
 }
 async function submit() {
+  if (props.readOnly) return
   const row=target.value
   if (!active || !row?.action || row.action==='open' || busy.value || !canDecide.value) return
   const reject=reviewing.value && rejecting.value
@@ -146,6 +151,7 @@ async function submit() {
   await load()
 }
 async function saveFee() {
+  if (props.readOnly) return
   if (busy.value) return
   if (paid.value && (!/^\d{1,8}(\.\d{1,2})?$/.test(amount.value) || Number(amount.value)<=0)) {error.value='请输入正确的收费金额';return}
   const input:Fee={mode:paid.value?'paid':'free',amountCents:paid.value?Math.round(Number(amount.value)*100):0,
@@ -166,6 +172,7 @@ function useQr(base64:string) {
 }
 const emit=defineEmits<{picking:[value:boolean];review:[section:string]}>()
 async function pickImage() {
+  if (props.readOnly) return
   if (busy.value) return
   busy.value=true; emit('picking',true)
   try {
@@ -211,32 +218,69 @@ if (props.initial) {
           @load="onProofImage($event,true)" @error="onProofImage($event,false)" />
         <view v-if="proof && !proofReady" class="desc">正在显示缴费凭证…</view>
         <view v-if="rejecting" class="note">不通过原因将展示给申请人，请说明需要补充或修改的内容。{{target.action==='paid'?'此操作不会退款。':''}}</view>
-        <textarea class="office-textarea" v-if="needReason" v-model="reason" :disabled="busy"
+        <textarea class="office-textarea" v-if="needReason" v-model="reason" :disabled="readOnly || busy"
           :placeholder="rejecting?'填写不通过原因（1 至 500 字）':'填写处理原因'" :maxlength="500" />
         <view class="bar">
-          <template v-if="canDecide">
-            <button class="office-btn primary" :disabled="busy" @click="submit">{{ rejecting?'确认不通过':verbs[target.action] }}</button>
-            <button v-if="reviewing" class="office-btn" :disabled="busy" @click="setRejecting(!rejecting)">{{ rejecting?'取消不通过':'不通过' }}</button>
+          <template v-if="canDecide && !readOnly">
+            <button class="office-btn primary" :disabled="readOnly || busy" @click="submit">{{ rejecting?'确认不通过':verbs[target.action] }}</button>
+            <button v-if="reviewing" class="office-btn" :disabled="readOnly || busy" @click="setRejecting(!rejecting)">{{ rejecting?'取消不通过':'不通过' }}</button>
           </template>
-          <button class="office-btn" v-else-if="!proof" :disabled="busy" @click="start(target)">重新加载凭证</button>
+          <button
+            v-else-if="target.action==='paid' && !proof"
+            class="office-btn"
+            :disabled="busy"
+            @click="start(target)"
+          >
+            重新加载凭证
+          </button>
           <button class="office-btn" :disabled="busy" @click="close">返回列表</button>
         </view>
       </view>
+      <view v-else-if="section==='fees.settings' && ready && readOnly">
+        <view>{{ !version ? '暂未设置入会方式' : paid ? '收费入会' : '免费入会' }}</view>
+        <template v-if="paid">
+          <view>每人会费 {{ amount }} 元</view>
+          <view v-if="instructions" class="fee-instructions">
+            线下收款说明 · {{ instructions }}
+          </view>
+          <image
+            v-if="qr"
+            mode="widthFix"
+            :src="qr"
+            class="picture"
+          />
+        </template>
+        <view class="desc">重新开通后可调整会费和收款设置。</view>
+      </view>
       <view v-else-if="section==='fees.settings' && ready">
         <view class="bar">
-          <button class="office-btn" :disabled="busy" :class="{primary:!paid}" @click="paid=false">免费入会</button>
-          <button class="office-btn" :disabled="busy" :class="{primary:paid}" @click="paid=true">收费入会</button>
+          <button
+            class="office-btn"
+            :disabled="readOnly || busy"
+            :class="{primary:!paid}"
+            @click="paid=false"
+          >
+            免费入会
+          </button>
+          <button
+            class="office-btn"
+            :disabled="readOnly || busy"
+            :class="{primary:paid}"
+            @click="paid=true"
+          >
+            收费入会
+          </button>
         </view>
         <template v-if="paid">
           <view>每人会费（元）</view>
-          <input class="office-input" v-model="amount" placeholder="请输入金额" :maxlength="11" />
+          <input class="office-input" v-model="amount" :disabled="readOnly" placeholder="请输入金额" :maxlength="11" />
           <view>线下收款说明</view>
-          <textarea class="office-textarea" v-model="instructions" placeholder="请填写缴费方式及核对说明" :maxlength="1000" />
+          <textarea class="office-textarea" v-model="instructions" :disabled="readOnly" placeholder="请填写缴费方式及核对说明" :maxlength="1000" />
           <view>收款码</view>
           <image mode="widthFix" v-if="qr" :src="qr" class="picture" />
-          <button class="office-btn" :disabled="busy" @click="pickImage">选择收款码</button>
+          <button class="office-btn" :disabled="readOnly || busy" @click="pickImage">选择收款码</button>
         </template>
-        <view class="bar"><button :disabled="busy" class="office-btn primary" @click="saveFee">保存会费设置</button></view>
+        <view class="bar"><button :disabled="readOnly || busy" class="office-btn primary" @click="saveFee">保存会费设置</button></view>
       </view>
       <template v-else-if="ready">
         <view v-for="row in rows" :key="row.id" class="entry">
@@ -250,7 +294,18 @@ if (props.initial) {
               <view v-else-if="!rosterDetail || (index!==1 && index!==2)"><text class="desc">{{ columns[index] }} · </text>{{ value }}</view>
             </template>
           </view>
-          <view v-if="row.action" class="bar"><button class="office-btn" :disabled="busy" @click="start(row)">{{ row.action==='paid'?'核对凭证':row.action==='free'?'审核申请':verbs[row.action] }}</button></view>
+          <view
+            v-if="row.action && (!readOnly || canInspect(row))"
+            class="bar"
+          >
+            <button
+              class="office-btn"
+              :disabled="busy"
+              @click="start(row)"
+            >
+              {{ row.action==='paid' ? (readOnly?'查看凭证':'核对凭证') : row.action==='free' ? (readOnly?'查看申请':'审核申请') : verbs[row.action] }}
+            </button>
+          </view>
         </view>
         <button class="office-btn" v-if="more" :disabled="busy" @click="load(true)">{{error?'重试加载':'加载更多'}}</button>
         <view v-else-if="!busy" class="desc">{{ rows.length?'已显示全部':area==='会费'?'暂无收费入会申请':'暂无记录' }}</view>
@@ -277,6 +332,7 @@ if (props.initial) {
 .office-card .office-btn.primary { background: #15533f; color: #fff }
 .area { font-weight: 600; min-width: 100rpx }
 .grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(380rpx,1fr)); gap: 12rpx }
+.fee-instructions { white-space: pre-wrap; overflow-wrap: anywhere }
 .picture { display: block; width: 100%; margin: 24rpx 0 }
 .office-card .office-textarea { display: block; width: 100%; box-sizing: border-box; min-height: 180rpx; margin: 20rpx 0 }
 </style>

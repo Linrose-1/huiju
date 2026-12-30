@@ -10,7 +10,7 @@ import TitleRules from './TitleRules.vue'
 const props = defineProps<TitleScope & {view:'catalog'|'settings'|'history'}>()
 const emit = defineEmits<{ denied:[status:number];busy:[value:boolean] }>()
 const client = officeApi(props.token)
-const scope = {group:props.group,actor:props.actor,token:props.token,name:props.name}
+const scope = {readOnly:props.readOnly,group:props.group,actor:props.actor,token:props.token,name:props.name}
 const editing = ref<OfficeTypes['TitleItem']>()
 const notice = ref(''), saving = ref(false)
 const {data,page,busy,error,load,retry} = useTitlePages(
@@ -21,7 +21,7 @@ const {data,page,busy,error,load,retry} = useTitlePages(
 )
 watch(()=>busy.value || saving.value, value=>emit('busy',value))
 function start(item?:OfficeTypes['TitleItem']) {
-  if (busy.value || saving.value) return
+  if (props.readOnly || busy.value || saving.value) return
   notice.value=''
   editing.value = item ?? {id:'',name:'',sort:100,active:true}
 }
@@ -67,7 +67,7 @@ onMounted(()=>load())
     <template v-else>
       <div class="td-bar">
         <div class="td-meta"><h2>本群职务</h2><span>排序数字越小越靠前，不影响会员主职。</span></div>
-        <button class="td-btn primary" :disabled="busy" @click="start()"><DeskIcon name="plus" />新增职务</button>
+        <button class="td-btn primary" :disabled="readOnly || busy" @click="start()"><DeskIcon name="plus" />新增职务</button>
       </div>
       <div class="td-scroll">
         <table class="td-table td-catalog" aria-label="本群职务" :aria-busy="busy">
@@ -81,7 +81,7 @@ onMounted(()=>load())
               <td><span class="td-tag" :class="{off:!row.active}">{{ row.active?'已启用':'已停用' }}</span></td>
               <td>{{ data.settings.automatic && data.settings.defaultId===row.id?'入会默认':'—' }}</td>
               <td>
-                <button class="desk-link" :aria-label="'编辑'+row.name" :disabled="busy" @click.stop="start(row)">编辑<DeskIcon name="right" /></button>
+                <button class="desk-link" :aria-label="'编辑'+row.name" :disabled="readOnly || busy" @click.stop="start(row)">编辑<DeskIcon name="right" /></button>
               </td>
             </tr>
           </tbody>

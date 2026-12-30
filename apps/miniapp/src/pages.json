@@ -19,8 +19,6 @@
       }
     },
     { "path": "pages/activity/share", "style": { "navigationBarTitleText": "分享活动" } },
-    { "path": "pages/advertising/introduction", "style": { "navigationBarTitleText": "项目介绍", "enablePullDownRefresh": true } },
-    { "path": "pages/publication/review", "style": { "navigationBarTitleText": "发布审核", "enablePullDownRefresh": true } },
     {
       "path": "pages/activity/people",
       "style": { "navigationBarTitleText": "活动名单", "enablePullDownRefresh": true }
@@ -84,25 +82,6 @@
       "style": {
         "enablePullDownRefresh": true,
         "navigationBarTitleText": "评论与点评"
-      }
-    },
-    {
-      "path": "pages/registration/form",
-      "style": {
-        "navigationBarTitleText": "报名表"
-      }
-    },
-    {
-      "path": "pages/registration/detail",
-      "style": {
-        "navigationBarTitleText": "我的报名详情"
-      }
-    },
-    {
-      "path": "pages/registration/index",
-      "style": {
-        "navigationBarTitleText": "我的活动",
-        "enablePullDownRefresh": true
       }
     },
     {
@@ -221,6 +200,26 @@
     }
   ],
   "subPackages": [
+    {
+      "root": "pages/registration",
+      "pages": [
+        {"path": "form", "style": {"navigationBarTitleText": "报名表"}},
+        {"path": "detail", "style": {"navigationBarTitleText": "我的报名详情"}},
+        {"path": "index", "style": {"navigationBarTitleText": "我的活动", "enablePullDownRefresh": true}}
+      ]
+    },
+    {
+      "root": "pages/advertising",
+      "pages": [
+        {"path": "introduction", "style": {"navigationBarTitleText": "项目介绍", "enablePullDownRefresh": true}}
+      ]
+    },
+    {
+      "root": "pages/publication",
+      "pages": [
+        {"path": "review", "style": {"navigationBarTitleText": "发布审核", "enablePullDownRefresh": true}}
+      ]
+    },
     {
       "root": "pages/community",
       "pages": [

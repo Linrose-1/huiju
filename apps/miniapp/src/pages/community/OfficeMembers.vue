@@ -4,7 +4,7 @@ import {api,errorMessage} from '@/services/api'
 import {memberMenu,tabs} from './work-menu'
 import OfficePeople from './OfficePeople.vue'
 
-const props=defineProps<{group:string;name:string;permissions:string[];bottom:number;tab:string;search:string;qualification:string}>()
+const props=defineProps<{readOnly?:boolean; group:string;name:string;permissions:string[];bottom:number;tab:string;search:string;qualification:string}>()
 const emit=defineEmits<{
   open:[panel:string,target?:string,section?:string]
   filter:[search:string,qualification:string]
@@ -73,8 +73,21 @@ onUnmounted(()=>{generation++;globalThis.clearInterval(timer)})
       <view v-if="!permissions.includes('members.list')&&!permissions.includes('members.profile')&&options.length>1" class="row alternatives">
         <button v-for="op in options" :key="op.key" class="link" :class="{chosen:op.key===selected}" @click="action=op.key">{{op.label}}</button>
       </view>
-      <OfficePeople :key="selected" :mode="active" :group="group" :name="name" :permissions="permissions" :bottom="bottom"
-        :section="selected" target="" :search="search" :qualification="qualification" @open="open" @filter="filter"/>
+      <OfficePeople
+        :key="selected"
+        :read-only="readOnly"
+        :mode="active"
+        :group="group"
+        :name="name"
+        :permissions="permissions"
+        :bottom="bottom"
+        :section="selected"
+        target=""
+        :search="search"
+        :qualification="qualification"
+        @open="open"
+        @filter="filter"
+      />
     </template>
     <view v-else class="inner">
       <view class="warn" v-if="error">{{error}}<button class="link" @click="load">重试</button></view>

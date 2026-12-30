@@ -6,13 +6,13 @@ import TitleAssignment from './TitleAssignment.vue'
 import TitleSettingsPanel from './TitleSettingsPanel.vue'
 import './title-desk.css'
 
-const props = defineProps<{ group:string; token:string; actor:string; name:string; permissions:string[]; chair:boolean }>()
+const props = defineProps<{ readOnly?:boolean; group:string; token:string; actor:string; name:string; permissions:string[]; chair:boolean }>()
 const emit = defineEmits<{ denied:[status:number] }>()
 const tabs = computed(()=>titleTabs(props.chair,props.permissions))
 const selected = ref(tabs.value[0]?.key)
 const current = computed(()=>tabs.value.find(tab=>tab.key===selected.value) ?? tabs.value[0])
 const revision = ref(0)
-const scope = computed(()=>({group:props.group,token:props.token,actor:props.actor,name:props.name}))
+const scope = computed(()=>({readOnly:props.readOnly,group:props.group,token:props.token,actor:props.actor,name:props.name}))
 const busy = ref(false)
 function select(key:typeof selected.value) {
   if (key!==current.value?.key) {

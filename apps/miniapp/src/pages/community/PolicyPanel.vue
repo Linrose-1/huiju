@@ -4,7 +4,7 @@ import { api, errorMessage } from '@/services/api'
 import { API_BASE_URL } from '@/services/api/environment'
 import type { Policy } from '@/services/api/types'
 import { useSessionStore } from '@/stores/session'
-const props = defineProps<{ group: string }>()
+const props = defineProps<{readOnly?:boolean;  group: string }>()
 const session = useSessionStore()
 const ask = (content: string, restore = false) => new Promise<boolean | undefined>(resolve => uni.showModal({
   title:'请确认',content,confirmText:restore?'恢复':'确定',cancelText:restore?'放弃':'取消',
@@ -56,7 +56,7 @@ async function load() {
     if (!alive || id !== revision || owner !== session.member?.id) return
     base = current
     form.value = {...base}
-    if (owner && API_BASE_URL) draftKey = ['huiju:office-policy',API_BASE_URL,owner,props.group,current.version].join(':')
+    if (!props.readOnly && owner && API_BASE_URL) draftKey = ['huiju:office-policy',API_BASE_URL,owner,props.group,current.version].join(':')
     let draft: Policy | null
     try { draft = JSON.parse((draftKey && storage.getItem(draftKey)) || 'null') as Policy | null } catch { draft = null }
     if (draft && draft.version === current.version && typeof draft.circleName === 'string' && changed(draft)
@@ -74,7 +74,7 @@ async function load() {
   finally { if (id === revision) busy.value = false }
 }
 async function save() {
-  if (busy.value || !form.value) return
+  if (props.readOnly || busy.value || !form.value) return
   const group = props.group, id = revision
   const input = {...form.value, circleName:form.value.circleName.trim()}
   busy.value = true
@@ -99,21 +99,26 @@ onMounted(load)
     <view class="title">运营设置</view>
     <template v-if="form">
       <view class="label">运营模式</view>
-      <picker :range="options.mode" range-key="label" :value="index.mode" :disabled="busy" @change="form.mode = options.mode[Number($event.detail.value)].value">
+      <picker :range="options.mode" range-key="label" :value="index.mode" :disabled="readOnly || busy" @change="form.mode = options.mode[Number($event.detail.value)].value">
         <view class="field">{{ options.mode[index.mode].label }} ﹀</view>
       </picker>
       <view class="label">加入方式</view>
-      <picker :range="options.join" range-key="label" :value="index.join" :disabled="busy" @change="form.join = options.join[Number($event.detail.value)].value">
+      <picker :range="options.join" range-key="label" :value="index.join" :disabled="readOnly || busy" @change="form.join = options.join[Number($event.detail.value)].value">
         <view class="field">{{ options.join[index.join].label }} ﹀</view>
       </picker>
       <view class="label">邀请权限</view>
-      <picker :range="options.invite" range-key="label" :value="index.invite" :disabled="busy" @change="form.invite = options.invite[Number($event.detail.value)].value">
+      <picker :range="options.invite" range-key="label" :value="index.invite" :disabled="readOnly || busy" @change="form.invite = options.invite[Number($event.detail.value)].value">
         <view class="field">{{ options.invite[index.invite].label }} ﹀</view>
       </picker>
       <view class="label">首页名称 · 留空跟随平台</view>
-      <input class="office-input" v-model="form.circleName" :disabled="busy" :maxlength="6" placeholder="三个汉字或最多六个英文字母" />
-      <view class="desc">{{ preview }}</view>
-      <button class="office-btn primary" :disabled="busy" @click="save">确认设置</button>
+      <input class="office-input" v-model="form.circleName" :disabled="readOnly || busy" :maxlength="6" placeholder="三个汉字或最多六个英文字母" />
+      <view
+        v-if="!readOnly"
+        class="desc"
+      >
+        {{ preview }}
+      </view>
+      <button class="office-btn primary" :disabled="readOnly || busy" @click="save">确认设置</button>
     </template>
     <view v-if="error" class="note" @click="load">{{ error }} · 重新加载</view>
   </view>

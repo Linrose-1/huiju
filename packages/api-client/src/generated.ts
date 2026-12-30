@@ -5891,7 +5891,20 @@ export interface components {
             version: string;
             qr?: components["schemas"]["AvatarInput"];
         };
+        OfficeRestrictionDto: {
+            /** @enum {string} */
+            status: "保留期" | "已归档";
+            /** @enum {string} */
+            cause: "整体退订" | "宽限结束" | "试用结束";
+            /**
+             * Format: date
+             * @description 按北京时间计算，含自助重新开通的最后一天
+             */
+            until: string;
+        };
         OfficeRightsDto: {
+            /** @description 业务只读或已归档，不改变原角色和权限 */
+            restriction?: components["schemas"]["OfficeRestrictionDto"];
             /** @enum {string} */
             role: "chair" | "operator" | "assistant";
             permissions: string[];
@@ -6048,6 +6061,8 @@ export interface components {
             accept: boolean;
         };
         OfficeSummaryDto: {
+            /** @description 业务只读或已归档，不改变原角色和权限 */
+            restriction?: components["schemas"]["OfficeRestrictionDto"];
             /** @enum {string} */
             role: "chair" | "operator" | "assistant";
             permissions: string[];
@@ -6086,6 +6101,8 @@ export interface components {
             password?: string;
         };
         HandoverDto: {
+            /** @description 该社群已停服，暂时不能办理交接 */
+            servicePaused?: boolean;
             id: string;
             communityId: string;
             community: string;

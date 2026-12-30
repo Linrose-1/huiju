@@ -4,13 +4,11 @@ import ChairSummary from './ChairSummary.vue'
 import OpsSummary from './OpsSummary.vue'
 import { boardTabs } from './office-menu'
 import DeskIcon from './DeskIcon.vue'
-import OfficeSubscription from './OfficeSubscription.vue'
-import DailyDesk from './DailyDesk.vue'
 import type { DailyArea } from './daily-work'
-import MemberDesk from './MemberDesk.vue'
+import { MemberDesk, DailyDesk, OfficeSubscription } from './office-views'
 import { officeApi,officeError as message,type OfficeTypes } from '../../services/office'
 import TableDownload from './TableDownload.vue'
-const props=defineProps<{group:string;chair:boolean;permissions:string[];token:string;actor:string;name:string}>()
+const props=defineProps<{readOnly?:boolean;group:string;chair:boolean;permissions:string[];token:string;actor:string;name:string}>()
 const emit=defineEmits<{navigate:[key:'ops'|'service']; denied:[status:number]; context:[key?:DailyArea|'members']}>()
 const compare=ref<'previous'|'annual'>('previous')
 const client=officeApi(props.token)
@@ -156,9 +154,19 @@ onMounted(()=>{void load();timer=globalThis.setInterval(pulse,5000)})
 onUnmounted(()=>{generation++;alive=false;globalThis.clearInterval(timer)})
 </script>
 <template>
-  <MemberDesk v-if="isPeople(task)" :group="group" :actor="actor" :token="token" :name="name" :permissions="permissions"
-    :initial="task" @back="back" @denied="emit('denied',$event)" />
-  <DailyDesk v-else-if="taskArea" :area="taskArea" :initial="task" :scope="{actor,group,permissions,token,name}"
+  <MemberDesk
+    v-if="isPeople(task)"
+    :read-only="readOnly"
+    :group="group"
+    :actor="actor"
+    :token="token"
+    :name="name"
+    :permissions="permissions"
+    :initial="task"
+    @back="back"
+    @denied="emit('denied',$event)"
+  />
+  <DailyDesk v-else-if="taskArea" :area="taskArea" :initial="task" :scope="{readOnly,actor,group,permissions,token,name}"
     @context="emit('context',$event)" @denied="emit('denied',$event)" @back="back"/>
   <div v-else class="board">
     <div class="board-head">

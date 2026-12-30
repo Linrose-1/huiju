@@ -59,6 +59,7 @@ async function load(append=false) {
   } finally { if (id===sequence) loading.value=false }
 }
 async function reply(row:Handover,action:Action) {
+  if (row.servicePaused) return
   if (locked.value || !canReply(row,action,Date.now())) return
   const id=sequence
   submitting.value=true
@@ -118,6 +119,9 @@ onScopeDispose(reset)
           <time :datetime="row.createdAt" :title="'发起于 '+date(row.createdAt)+'（北京时间）'">{{ date(row.createdAt).slice(0,10) }}</time>
           <p v-if="row.decision">审核意见&emsp;{{ row.decision }}</p>
         </template>
+        <p v-else-if="row.servicePaused">
+          社群服务已暂停，暂不能办理交接。
+        </p>
         <p v-else-if="row.state==='review'">接收人已确认，待平台复核通过后生效。发起时间 {{ date(row.createdAt) }}</p>
         <template v-else>
           <p>{{ row.recipient?'请在':'接收人须在' }} {{ date(row.expiresAt) }} 前确认（北京时间）</p>

@@ -7,6 +7,7 @@ import { adminSessions, members, adminAccounts } from '../database/schema/member
 import { adminCredentials } from '../database/schema/admin.js'
 import { communities, communityMembers } from '../database/schema/communities.js'
 import { permissionKeys } from './rights.js'
+import { officeRestrictions } from './opening-status.js'
 import { chairs, delegates, offices } from '../database/schema/community-office.js'
 import { loginTickets, officeBindings, officePasswords, officeSessions } from '../database/schema/community-login.js'
 import { fail, FlowDatabase } from '../flow/common.js'
@@ -78,8 +79,10 @@ export class OfficeAccount {
       .orderBy(desc(sql`${chairs.memberId} IS NOT NULL OR JSON_LENGTH(${delegates.permissions}) > 0`),
         desc(chairs.appointedAt),desc(delegates.appointedAt),offices.communityId)
       .limit(query.limit + 1).offset(query.offset)
-    return { ...(deskToken(header) ? {actorId:memberId} : {}), items: rows.slice(0, query.limit).map(({ ownerId, confirmed, registered, chairAt, role, revision, permissions, ...item }) =>
-      ({ ...item, role:role ?? 'chair', revision:revision ?? chairAt!.toISOString(), permissions:permissions ?? permissionKeys, owner: ownerId === memberId, joined: Boolean(registered || confirmed), registered: !!registered })), hasMore: rows.length > query.limit }
+    const visible = rows.slice(0, query.limit)
+    const restrictions = await officeRestrictions(this.database.db, visible.map(row => row.communityId))
+    return { ...(deskToken(header) ? {actorId:memberId} : {}), items: visible.map(({ ownerId, confirmed, registered, chairAt, role, revision, permissions, ...item }) =>
+      ({ ...item, restriction: restrictions.get(item.communityId), role:role ?? 'chair', revision:revision ?? chairAt!.toISOString(), permissions:permissions ?? permissionKeys, owner: ownerId === memberId, joined: Boolean(registered || confirmed), registered: !!registered })), hasMore: rows.length > query.limit }
   }
 
   async password(value: string, header?: string) {

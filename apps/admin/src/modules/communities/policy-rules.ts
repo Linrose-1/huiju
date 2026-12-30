@@ -3,7 +3,7 @@ import { officeApi, OfficeError, officeError, type OfficeTypes } from '../../ser
 import { useOfficeDraft } from './office-draft'
 
 export type Policy = OfficeTypes['PolicyDto']
-export type PolicyScope = { group: string; name: string; actor: string; token: string }
+export type PolicyScope = { readOnly?: boolean; group: string; name: string; actor: string; token: string }
 export const modes = { private:'独立私域', open:'开放运营' } as const
 export const joins = { default:'跟随模式', free:'自由加入', review:'审核加入', invitation:'仅限邀请' } as const
 export const invites = { default:'跟随模式', admins:'仅管理员', registered:'管理员和正式在册会员', members:'全体成员' } as const
@@ -50,7 +50,7 @@ export function usePolicyEditor(scope:PolicyScope,base:Policy,saved:(result:Poli
   const stale=computed(()=>!safeDraft(form.value,base))
   const changed=computed(()=>!stale.value && JSON.stringify(snapshot(form.value))!==JSON.stringify(snapshot(base)))
   const reviewed=ref<Policy>(), saving=ref(false), error=ref(''), blocked=ref(false), conflict=ref(false)
-  const enabled=computed(()=>ready.value && !saving.value && !blocked.value && !stale.value)
+  const enabled=computed(()=>!scope.readOnly && ready.value && !saving.value && !blocked.value && !stale.value)
   const canSave=computed(()=>enabled.value && changed.value && validHome(form.value.circleName))
   let active=true
   onScopeDispose(()=>{active=false})
@@ -61,7 +61,7 @@ export function usePolicyEditor(scope:PolicyScope,base:Policy,saved:(result:Poli
     reviewed.value=snapshot(form.value)
   }
   function discard() {
-    if (!active || !ready.value || saving.value || blocked.value) return
+    if (scope.readOnly || !active || !ready.value || saving.value || blocked.value) return
     reviewed.value=undefined
     form.value={...base}
     clear()

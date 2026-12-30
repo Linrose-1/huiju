@@ -2,7 +2,7 @@ import { onScopeDispose, ref, shallowRef } from 'vue'
 import { officeApi, OfficeError, officeError, type OfficeTypes } from '../../services/office'
 import { pageSize } from './member-roster'
 
-export type TitleScope = { group:string; actor:string; name:string; token:string }
+export type TitleScope = { readOnly?:boolean; group:string; actor:string; name:string; token:string }
 export type Person = OfficeTypes['TitleMember']
 export { pageSize }
 export const assignmentLimit = 100

@@ -23,6 +23,7 @@ const hint=computed(()=>{
     if (rosterOnly) return '你可以查看场次的报名与到场名单。'
     return '统计不含草稿，包含已下架的场次。'+(props.scope.permissions.includes('activity.roster')?'进入详情可查看报名和到场记录。':'')
   }
+  if (props.scope.readOnly) return '保留期内可查阅历史内容，重新开通后可继续处理。'
   if (checking) return '核查已经发布的内容，无需逐条审批。'+(props.scope.permissions.includes('circle.moderate')?'':'当前账号没有帖子处置权限。')
   if (enforcing) return '先查看原文，再填写下架或恢复原因。'
   if (posts) return '总数包含已下架的帖子。'+(props.scope.permissions.includes('circle.review')?'进入「内容核查」只看展示中的内容。':'')
@@ -30,6 +31,7 @@ const hint=computed(()=>{
 })
 const restore=computed(()=>action.value?.action==='restorePost')
 const readTip=computed(()=>{
+  if (props.scope.readOnly) return '社群处于保留期，仅可查看内容。'
   if (!posts) return '隐藏后，该条'+kind+'将不再展示。社群后台不提供恢复操作。'
   if (!action.value) return '当前账号仅可查看内容。'
   if (restore.value) return '恢复后按原有可见范围展示。'
@@ -91,7 +93,7 @@ void refresh()
           <td><b class="summary">{{row.cells[0]}}</b></td>
           <td><span class="summary">{{row.cells[1]}}</span></td>
           <td v-if="posts"><span class="daily-status" :class="{muted:row.cells[2]==='已下架'}">{{row.cells[2]}}</span></td>
-          <td><button class="desk-link" @click.stop="reading=row">{{posts?(enforcing?'查看处置':'查看全文'):'查看内容'}}<DeskIcon name="right"/></button></td>
+          <td><button class="desk-link" @click.stop="reading=row">{{posts?(enforcing && !scope.readOnly?'查看处置':'查看全文'):'查看内容'}}<DeskIcon name="right"/></button></td>
         </tr>
       </tbody>
     </table>
@@ -109,7 +111,13 @@ void refresh()
     </div>
     <template #footer>
       <el-button size="large" @click="reading=undefined">关闭</el-button>
-      <el-button v-if="action" size="large" :type="restore?'primary':'danger'" @click="decision=action">
+      <el-button
+        v-if="action"
+        :disabled="scope.readOnly"
+        size="large"
+        :type="restore?'primary':'danger'"
+        @click="decision=action"
+      >
         {{posts?(restore?'恢复帖子':'下架帖子'):'隐藏'+kind}}
       </el-button>
     </template>

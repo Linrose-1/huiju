@@ -11,6 +11,7 @@ import { fail, FlowDatabase } from '../flow/common.js'
 import { complete } from '../flow/identity.js'
 import type { PageQuery } from '../flow/pagination.js'
 import { OfficeAccount, requireChair } from './account.js'
+import { officeRestrictions } from './opening-status.js'
 import { record, type Tx } from './common.js'
 import type { AssistedDecision, AssistedInput, ChairInput, ChairsDto, HandoverReply, HandoversDto } from './handover-dto.js'
 
@@ -121,7 +122,11 @@ export class HandoverService {
       .innerJoin(previous, eq(previous.id, h.previousId)).innerJoin(next, eq(next.id, h.nextId))
       .where(viewer ? or(eq(h.previousId, viewer), eq(h.nextId, viewer)) : isNotNull(h.evidence))
       .orderBy(desc(h.createdAt), desc(h.id)).limit(query.limit + 1).offset(query.offset)
-    return { hasMore: rows.length > query.limit, items: rows.slice(0, query.limit).map(({ row, community, from, to, number }) => ({
+    const visible = rows.slice(0, query.limit)
+    const restrictions = await officeRestrictions(tx, visible.flatMap(({row}) =>
+      row.state === 'invited' || row.state === 'review' ? [row.communityId] : []))
+    return { hasMore: rows.length > query.limit, items: visible.map(({ row, community, from, to, number }) => ({
+      servicePaused: restrictions.get(row.communityId) ? true : undefined,
       community, communityId: row.communityId, id: row.id, previous: from || '会员', next: (to || '会员') + ' · ' + number,
       state: row.state === 'invited' && row.expiresAt.getTime() <= Date.now() ? 'expired' : row.state,
       createdAt: row.createdAt.toISOString(), expiresAt: row.expiresAt.toISOString(), manual: !!row.evidence,

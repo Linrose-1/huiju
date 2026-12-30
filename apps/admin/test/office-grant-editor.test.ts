@@ -44,6 +44,24 @@ function setup(target=assistant, options:Partial<GrantProps>={}) {
 }
 
 describe('community administrator permission editor',()=>{
+  it('shows saved grants in retention without restoring or clearing an existing local draft',async()=>{
+    const writing=setup(appointed)
+    writing.editor.toggle(extra)
+    writing.scope.stop()
+    const pending=new Map(drafts)
+    expect(pending.size).toBe(1)
+    const {editor}=setup(appointed,{readOnly:true})
+    expect(editor.ready.value).toBe(true)
+    expect(editor.locked.value).toBe(true)
+    expect(editor.form.value.permissions).toEqual(appointed.permissions)
+    editor.toggle(extra)
+    editor.ask('clear')
+    await editor.submit()
+    expect(editor.preview.value).toBeUndefined()
+    expect(calls.changeDelegate).not.toHaveBeenCalled()
+    expect(calls.restore).not.toHaveBeenCalled()
+    expect(drafts).toEqual(pending)
+  })
   it('presets only regular rights for a new operator and starts an assistant from zero',()=>{
     const {editor}=setup(assistant,{catalog:[grant,extra,{...sensitive,preset:true}]})
     expect(editor.form.value).toEqual({role:'operator',permissions:[grant.key]})

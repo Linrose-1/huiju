@@ -1,7 +1,7 @@
 import { computed,onScopeDispose,ref,watch } from 'vue'
 import { officeApi,officeError,OfficeError,type OfficeTypes } from '../../services/office'
 
-export type MemberScope={group:string;name:string;actor:string;token:string;permissions:string[]}
+export type MemberScope={readOnly?:boolean;group:string;name:string;actor:string;token:string;permissions:string[]}
 export type Person=OfficeTypes['WorkRow']
 type Page=OfficeTypes['WorkPage']
 type Source='members.list'|'members.profile'|'members.revoke'|'members.remove'|'members.register'

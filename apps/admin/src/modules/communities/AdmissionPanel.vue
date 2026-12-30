@@ -4,6 +4,7 @@ import { officeApi, OfficeError } from '../../services/office'
 import ReviewDesk from './ReviewDesk.vue'
 
 const props=defineProps<{
+  readOnly?: boolean
   group:string;name:string;token:string;actor:string;permissions:string[]
   initial?:string;target?:string;visible:boolean;hasMembers:boolean;fees?:boolean
 }>()
@@ -44,7 +45,24 @@ onScopeDispose(()=>pending.clear())
 recount()
 </script>
 <template>
-  <ReviewDesk v-if="visible" ref="queue" :group="group" :name="name" :token="token" :actor="actor" :permissions="permissions"
-    :initial="initial" :target="target" :counts="counts" :has-members="hasMembers" :fees="fees" @view-member="emit('viewMember',$event)"
-    @members="emit('members')" @denied="emit('denied',$event)" @count="count" @changed="recount" />
+  <ReviewDesk
+    v-if="visible"
+    ref="queue"
+    :read-only="readOnly"
+    :group="group"
+    :name="name"
+    :token="token"
+    :actor="actor"
+    :permissions="permissions"
+    :initial="initial"
+    :target="target"
+    :counts="counts"
+    :has-members="hasMembers"
+    :fees="fees"
+    @view-member="emit('viewMember',$event)"
+    @members="emit('members')"
+    @denied="emit('denied',$event)"
+    @count="count"
+    @changed="recount"
+  />
 </template>

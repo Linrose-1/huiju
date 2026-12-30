@@ -38,6 +38,7 @@ export class AssistedDecision {
   @ApiProperty() @IsBoolean() verified!: boolean
 }
 export class HandoverDto {
+  @ApiPropertyOptional({ description: '该社群已停服，暂时不能办理交接' }) servicePaused?: boolean
   @ApiProperty() id!: string
   @ApiProperty() communityId!: string
   @ApiProperty() community!: string

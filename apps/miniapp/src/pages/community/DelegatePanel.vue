@@ -4,7 +4,7 @@ import { api as client, errorMessage as message } from '@/services/api'
 import type { OfficeTypes } from '@/services/api/types'
 import { dateTime } from '@/services/presentation'
 import AdminMemberPicker from './AdminMemberPicker.vue'
-const props = defineProps<{group:string;name:string;bottom:number}>()
+const props = defineProps<{readOnly?:boolean; group:string;name:string;bottom:number}>()
 async function confirmAction(title:string,content:string) {
   return (await uni.showModal({title,content,confirmText:'确认',cancelText:'取消'})).confirm
 }
@@ -53,19 +53,22 @@ function edit(row:Row) {
   uni.pageScrollTo({scrollTop:0,duration:0})
 }
 function select(next:Row['role']) {
-  if (next===role.value) return
+  if (props.readOnly || next===role.value) return
   role.value=next
   checked.value=next==='operator' && !target.value?.revision ? catalog.value.filter(r=>r.preset).map(r=>r.key) : []
 }
 function toggle(key:string) {
+  if (props.readOnly) return
   checked.value=checked.value.includes(key)?checked.value.filter(v=>v!==key):[...checked.value,key]
 }
 function batch(group:string,enable:boolean) {
+  if (props.readOnly) return
   const keys = catalog.value.filter(r=>r.group===group && !r.sensitive).map(r=>r.key)
   checked.value=checked.value.filter(v=>!keys.includes(v))
   if (enable) checked.value.push(...keys)
 }
 async function save(action:Change['action']) {
+  if (props.readOnly) return
   const row = target.value
   if (!row || busy.value) return
   const group=props.group
@@ -106,20 +109,31 @@ void load()
         <view v-if="target.communityNumber">会员编号 {{ target.communityNumber }}</view>
         <view>平台用户编号 {{ target.number }}</view>
       </view>
-      <view class="bar">
-        <button class="office-btn" :disabled="busy" :class="{primary:role==='operator'}" @click="select('operator')">运营管理员</button>
-        <button class="office-btn" :disabled="busy" :class="{primary:role==='assistant'}" @click="select('assistant')">助理管理员</button>
+      <view v-if="readOnly">{{ role==='operator' ? '运营管理员' : '助理管理员' }} · 已授权 {{ checked.length }} 项</view>
+      <view
+        v-else
+        class="bar"
+      >
+        <button class="office-btn" :disabled="readOnly || busy" :class="{primary:role==='operator'}" @click="select('operator')">运营管理员</button>
+        <button class="office-btn" :disabled="readOnly || busy" :class="{primary:role==='assistant'}" @click="select('assistant')">助理管理员</button>
       </view>
-      <view class="desc">已选 {{ checked.length }} 项。全选只包含常规权限。设置会员身份不含改名权限。查看运营数据需勾选「进入运营看板」和对应的统计权限。</view>
+      <view
+        v-if="!readOnly"
+        class="desc"
+      >
+        已选 {{ checked.length }} 项。全选只包含常规权限。设置会员身份不含改名权限。查看运营数据需勾选「进入运营看板」和对应的统计权限。
+      </view>
       <view v-for="g in groups" :key="g.name" class="entry">
         <view class="bar">
           <button class="office-btn" :disabled="busy" @click="expanded=expanded===g.name?'':g.name">{{ expanded===g.name?'收起':'展开' }} {{ g.name }} · {{ g.count }}</button>
-          <button class="office-btn" :disabled="busy" @click="batch(g.name,true)">全选常规</button>
-          <button class="office-btn" :disabled="busy" @click="batch(g.name,false)">取消常规</button>
+          <template v-if="!readOnly">
+            <button class="office-btn" :disabled="busy" @click="batch(g.name,true)">全选常规</button>
+            <button class="office-btn" :disabled="busy" @click="batch(g.name,false)">取消常规</button>
+          </template>
         </view>
         <view v-if="expanded===g.name" class="checks">
           <label v-for="item in g.items" :key="item.key" :class="{risk:item.sensitive}">
-            <checkbox-group @change="toggle(item.key)"><checkbox :disabled="busy" color="#14684a" :value="item.key" :checked="checked.includes(item.key)" />{{ item.sensitive?'敏感 · ':'' }}{{ item.label }}</checkbox-group>
+            <checkbox-group @change="toggle(item.key)"><checkbox :disabled="readOnly || busy" color="#14684a" :value="item.key" :checked="checked.includes(item.key)" />{{ item.sensitive?'敏感 · ':'' }}{{ item.label }}</checkbox-group>
           </label>
         </view>
       </view>
@@ -140,10 +154,19 @@ void load()
         </view>
       </view>
       <view class="bar">
-        <button :disabled="busy" class="office-btn primary" @click="save(target.revision?'edit':'appoint')">保存授权</button>
-        <button class="office-btn" :disabled="busy" @click="target=undefined;error=''">取消</button>
-        <button v-if="target.revision" :disabled="busy" class="office-btn danger" @click="save('clear')">清空权限</button>
-        <button v-if="target.revision" :disabled="busy" class="office-btn danger" @click="save('remove')">解除任命</button>
+        <button
+          v-if="!readOnly"
+          :disabled="busy"
+          class="office-btn primary"
+          @click="save(target.revision?'edit':'appoint')"
+        >
+          保存授权
+        </button>
+        <button class="office-btn" :disabled="busy" @click="target=undefined;error=''">{{ readOnly ? '返回' : '取消' }}</button>
+        <template v-if="target.revision && !readOnly">
+          <button :disabled="busy" class="office-btn danger" @click="save('clear')">清空权限</button>
+          <button :disabled="busy" class="office-btn danger" @click="save('remove')">解除任命</button>
+        </template>
       </view>
     </template>
     <template v-else>
@@ -161,6 +184,7 @@ void load()
       </template>
       <template v-else>
         <AdminMemberPicker
+          v-if="!readOnly"
           :group="group"
           :bottom="bottom"
           :disabled="busy || !catalog.length"
@@ -172,7 +196,7 @@ void load()
             <view class="meta">平台用户编号 {{ row.number }}</view>
             <view class="meta">已授权 {{ row.permissions.length }} 项</view>
           </view>
-          <button class="office-btn" :disabled="busy" @click="edit(row)">调整权限</button>
+          <button class="office-btn" :disabled="busy" @click="edit(row)">{{ readOnly ? '查看权限' : '调整权限' }}</button>
         </view>
       </template>
       <view v-if="busy" class="desc">正在加载…</view>

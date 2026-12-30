@@ -5,6 +5,7 @@ import ReviewDecision from './ReviewDecision.vue'
 import { useReviewQueue } from './review-queue'
 
 const props = defineProps<{
+  readOnly?: boolean
   group: string; name: string; token: string; permissions: string[]; actor: string
   initial?: string; counts: Partial<Record<string,number>>; target?: string; hasMembers?: boolean; fees?: boolean
 }>()
@@ -18,6 +19,7 @@ watch(proof, () => { proofLoaded.value = false })
 watch(rows, () => { if (list.value) list.value.scrollTop = 0 })
 const status = computed(() => paid.value ? '待核对' : '待审核')
 const tip = computed(() => {
+  if (props.readOnly) return '社群处于保留期，仅可查看申请，暂不能审核。'
   if (selected.value?.ownApplication) return '这是你本人的申请，请由其他有审核权限的管理员处理。'
   if (joined.value) return '通过后加入' + props.name + '，成为普通成员，不占用正式会员名额。'
   if (full.value) return '正式会员名额已满，暂不能通过。申请继续保留，名额释放或增购后可重新核对。'
@@ -196,7 +198,7 @@ defineExpose({ refresh })
             <button
               type="button"
               class="reject"
-              :disabled="saving || proofBusy || selected.alreadyRegistered || selected.ownApplication"
+              :disabled="readOnly || saving || proofBusy || selected.alreadyRegistered || selected.ownApplication"
               @click="decide(false)"
             >
               {{ joined ? '拒绝入群' : '不通过' }}
@@ -204,7 +206,7 @@ defineExpose({ refresh })
             <button
               type="button"
               class="approve"
-              :disabled="!canApprove || saving || proofBusy"
+              :disabled="readOnly || !canApprove || saving || proofBusy"
               @click="decide(true)"
             >
               {{ joined ? '通过入群' : paid ? '核对并通过' : '通过在册申请' }}

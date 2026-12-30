@@ -3,7 +3,7 @@ import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { api, errorMessage } from '@/services/api'
 import type { Chair, Handover, ChairInput, HandoverReply, OfficeTypes } from '@/services/api/types'
 import AdminMemberPicker from './AdminMemberPicker.vue'
-const props = defineProps<{ group?: string; name?: string; owner?: boolean; bottom: number }>()
+const props = defineProps<{readOnly?:boolean;  group?: string; name?: string; owner?: boolean; bottom: number }>()
 const ask = (content: string) => new Promise<boolean>(resolve => uni.showModal({ title:'请核对', content, success:r=>resolve(r.confirm), fail:()=>resolve(false) }))
 const emit = defineEmits<{ changed: [] }>()
 const states = { invited:'待接收', review:'待平台审核', accepted:'交接完成', rejected:'未通过或已拒绝', withdrawn:'已撤回', expired:'已过期', invalid:'已失效' }
@@ -43,6 +43,7 @@ watch(()=>props.group,()=>{
 },{flush:'sync'})
 onMounted(load)
 async function run(text: string, submit: () => Promise<unknown>) {
+  if (props.readOnly) return
   if (busy.value) return
   const id = revision
   busy.value = true
@@ -76,6 +77,7 @@ function change(action: Exclude<ChairInput['action'],'appoint'>, chair: Chair) {
   void run(text, () => api.changeChair(id, { action, number:code, password: action === 'transfer' ? password.value : undefined }))
 }
 function reply(item: Handover, action: HandoverReply['action']) {
+  if (item.servicePaused) return
   const text = action === 'withdraw' ? '撤回交接' : action === 'decline' ? '拒绝接收' : item.manual ? '确认愿意接收，提交平台审核' : '接任负责人并立即生效'
   void run(item.community + ' · ' + text + '？', () => api.replyHandover(item.communityId, { id:item.id, action }))
 }
@@ -88,17 +90,17 @@ function reply(item: Handover, action: HandoverReply['action']) {
       <view v-for="chair in chairs" :key="chair.number" class="line">
         <view>{{ chair.name }} · {{ chair.number }} {{ chair.owner ? '（负责人）' : '' }} {{ chair.self ? '本人' : '' }}</view>
         <template v-if="owner && !chair.owner">
-          <button class="office-btn link" :disabled="busy" @click="chosen = chair; password = ''">交接给此人</button>
-          <button class="office-btn link" :disabled="busy" @click="change('remove',chair)">撤销权限</button>
+          <button class="office-btn link" :disabled="busy || readOnly" @click="chosen = chair; password = ''">交接给此人</button>
+          <button class="office-btn link" :disabled="busy || readOnly" @click="change('remove',chair)">撤销权限</button>
           <template v-if="chosen?.number === chair.number">
             <view class="desc">请输入个人电脑密码核验身份。尚未设置时，请先到「社群管理 → 电脑端管理」设置。</view>
             <input class="office-input" v-model="password" password :maxlength="128" placeholder="个人电脑密码" />
-            <button class="office-btn primary" :disabled="busy || !password" @click="change('transfer',chair)">发起交接</button>
+            <button class="office-btn primary" :disabled="busy || readOnly || !password" @click="change('transfer',chair)">发起交接</button>
             <button class="office-btn link" @click="chosen = undefined; password = ''">取消</button>
           </template>
         </template>
       </view>
-      <template v-if="owner">
+      <template v-if="owner && !readOnly">
         <view class="add-chair">添加会长管理员</view>
         <AdminMemberPicker
           :group="group"
@@ -114,7 +116,13 @@ function reply(item: Handover, action: HandoverReply['action']) {
         <view>{{ item.community }} · {{ states[item.state] }}</view>
         <view class="desc">{{ item.manual ? '人工交接' : '负责人交接' }} · {{ item.previous }} → {{ item.next }}</view>
         <view class="desc">{{ item.state === 'invited' ? '有效期至 ' + date(item.expiresAt) : '发起于 ' + date(item.createdAt) }} {{ item.decision }}</view>
-        <template v-if="item.state === 'invited'">
+        <view
+          v-if="item.servicePaused"
+          class="note"
+        >
+          社群服务已暂停，暂不能办理交接
+        </view>
+        <template v-else-if="item.state === 'invited'">
           <template v-if="item.recipient">
             <button class="office-btn primary" :disabled="busy" @click="reply(item,'accept')">确认接收</button>
             <button class="office-btn link" :disabled="busy" @click="reply(item,'decline')">拒绝</button>

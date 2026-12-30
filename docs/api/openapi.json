@@ -29487,9 +29487,47 @@
           "version"
         ]
       },
+      "OfficeRestrictionDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "保留期",
+              "已归档"
+            ]
+          },
+          "cause": {
+            "type": "string",
+            "enum": [
+              "整体退订",
+              "宽限结束",
+              "试用结束"
+            ]
+          },
+          "until": {
+            "type": "string",
+            "format": "date",
+            "description": "按北京时间计算，含自助重新开通的最后一天"
+          }
+        },
+        "required": [
+          "status",
+          "cause",
+          "until"
+        ]
+      },
       "OfficeRightsDto": {
         "type": "object",
         "properties": {
+          "restriction": {
+            "description": "业务只读或已归档，不改变原角色和权限",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OfficeRestrictionDto"
+              }
+            ]
+          },
           "role": {
             "type": "string",
             "enum": [
@@ -30109,6 +30147,14 @@
       "OfficeSummaryDto": {
         "type": "object",
         "properties": {
+          "restriction": {
+            "description": "业务只读或已归档，不改变原角色和权限",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OfficeRestrictionDto"
+              }
+            ]
+          },
           "role": {
             "type": "string",
             "enum": [
@@ -30258,6 +30304,10 @@
       "HandoverDto": {
         "type": "object",
         "properties": {
+          "servicePaused": {
+            "type": "boolean",
+            "description": "该社群已停服，暂时不能办理交接"
+          },
           "id": {
             "type": "string"
           },

@@ -6,9 +6,9 @@ import MemberRoster from './MemberRoster.vue'
 import WorkPanel from './WorkPanel.vue'
 import { rosterSources } from './member-roster'
 
-const props=defineProps<{group:string;name:string;token:string;actor:string;permissions:string[];initial?:string;initialTarget?:string;returnLabel?:string}>()
+const props=defineProps<{readOnly?:boolean;group:string;name:string;token:string;actor:string;permissions:string[];initial?:string;initialTarget?:string;returnLabel?:string}>()
 const emit=defineEmits<{denied:[status:number];back:[]}>()
-const scope=computed(()=>({group:props.group,token:props.token,actor:props.actor,name:props.name,permissions:props.permissions}))
+const scope=computed(()=>({readOnly:props.readOnly,group:props.group,token:props.token,actor:props.actor,name:props.name,permissions:props.permissions}))
 const stats=['members.stats','members.active','members.rank','members.links','members.actions']
 const can=(key:string)=>props.permissions.includes(key)
 const hasRoster=rosterSources(props.permissions).length>0
@@ -56,7 +56,16 @@ function refresh() {
     <AdmissionPanel v-if="reviewKeys.length" ref="admissions" v-bind="scope" :visible="tab==='review'" :has-members="hasRoster"
       :initial="review.section" :target="review.target" @total="total=$event" @members="choose('list')" @denied="emit('denied',$event)"/>
     <section v-if="tab==='stats'" class="desk-card member-topics">
-      <WorkPanel ref="insights" :group="group" :token="token" area="会员" initial="first" :permissions="statsAccess" @denied="emit('denied',$event)" />
+      <WorkPanel
+        ref="insights"
+        :read-only="readOnly"
+        :group="group"
+        :token="token"
+        area="会员"
+        initial="first"
+        :permissions="statsAccess"
+        @denied="emit('denied',$event)"
+      />
     </section>
   </section>
 </template>

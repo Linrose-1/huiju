@@ -4,7 +4,7 @@ import { api, ApiError, errorMessage } from '@/services/api'
 import { API_BASE_URL } from '@/services/api/environment'
 import { useSessionStore } from '@/stores/session'
 
-const props = defineProps<{
+const props = defineProps<{readOnly?:boolean;
   group: string; name: string; permissions: string[]; bottom: number; section: string; target: string
 }>()
 const emit = defineEmits<{ detail: [id: string] }>()
@@ -27,7 +27,7 @@ const busy = ref(false), more = ref(false), total = ref<number>(), error = ref('
 const saving = ref(false), done = ref(''), actionError = ref(''), rejecting = ref(false), reason = ref('')
 const unavailable = ref('')
 const proof = ref(''), proofReady = ref(false), proofError = ref(''), proofTurn = ref(0)
-const canDecide = computed(() => permitted.value && !!current.value && !busy.value && !error.value &&
+const canDecide = computed(() => !props.readOnly && permitted.value && !!current.value && !busy.value && !error.value &&
   !done.value && (!paid.value || (!!proof.value && proofReady.value)))
 const draftWarning = ref('')
 let generation = 0, offset = 0, fetchingProof = false
@@ -146,7 +146,7 @@ async function load(append = false) {
     more.value = page.hasMore && page.items.length > 0
     if (current.value) {
       if (paid.value) void loadProof()
-      await restoreReason(turn)
+      if (!props.readOnly) await restoreReason(turn)
     }
   } catch (e) {
     if (turn === generation && !accessLost(e)) error.value = errorMessage(e)

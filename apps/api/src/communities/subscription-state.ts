@@ -7,6 +7,7 @@ import type { Tx } from './common.js'
 import { localDate } from './board-period.js'
 import { capacity,defaults,shift } from './subscription-pricing.js'
 import type { BillingPolicy,PlanTerm } from './subscription-dto.js'
+import type { OfficeRestrictionDto } from './account-dto.js'
 
 export const initialPolicy=():BillingPolicy=>({bank:false,wechat:false,manual:true,review:'manual',account:'',retention:180})
 export const available=(group:SQLWrapper)=>sql`not exists(select 1 from plan_suspended ps where ps.community_id=${group})`
@@ -18,16 +19,22 @@ export async function catalog(tx:Tx,before?:Date) {
 }
 // Use the rules in effect at each boundary, both in the platform list and in the individual account.
 type TermDates = Pick<typeof terms.$inferSelect, 'months'|'end'|'paidEnd'|'stopped'|'keep'>
+function serviceCause(row?: TermDates): OfficeRestrictionDto['cause'] {
+  return row?.stopped ? '整体退订' : row?.months ? '宽限结束' : '试用结束'
+}
 export async function lifecycle(row: TermDates | undefined, today:string,
   policyBefore:(day:string)=>Promise<{grace:number;retention:number}>) {
-  if (!row) return {status:'未订阅',grace:0,until:undefined}
+  if (!row) return {status:'未订阅',grace:0,until:undefined,restriction:undefined}
   const expired = row.end < today
   const grace = expired && row.months ? (await policyBefore(shift(row.end,1))).grace : 0
   const since = row.stopped ?? (expired && shift(row.end,grace)<today ? shift(row.end,grace+1) : undefined)
   const until = since ? shift(since,(row.keep ?? (await policyBefore(since)).retention)-1) : undefined
   const status = until ? (until < today ? '已归档' : '保留期') : expired ? '续费宽限'
     : !row.months ? '试用中' : row.paidEnd && row.paidEnd < today ? '赠送期' : '生效中'
-  return {status,grace,until}
+  const restriction: OfficeRestrictionDto | undefined = until && (status === '保留期' || status === '已归档')
+    ? { status, until, cause: serviceCause(row) }
+    : undefined
+  return {status,grace,until,restriction}
 }
 export async function periods(tx:Tx,id:string,today=localDate(Date.now())) {
   const [summary]=await tx.select({used:count()}).from(cm).where(and(eq(cm.communityId,id),eq(cm.isRegistered,true))).for('share')
@@ -46,7 +53,7 @@ export async function periods(tx:Tx,id:string,today=localDate(Date.now())) {
   const paused=waiting?.kind==='whole' && waiting.requested<today
   const [restore]=status==='已归档'?await tx.select().from(reviews).where(and(eq(reviews.kind,'restore'),eq(reviews.termId,row!.id)))
     .orderBy(desc(reviews.createdAt)).limit(1).for('share'):[]
-  const cause=row?.stopped?'整体退订':current?.months?'宽限结束':'试用结束'
+  const cause = serviceCause(row)
   return {today,current,next,grace,status,until,cause,paused,waiting,recovery:restore?.state,trialAvailable:!list.length,used:summary?.used??0}
 }
 

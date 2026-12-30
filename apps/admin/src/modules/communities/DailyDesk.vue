@@ -117,9 +117,24 @@ void loadSummary()
       <ContentTable v-else-if="!settings" :key="section" ref="content" :scope="scope" :section="section"
         :upcoming="upcoming" @open="openActivity" @filter="upcoming=$event" @denied="denied" />
       <template v-else>
-        <AdmissionPanel v-if="can('fees.review')" ref="review" :group="scope.group" :name="scope.name" :token="scope.token"
-          :actor="scope.actor" :permissions="['fees.review']" fees :visible="section==='fees.review'" :has-members="false"
-          initial="fees.review" :target="target" @total="pending=$event" @view-member="openMember" @denied="denied"/>
+        <AdmissionPanel
+          v-if="can('fees.review')"
+          ref="review"
+          :read-only="scope.readOnly"
+          :group="scope.group"
+          :name="scope.name"
+          :token="scope.token"
+          :actor="scope.actor"
+          :permissions="['fees.review']"
+          fees
+          :visible="section==='fees.review'"
+          :has-members="false"
+          initial="fees.review"
+          :target="target"
+          @total="pending=$event"
+          @view-member="openMember"
+          @denied="denied"
+        />
         <FeeList v-if="section==='fees.follow' || section==='fees.ledger'" :key="section" ref="bills" :scope="scope"
           :section="section" @review="choose('fees.review',$event)" @denied="denied" />
         <template v-if="section==='fees.settings'">
